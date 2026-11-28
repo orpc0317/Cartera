@@ -270,6 +270,7 @@ export async function depositarPagos(
         serie:    recibo.serie,
         numero:   recibo.numero,
         monto:    recibo.monto,
+        modifico_fecha: recibo.modifico_fecha,
       })),
     })
 
