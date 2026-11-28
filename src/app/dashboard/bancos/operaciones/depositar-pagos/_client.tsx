@@ -308,7 +308,7 @@ export function DepositarPagosClient({
       >
         {activeTab === 'general' && (
         <div className="grid grid-cols-2 gap-2">
-          <SegmentCard label="IDENTIFICACION">
+          <SegmentCard label="CUENTA DEPOSITAR" icon={Landmark}>
 
             {/* Empresa */}
             <div className="col-span-2 grid gap-1">
