@@ -100,6 +100,7 @@ BEGIN
       FROM cartera.t_recibo_caja
      WHERE cuenta = p_cuenta
        AND empresa = p_empresa
+       AND proyecto = p_proyecto
        AND transaccion_bancaria = p_numero_transaccion
        AND cuenta_deposito IN (p_cuenta_bancaria, 0)
      FOR UPDATE
