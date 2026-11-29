@@ -64,14 +64,21 @@ BEGIN
     RAISE EXCEPTION 'El comentario es requerido.';
   END IF;
 
+  IF char_length(v_nota) > 255 THEN
+    v_nota := left(v_nota, 255);
+  END IF;
+
   IF v_trx.comentario IS NULL OR btrim(v_trx.comentario) = '' THEN
     v_comentario := v_nota;
   ELSE
     v_comentario := btrim(v_trx.comentario) || ' ' || v_nota;
-  END IF;
-
-  IF char_length(v_comentario) > 255 THEN
-    RAISE EXCEPTION 'El comentario supera el máximo de 255 caracteres.';
+    IF char_length(v_comentario) > 255 THEN
+      IF 255 - char_length(v_nota) - 1 > 0 THEN
+        v_comentario := left(btrim(v_trx.comentario), 255 - char_length(v_nota) - 1) || ' ' || v_nota;
+      ELSE
+        v_comentario := v_nota;
+      END IF;
+    END IF;
   END IF;
 
   v_estado_antes := CASE v_trx.estado
