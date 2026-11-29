@@ -501,8 +501,10 @@ export function TransaccionesBancariasClient({
     startTransition(async () => {
       const result = await eliminarTransaccionBancaria(
         eliminarTarget.empresa,
+        eliminarTarget.proyecto,
         eliminarTarget.cuenta_bancaria,
         eliminarTarget.numero_transaccion,
+        eliminarTarget.fecha_modifico ?? '',
       )
       if (result.error) {
         toast.error(result.error)

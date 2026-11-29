@@ -226,26 +226,35 @@ export async function anularTransaccionBancaria(
 
 export async function eliminarTransaccionBancaria(
   empresa: number,
+  proyecto: number,
   cuentaBancaria: number,
   numeroTransaccion: string,
+  fechaModifico: string,
 ): Promise<{ error?: string }> {
   const permCheck = await requirePermiso(PERMISOS.TRX_BAN, 'eliminar')
   if (permCheck) return permCheck
   const alcance = await proyectosDeCuentaBancaria(empresa, cuentaBancaria)
   if ('error' in alcance) return alcance
+  if (!alcance.esAdmin && !alcance.proyectos.includes(proyecto)) return { error: 'Acceso denegado.' }
+  if (!fechaModifico) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
-  const admin = await clienteDatos()
+  const audit = await getAuditUser()
+  if (!audit.userId) return { error: 'Sesión no válida.' }
 
-  let baja = admin
-    .schema('cartera')
-    .from('t_transaccion_bancaria')
-    .delete()
-    .eq('cuenta', alcance.cuenta)
-    .eq('empresa', empresa)
-    .eq('cuenta_bancaria', cuentaBancaria)
-    .eq('numero_transaccion', numeroTransaccion)
-  if (!alcance.esAdmin) baja = baja.in('proyecto', alcance.proyectos)
-  const { error } = await baja
+  const admin = createAdminClient()
+  const { error } = await admin.schema('cartera').rpc('fn_eliminar_transaccion_bancaria', {
+    p_cuenta: alcance.cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_cuenta_bancaria: cuentaBancaria,
+    p_numero_transaccion: numeroTransaccion,
+    p_fecha_modifico: fechaModifico,
+    p_usuario: audit.userId,
+    p_usuario_email: audit.email,
+    p_usuario_nombre: audit.nombre,
+  })
 
   if (error) return { error: error.message }
 
