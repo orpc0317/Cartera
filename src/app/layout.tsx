@@ -16,7 +16,6 @@ const geistMono = Geist_Mono({
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
-  weight: ["400", "600"],
 });
 
 export const metadata: Metadata = {
