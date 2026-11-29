@@ -472,7 +472,7 @@ export function TransaccionesBancariasClient({
   }
 
   function handleAnular() {
-    if (!anularTarget || !anularComentario.trim()) return
+    if (!puedeAnular || !anularTarget || anularTarget.estado !== 1 || !anularComentario.trim()) return
     startTransition(async () => {
       const result = await anularTransaccionBancaria(
         anularTarget.empresa,
@@ -497,7 +497,7 @@ export function TransaccionesBancariasClient({
   }
 
   function handleEliminar() {
-    if (!eliminarTarget) return
+    if (!puedeEliminar || !eliminarTarget) return
     startTransition(async () => {
       const result = await eliminarTransaccionBancaria(
         eliminarTarget.empresa,
@@ -968,24 +968,24 @@ export function TransaccionesBancariasClient({
                   <History className="mr-1.5 h-3.5 w-3.5" /> Historial
                 </Button>
               )}
-              {puedeAnular && viewTarget?.estado === 1 && (
+              {viewTarget?.estado === 1 && (
                 <Button
                   variant="ghost"
                   size="sm"
                   className="text-amber-700 hover:text-amber-700"
                   onClick={() => { setAnularComentario(''); setAnularTarget(viewTarget); }}
-                  disabled={isPending || lecturaPendiente}
+                  disabled={!puedeAnular || isPending || lecturaPendiente}
                 >
                   <Ban className="mr-1.5 h-3.5 w-3.5" /> Anular
                 </Button>
               )}
-              {puedeEliminar && viewTarget && (
+              {viewTarget && (
                 <Button
                   variant="ghost"
                   size="sm"
                   className={CLASE_BOTON_PELIGRO}
                   onClick={() => { setEliminarTarget(viewTarget); }}
-                  disabled={isPending}
+                  disabled={!puedeEliminar || isPending}
                 >
                   <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Eliminar
                 </Button>
