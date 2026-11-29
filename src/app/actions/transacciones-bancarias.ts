@@ -186,6 +186,7 @@ export async function anularTransaccionBancaria(
   cuentaBancaria: number,
   numeroTransaccion: string,
   fechaModifico: string,
+  comentario: string,
 ): Promise<{ error?: string }> {
   const permCheck = await requirePermiso(PERMISOS.TRX_BAN, 'modificar')
   if (permCheck) return permCheck
@@ -195,6 +196,8 @@ export async function anularTransaccionBancaria(
   if (!fechaModifico) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
+  const nota = comentario.trim()
+  if (!nota) return { error: 'El comentario es requerido.' }
 
   const audit = await getAuditUser()
   if (!audit.userId) return { error: 'Sesión no válida.' }
@@ -210,6 +213,7 @@ export async function anularTransaccionBancaria(
     p_usuario: audit.userId,
     p_usuario_email: audit.email,
     p_usuario_nombre: audit.nombre,
+    p_comentario: nota,
   })
 
   if (error) return { error: error.message }

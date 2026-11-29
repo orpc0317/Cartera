@@ -1,6 +1,11 @@
 -- Anula una transacción bancaria y libera los recibos que tenía depositados.
 -- Copiar completo en el SQL Editor de Supabase y ejecutarlo.
+-- Si ya existe la versión sin comentario, el DROP de abajo la reemplaza.
 -- La pantalla llama a cartera.fn_anular_transaccion_bancaria.
+
+DROP FUNCTION IF EXISTS cartera.fn_anular_transaccion_bancaria(
+  varchar, integer, integer, integer, varchar, timestamptz, uuid, text, text
+);
 
 CREATE OR REPLACE FUNCTION cartera.fn_anular_transaccion_bancaria(
   p_cuenta varchar,
@@ -11,7 +16,8 @@ CREATE OR REPLACE FUNCTION cartera.fn_anular_transaccion_bancaria(
   p_fecha_modifico timestamptz,
   p_usuario uuid,
   p_usuario_email text,
-  p_usuario_nombre text
+  p_usuario_nombre text,
+  p_comentario text
 ) RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -24,6 +30,8 @@ DECLARE
   v_recibo_despues cartera.t_recibo_caja%ROWTYPE;
   v_estado_antes text;
   v_estado_despues text;
+  v_nota text;
+  v_comentario text;
 BEGIN
   SELECT *
     INTO v_trx
@@ -51,6 +59,21 @@ BEGIN
     RAISE EXCEPTION 'La transacción está conciliada y no se puede anular.';
   END IF;
 
+  v_nota := btrim(p_comentario);
+  IF v_nota IS NULL OR v_nota = '' THEN
+    RAISE EXCEPTION 'El comentario es requerido.';
+  END IF;
+
+  IF v_trx.comentario IS NULL OR btrim(v_trx.comentario) = '' THEN
+    v_comentario := v_nota;
+  ELSE
+    v_comentario := btrim(v_trx.comentario) || ' ' || v_nota;
+  END IF;
+
+  IF char_length(v_comentario) > 255 THEN
+    RAISE EXCEPTION 'El comentario supera el máximo de 255 caracteres.';
+  END IF;
+
   v_estado_antes := CASE v_trx.estado
     WHEN 1 THEN 'Operada'
     WHEN 2 THEN 'Anulada'
@@ -59,6 +82,7 @@ BEGIN
 
   UPDATE cartera.t_transaccion_bancaria
      SET estado = 2,
+         comentario = v_comentario,
          usuario_modifico = p_usuario,
          fecha_modifico = now()
    WHERE cuenta = p_cuenta
@@ -88,8 +112,8 @@ BEGIN
       'cuenta_bancaria', v_trx.cuenta_bancaria,
       'numero_transaccion', v_trx.numero_transaccion
     ),
-    jsonb_build_object('estado', v_estado_antes),
-    jsonb_build_object('estado', v_estado_despues),
+    jsonb_build_object('estado', v_estado_antes, 'comentario', v_trx.comentario),
+    jsonb_build_object('estado', v_estado_despues, 'comentario', v_comentario),
     p_usuario,
     p_usuario_email,
     p_usuario_nombre
@@ -149,9 +173,9 @@ END;
 $$;
 
 REVOKE EXECUTE ON FUNCTION cartera.fn_anular_transaccion_bancaria(
-  varchar, integer, integer, integer, varchar, timestamptz, uuid, text, text
+  varchar, integer, integer, integer, varchar, timestamptz, uuid, text, text, text
 ) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION cartera.fn_anular_transaccion_bancaria(
-  varchar, integer, integer, integer, varchar, timestamptz, uuid, text, text
+  varchar, integer, integer, integer, varchar, timestamptz, uuid, text, text, text
 ) TO service_role;

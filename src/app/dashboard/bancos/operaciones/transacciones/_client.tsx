@@ -23,6 +23,8 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { RequiredMark } from '@/components/ui/required-mark'
 import {
   Table, TableBody, TableCell, TableHead,
   TableHeader, TableRow,
@@ -52,7 +54,7 @@ import {
 } from '@/app/actions/transacciones-bancarias'
 import { ViewField } from '@/components/ui/view-field'
 import { SegmentCard } from '@/components/ui/segment-card'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_BOTON_CONFIRMAR } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, FOCO_LINEA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_BOTON_CONFIRMAR } from '@/lib/modal-look'
 
 // ─── Mapas de catálogos ───────────────────────────────────────────────────
 
@@ -243,6 +245,7 @@ export function TransaccionesBancariasClient({
   const recibosClave = useRef('')
   const [viewTarget, setViewTarget]     = useState<(TransaccionBancaria & NombresVer) | null>(null)
   const [anularTarget, setAnularTarget] = useState<TransaccionBancaria | null>(null)
+  const [anularComentario, setAnularComentario] = useState('')
   const [eliminarTarget, setEliminarTarget] = useState<TransaccionBancaria | null>(null)
   const [auditTarget, setAuditTarget]   = useState<TransaccionBancaria | null>(null)
 
@@ -469,7 +472,7 @@ export function TransaccionesBancariasClient({
   }
 
   function handleAnular() {
-    if (!anularTarget) return
+    if (!anularTarget || !anularComentario.trim()) return
     startTransition(async () => {
       const result = await anularTransaccionBancaria(
         anularTarget.empresa,
@@ -477,6 +480,7 @@ export function TransaccionesBancariasClient({
         anularTarget.cuenta_bancaria,
         anularTarget.numero_transaccion,
         anularTarget.fecha_modifico ?? '',
+        anularComentario.trim(),
       )
       if (result.error) {
         toast.error(result.error)
@@ -488,6 +492,7 @@ export function TransaccionesBancariasClient({
         }
       }
       setAnularTarget(null)
+      setAnularComentario('')
     })
   }
 
@@ -966,7 +971,7 @@ export function TransaccionesBancariasClient({
                   variant="ghost"
                   size="sm"
                   className="text-amber-700 hover:text-amber-700"
-                  onClick={() => { setAnularTarget(viewTarget); }}
+                  onClick={() => { setAnularComentario(''); setAnularTarget(viewTarget); }}
                   disabled={isPending || lecturaPendiente}
                 >
                   <Ban className="mr-1.5 h-3.5 w-3.5" /> Anular
@@ -990,7 +995,7 @@ export function TransaccionesBancariasClient({
       </Dialog>
 
       {/* Confirmar Anular */}
-      <AlertDialog open={!!anularTarget} onOpenChange={(o) => !o && setAnularTarget(null)}>
+      <AlertDialog open={!!anularTarget} onOpenChange={(o) => { if (!o) { setAnularTarget(null); setAnularComentario('') } }}>
         <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
           <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Anular transacción?</AlertDialogTitle>
@@ -998,7 +1003,22 @@ export function TransaccionesBancariasClient({
               render={<div />}
               className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
             >
-              La transacción <strong className="font-semibold text-foreground">{anularTarget ? (TIPOS_TRANSACCION[anularTarget.tipo_transaccion] ?? String(anularTarget.tipo_transaccion)) : ''}</strong> del <strong className="font-semibold text-foreground">{anularTarget?.fecha ? fmtFecha(anularTarget.fecha) : ''}</strong>, documento <strong className="font-semibold text-foreground">{anularTarget?.numero_documento ?? ''}</strong>, cambiará a estado <strong className="font-semibold text-foreground">Anulada</strong>.
+              <div>
+                La transacción <strong className="font-semibold text-foreground">{anularTarget ? (TIPOS_TRANSACCION[anularTarget.tipo_transaccion] ?? String(anularTarget.tipo_transaccion)) : ''}</strong> del <strong className="font-semibold text-foreground">{anularTarget?.fecha ? fmtFecha(anularTarget.fecha) : ''}</strong>, documento <strong className="font-semibold text-foreground">{anularTarget?.numero_documento ?? ''}</strong>, cambiará a estado <strong className="font-semibold text-foreground">Anulada</strong>.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="anular-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="anular-comentario"
+                  value={anularComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => setAnularComentario(e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase())}
+                  placeholder="Motivo de la anulacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className={FRANJA_BLANCA}>
@@ -1009,7 +1029,7 @@ export function TransaccionesBancariasClient({
               variant="ghost"
               size="sm"
               onClick={handleAnular}
-              disabled={isPending}
+              disabled={isPending || !anularComentario.trim()}
               className={CLASE_BOTON_PELIGRO}
             >
               <Ban className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Anulando…' : 'Anular'}
