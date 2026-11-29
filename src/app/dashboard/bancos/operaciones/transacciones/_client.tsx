@@ -989,19 +989,22 @@ export function TransaccionesBancariasClient({
 
       {/* Confirmar Anular */}
       <AlertDialog open={!!anularTarget} onOpenChange={(o) => !o && setAnularTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Anular transacción?</AlertDialogTitle>
-            <AlertDialogDescription render={<div />}>
-              La transacción <strong>{anularTarget?.numero_transaccion}</strong> cambiará a estado <strong>Anulada</strong>. Esta acción puede revertirse según las reglas del negocio.
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              La transacción <strong className="font-semibold text-foreground">{anularTarget ? (TIPOS_TRANSACCION[anularTarget.tipo_transaccion] ?? String(anularTarget.tipo_transaccion)) : ''}</strong> del <strong className="font-semibold text-foreground">{anularTarget?.fecha ? fmtFecha(anularTarget.fecha) : ''}</strong>, documento <strong className="font-semibold text-foreground">{anularTarget?.numero_documento ?? ''}</strong>, cambiará a estado <strong className="font-semibold text-foreground">Anulada</strong>. Esta acción puede revertirse según las reglas del negocio.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
             <AlertDialogCancel disabled={isPending}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleAnular}
               disabled={isPending}
-              className="bg-amber-600 text-white hover:bg-amber-700"
+              className={CLASE_BOTON_CONFIRMAR}
             >
               {isPending ? 'Anulando…' : 'Anular'}
             </AlertDialogAction>
