@@ -24,17 +24,24 @@ SECURITY DEFINER
 SET search_path = pg_catalog, cartera
 AS $$
 DECLARE
-  v_trx cartera.t_transaccion_bancaria%ROWTYPE;
-  v_despues cartera.t_transaccion_bancaria%ROWTYPE;
-  v_recibo cartera.t_recibo_caja%ROWTYPE;
-  v_recibo_despues cartera.t_recibo_caja%ROWTYPE;
+  v_fecha_modifico timestamptz;
+  v_estado smallint;
+  v_en_circulacion smallint;
+  v_comentario_previo varchar(255);
+  v_numero_documento varchar(15);
   v_estado_antes text;
   v_estado_despues text;
   v_nota text;
   v_comentario text;
+  v_serie varchar;
+  v_numero bigint;
+  v_cuenta_deposito integer;
+  v_transaccion_bancaria varchar;
+  v_cuenta_deposito_despues integer;
+  v_transaccion_bancaria_despues varchar;
 BEGIN
-  SELECT *
-    INTO v_trx
+  SELECT fecha_modifico, estado, en_circulacion, comentario, numero_documento
+    INTO v_fecha_modifico, v_estado, v_en_circulacion, v_comentario_previo, v_numero_documento
     FROM cartera.t_transaccion_bancaria
    WHERE cuenta = p_cuenta
      AND empresa = p_empresa
@@ -47,15 +54,15 @@ BEGIN
     RAISE EXCEPTION 'Transacción no encontrada.';
   END IF;
 
-  IF p_fecha_modifico IS NULL OR v_trx.fecha_modifico IS DISTINCT FROM p_fecha_modifico THEN
+  IF p_fecha_modifico IS NULL OR v_fecha_modifico IS DISTINCT FROM p_fecha_modifico THEN
     RAISE EXCEPTION 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.';
   END IF;
 
-  IF v_trx.estado = 2 THEN
+  IF v_estado = 2 THEN
     RAISE EXCEPTION 'La transacción ya está anulada.';
   END IF;
 
-  IF v_trx.en_circulacion = 2 THEN
+  IF v_en_circulacion = 2 THEN
     RAISE EXCEPTION 'La transacción está conciliada y no se puede anular.';
   END IF;
 
@@ -68,23 +75,23 @@ BEGIN
     v_nota := left(v_nota, 255);
   END IF;
 
-  IF v_trx.comentario IS NULL OR btrim(v_trx.comentario) = '' THEN
+  IF v_comentario_previo IS NULL OR btrim(v_comentario_previo) = '' THEN
     v_comentario := v_nota;
   ELSE
-    v_comentario := btrim(v_trx.comentario) || ';' || v_nota;
+    v_comentario := btrim(v_comentario_previo) || ';' || v_nota;
     IF char_length(v_comentario) > 255 THEN
       IF 255 - char_length(v_nota) - 1 > 0 THEN
-        v_comentario := left(btrim(v_trx.comentario), 255 - char_length(v_nota) - 1) || ';' || v_nota;
+        v_comentario := left(btrim(v_comentario_previo), 255 - char_length(v_nota) - 1) || ';' || v_nota;
       ELSE
         v_comentario := v_nota;
       END IF;
     END IF;
   END IF;
 
-  v_estado_antes := CASE v_trx.estado
+  v_estado_antes := CASE v_estado
     WHEN 1 THEN 'Operada'
     WHEN 2 THEN 'Anulada'
-    ELSE v_trx.estado::text
+    ELSE v_estado::text
   END;
 
   UPDATE cartera.t_transaccion_bancaria
@@ -97,8 +104,7 @@ BEGIN
      AND proyecto = p_proyecto
      AND cuenta_bancaria = p_cuenta_bancaria
      AND numero_transaccion = p_numero_transaccion
-     AND fecha_modifico = p_fecha_modifico
-  RETURNING * INTO v_despues;
+     AND fecha_modifico = p_fecha_modifico;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.';
@@ -114,20 +120,20 @@ BEGIN
     'UPDATE',
     p_cuenta,
     jsonb_build_object(
-      'empresa', v_trx.empresa,
-      'proyecto', v_trx.proyecto,
-      'cuenta_bancaria', v_trx.cuenta_bancaria,
-      'numero_transaccion', v_trx.numero_transaccion
+      'empresa', p_empresa,
+      'proyecto', p_proyecto,
+      'cuenta_bancaria', p_cuenta_bancaria,
+      'numero_transaccion', p_numero_transaccion
     ),
-    jsonb_build_object('estado', v_estado_antes, 'comentario', v_trx.comentario),
+    jsonb_build_object('estado', v_estado_antes, 'comentario', v_comentario_previo),
     jsonb_build_object('estado', v_estado_despues, 'comentario', v_comentario),
     p_usuario,
     p_usuario_email,
     p_usuario_nombre
   );
 
-  FOR v_recibo IN
-    SELECT *
+  FOR v_serie, v_numero, v_cuenta_deposito, v_transaccion_bancaria IN
+    SELECT serie, numero, cuenta_deposito, transaccion_bancaria
       FROM cartera.t_recibo_caja
      WHERE cuenta = p_cuenta
        AND empresa = p_empresa
@@ -141,12 +147,13 @@ BEGIN
            transaccion_bancaria = NULL,
            modifico_usuario = p_usuario,
            modifico_fecha = now()
-     WHERE cuenta = v_recibo.cuenta
-       AND empresa = v_recibo.empresa
-       AND proyecto = v_recibo.proyecto
-       AND serie = v_recibo.serie
-       AND numero = v_recibo.numero
-    RETURNING * INTO v_recibo_despues;
+     WHERE cuenta = p_cuenta
+       AND empresa = p_empresa
+       AND proyecto = p_proyecto
+       AND serie = v_serie
+       AND numero = v_numero
+    RETURNING cuenta_deposito, transaccion_bancaria
+      INTO v_cuenta_deposito_despues, v_transaccion_bancaria_despues;
 
     INSERT INTO cartera.t_audit_log (
       tabla, operacion, cuenta, registro_id, datos_antes, datos_despues,
@@ -156,19 +163,19 @@ BEGIN
       'UPDATE',
       p_cuenta,
       jsonb_build_object(
-        'empresa', v_recibo.empresa,
-        'proyecto', v_recibo.proyecto,
-        'serie', v_recibo.serie,
-        'numero', v_recibo.numero
+        'empresa', p_empresa,
+        'proyecto', p_proyecto,
+        'serie', v_serie,
+        'numero', v_numero
       ),
       jsonb_build_object(
-        'cuenta_deposito', v_recibo.cuenta_deposito,
-        'transaccion_bancaria', v_recibo.transaccion_bancaria,
-        'boleta_deposito', v_trx.numero_documento
+        'cuenta_deposito', v_cuenta_deposito,
+        'transaccion_bancaria', v_transaccion_bancaria,
+        'boleta_deposito', v_numero_documento
       ),
       jsonb_build_object(
-        'cuenta_deposito', v_recibo_despues.cuenta_deposito,
-        'transaccion_bancaria', v_recibo_despues.transaccion_bancaria,
+        'cuenta_deposito', v_cuenta_deposito_despues,
+        'transaccion_bancaria', v_transaccion_bancaria_despues,
         'boleta_deposito', NULL
       ),
       p_usuario,
