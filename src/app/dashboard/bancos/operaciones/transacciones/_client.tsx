@@ -1000,13 +1000,17 @@ export function TransaccionesBancariasClient({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className={FRANJA_BLANCA}>
-            <AlertDialogCancel disabled={isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
             <AlertDialogAction
+              variant="ghost"
+              size="sm"
               onClick={handleAnular}
               disabled={isPending}
-              className={CLASE_BOTON_CONFIRMAR}
+              className={CLASE_BOTON_PELIGRO}
             >
-              {isPending ? 'Anulando…' : 'Anular'}
+              <Ban className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Anulando…' : 'Anular'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
