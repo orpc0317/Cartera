@@ -132,54 +132,6 @@ export async function getReciboParaDeposito(
   }
 }
 
-// ─── Auditoría ─────────────────────────────────────────────────────────────
-
-const COLUMNAS_RECIBO = 'cuenta, empresa, proyecto, serie, numero, fecha, promesa, reserva, cliente, fase, manzana, lote, forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, transaccion_bancaria, cobrador, moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, factura_serie, factura_numero, observaciones, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha'
-const COLUMNAS_TRANSACCION = 'cuenta, empresa, proyecto, cuenta_bancaria, numero_transaccion, tipo_transaccion, fecha, numero_documento, partida, valor, tipo_saldo, en_circulacion, a_nombre_de, comentario, fecha_conciliacion, origen, tasa_cambio, cuenta_transferencia, transaccion_transferencia, estado, usuario_agrego, fecha_agrego, usuario_modifico, fecha_modifico'
-
-async function getAuditUser() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { userId: null, email: null, nombre: null }
-  const { data } = await supabase
-    .schema('cartera')
-    .from('t_usuario')
-    .select('nombres, apellidos')
-    .eq('userid', user.id)
-    .maybeSingle()
-  const nombre = data
-    ? `${data.nombres ?? ''} ${data.apellidos ?? ''}`.trim() || null
-    : null
-  return { userId: user.id, email: user.email ?? null, nombre }
-}
-
-async function writeAudit(
-  admin: ReturnType<typeof createAdminClient>,
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 function mensajeLock(serie: string, numero: number) {
   return `El recibo ${serie}-${numero} fue modificado por otro usuario. Quitelo, busquelo de nuevo y vuelva a intentar.`
 }
@@ -192,8 +144,10 @@ function mensajeLock(serie: string, numero: number) {
  *   1. INSERT en t_transaccion_bancaria (estado=1).
  *      El campo numero_transaccion es generado automáticamente por el trigger
  *      de la tabla; la función lo obtiene con RETURNING numero_transaccion.
- *   2. UPDATE en t_recibo_caja (cuenta_deposito + transaccion_bancaria)
- *      con SELECT FOR UPDATE para protección multi-sesión.
+ *   2. UPDATE en t_recibo_caja (cuenta_deposito, transaccion_bancaria,
+ *      modifico_usuario y modifico_fecha) con SELECT FOR UPDATE.
+ *   3. INSERT en t_audit_log del alta de la transacción y del cambio de cada recibo.
+ * El historial no se vuelve a escribir aquí: la función ya lo deja en la misma transacción.
  *
  * PREREQUISITO: la función cartera.fn_depositar_pagos debe existir en la BD.
  * Ver spec prompts/crud-depositar-pagos.md sección RPC.
@@ -228,13 +182,12 @@ export async function depositarPagos(
 
   const valor = payload.recibos.reduce((sum, r) => sum + r.monto, 0)
   const admin = createAdminClient()
-  const antes: Record<string, unknown>[] = []
 
   for (const recibo of payload.recibos) {
     let vigente = admin
       .schema('cartera')
       .from('t_recibo_caja')
-      .select(COLUMNAS_RECIBO)
+      .select('transaccion_bancaria')
       .eq('cuenta', cuenta)
       .eq('empresa', recibo.empresa)
       .eq('proyecto', recibo.proyecto)
@@ -262,7 +215,6 @@ export async function depositarPagos(
     if (fila.transaccion_bancaria) {
       return { error: `El recibo ${recibo.serie}-${recibo.numero} ya fue depositado por otra sesion.` }
     }
-    antes.push(fila as Record<string, unknown>)
   }
 
   const { data, error } = await admin
@@ -291,70 +243,6 @@ export async function depositarPagos(
 
   const result = data as { numero_transaccion: string } | null
   if (!result?.numero_transaccion) return { error: 'No se obtuvo el numero de transaccion.' }
-
-  const { data: transaccion } = await admin
-    .schema('cartera')
-    .from('t_transaccion_bancaria')
-    .select(COLUMNAS_TRANSACCION)
-    .eq('cuenta', cuenta)
-    .eq('empresa', payload.empresa)
-    .eq('proyecto', payload.proyecto)
-    .eq('cuenta_bancaria', payload.cuenta_bancaria)
-    .eq('numero_transaccion', result.numero_transaccion)
-    .maybeSingle()
-  const boleta = String(transaccion?.numero_documento ?? payload.numero_documento).trim()
-  const auditUser = await getAuditUser()
-
-  await writeAudit(admin, {
-    tabla: 't_transaccion_bancaria',
-    operacion: 'INSERT',
-    cuenta,
-    registroId: {
-      empresa: payload.empresa,
-      cuenta_bancaria: payload.cuenta_bancaria,
-      numero_transaccion: result.numero_transaccion,
-    },
-    datoAntes: null,
-    datoDespues: (transaccion as Record<string, unknown> | null) ?? {
-      cuenta,
-      empresa: payload.empresa,
-      proyecto: payload.proyecto,
-      cuenta_bancaria: payload.cuenta_bancaria,
-      numero_transaccion: result.numero_transaccion,
-      fecha: payload.fecha,
-      numero_documento: payload.numero_documento.trim(),
-      valor,
-    },
-    ...auditUser,
-  })
-
-  for (const previo of antes) {
-    const { data: posterior } = await admin
-      .schema('cartera')
-      .from('t_recibo_caja')
-      .select(COLUMNAS_RECIBO)
-      .eq('cuenta', cuenta)
-      .eq('empresa', previo.empresa as number)
-      .eq('proyecto', previo.proyecto as number)
-      .eq('serie', previo.serie as string)
-      .eq('numero', previo.numero as number)
-      .maybeSingle()
-    if (!posterior) continue
-    await writeAudit(admin, {
-      tabla: 't_recibo_caja',
-      operacion: 'UPDATE',
-      cuenta,
-      registroId: {
-        empresa: previo.empresa,
-        proyecto: previo.proyecto,
-        serie: previo.serie,
-        numero: previo.numero,
-      },
-      datoAntes: { ...previo, boleta_deposito: null },
-      datoDespues: { ...(posterior as Record<string, unknown>), boleta_deposito: boleta },
-      ...auditUser,
-    })
-  }
 
   return { numero_transaccion: result.numero_transaccion }
 }
