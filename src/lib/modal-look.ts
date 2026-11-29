@@ -28,11 +28,13 @@ export const CLASE_BOTON_MODAL = [
   'dark:hover:bg-transparent dark:hover:text-primary',
 ].join(' ')
 
+export const TEXTO_ROJO_CLARO = 'text-[color-mix(in_srgb,color-mix(in_oklab,var(--destructive)_18%,var(--muted-foreground))_50%,var(--popover))]'
 export const CLASE_BOTON_PELIGRO = [
   CLASE_PIE_MODAL,
-  'bg-transparent text-[color-mix(in_oklab,var(--destructive)_40%,var(--muted-foreground))]',
+  TEXTO_ROJO_CLARO,
+  'disabled:opacity-100',
   'hover:bg-transparent hover:text-destructive',
-  'dark:hover:bg-transparent',
+  'dark:hover:bg-transparent dark:hover:text-destructive',
 ].join(' ')
 
 export const CLASE_BOTON_CONFIRMAR = 'bg-destructive text-primary-foreground hover:bg-destructive/90'

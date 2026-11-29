@@ -316,6 +316,7 @@ export type SerieReciboForm = Omit<SerieRecibo, 'cuenta' | 'agrego_usuario' | 'a
 
 export type TransaccionBancaria = {
   empresa: number
+  proyecto: number
   cuenta_bancaria: number
   numero_transaccion: string
   tipo_transaccion: number
