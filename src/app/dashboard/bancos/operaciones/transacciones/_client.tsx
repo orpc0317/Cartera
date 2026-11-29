@@ -996,7 +996,7 @@ export function TransaccionesBancariasClient({
               render={<div />}
               className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
             >
-              La transacción <strong className="font-semibold text-foreground">{anularTarget ? (TIPOS_TRANSACCION[anularTarget.tipo_transaccion] ?? String(anularTarget.tipo_transaccion)) : ''}</strong> del <strong className="font-semibold text-foreground">{anularTarget?.fecha ? fmtFecha(anularTarget.fecha) : ''}</strong>, documento <strong className="font-semibold text-foreground">{anularTarget?.numero_documento ?? ''}</strong>, cambiará a estado <strong className="font-semibold text-foreground">Anulada</strong>. Esta acción puede revertirse según las reglas del negocio.
+              La transacción <strong className="font-semibold text-foreground">{anularTarget ? (TIPOS_TRANSACCION[anularTarget.tipo_transaccion] ?? String(anularTarget.tipo_transaccion)) : ''}</strong> del <strong className="font-semibold text-foreground">{anularTarget?.fecha ? fmtFecha(anularTarget.fecha) : ''}</strong>, documento <strong className="font-semibold text-foreground">{anularTarget?.numero_documento ?? ''}</strong>, cambiará a estado <strong className="font-semibold text-foreground">Anulada</strong>.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className={FRANJA_BLANCA}>
