@@ -54,7 +54,7 @@ import {
 } from '@/app/actions/transacciones-bancarias'
 import { ViewField } from '@/components/ui/view-field'
 import { SegmentCard } from '@/components/ui/segment-card'
-import { FONDO_MODAL, FRANJA_BLANCA, FOCO_LINEA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_BOTON_CONFIRMAR } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, FOCO_LINEA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO } from '@/lib/modal-look'
 
 // ─── Mapas de catálogos ───────────────────────────────────────────────────
 
@@ -1045,21 +1045,30 @@ export function TransaccionesBancariasClient({
 
       {/* Confirmar Eliminar */}
       <AlertDialog open={!!eliminarTarget} onOpenChange={(o) => !o && setEliminarTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar transacción?</AlertDialogTitle>
-            <AlertDialogDescription render={<div />}>
-              Esta acción no se puede deshacer. Se eliminará permanentemente la transacción <strong>{eliminarTarget?.numero_transaccion}</strong>.
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                La transacción <strong className="font-semibold text-foreground">{eliminarTarget ? (TIPOS_TRANSACCION[eliminarTarget.tipo_transaccion] ?? String(eliminarTarget.tipo_transaccion)) : ''}</strong> del <strong className="font-semibold text-foreground">{eliminarTarget?.fecha ? fmtFecha(eliminarTarget.fecha) : ''}</strong>, documento <strong className="font-semibold text-foreground">{eliminarTarget?.numero_documento ?? ''}</strong>, se eliminará.
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isPending}>Cancelar</AlertDialogCancel>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
             <AlertDialogAction
+              variant="ghost"
+              size="sm"
               onClick={handleEliminar}
               disabled={isPending}
-              className={CLASE_BOTON_CONFIRMAR}
+              className={CLASE_BOTON_PELIGRO}
             >
-              {isPending ? 'Eliminando…' : 'Eliminar'}
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
