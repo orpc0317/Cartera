@@ -135,6 +135,7 @@ export async function getReciboParaDeposito(
 // ─── Auditoría ─────────────────────────────────────────────────────────────
 
 const COLUMNAS_RECIBO = 'cuenta, empresa, proyecto, serie, numero, fecha, promesa, reserva, cliente, fase, manzana, lote, forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, transaccion_bancaria, cobrador, moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, factura_serie, factura_numero, observaciones, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha'
+const COLUMNAS_TRANSACCION = 'cuenta, empresa, proyecto, cuenta_bancaria, numero_transaccion, tipo_transaccion, fecha, numero_documento, partida, valor, tipo_saldo, en_circulacion, a_nombre_de, comentario, fecha_conciliacion, origen, tasa_cambio, cuenta_transferencia, transaccion_transferencia, estado, usuario_agrego, fecha_agrego, usuario_modifico, fecha_modifico'
 
 async function getAuditUser() {
   const supabase = await createClient()
@@ -294,7 +295,7 @@ export async function depositarPagos(
   const { data: transaccion } = await admin
     .schema('cartera')
     .from('t_transaccion_bancaria')
-    .select('numero_documento')
+    .select(COLUMNAS_TRANSACCION)
     .eq('cuenta', cuenta)
     .eq('empresa', payload.empresa)
     .eq('proyecto', payload.proyecto)
@@ -303,6 +304,29 @@ export async function depositarPagos(
     .maybeSingle()
   const boleta = String(transaccion?.numero_documento ?? payload.numero_documento).trim()
   const auditUser = await getAuditUser()
+
+  await writeAudit(admin, {
+    tabla: 't_transaccion_bancaria',
+    operacion: 'INSERT',
+    cuenta,
+    registroId: {
+      empresa: payload.empresa,
+      cuenta_bancaria: payload.cuenta_bancaria,
+      numero_transaccion: result.numero_transaccion,
+    },
+    datoAntes: null,
+    datoDespues: (transaccion as Record<string, unknown> | null) ?? {
+      cuenta,
+      empresa: payload.empresa,
+      proyecto: payload.proyecto,
+      cuenta_bancaria: payload.cuenta_bancaria,
+      numero_transaccion: result.numero_transaccion,
+      fecha: payload.fecha,
+      numero_documento: payload.numero_documento.trim(),
+      valor,
+    },
+    ...auditUser,
+  })
 
   for (const previo of antes) {
     const { data: posterior } = await admin
