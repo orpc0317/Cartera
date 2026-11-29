@@ -221,13 +221,6 @@ interface Props {
 
 // ─── Componente principal ──────────────────────────────────────────────────
 
-function topeComentarioAnular(comentario: string | null | undefined): number {
-  const previo = (comentario ?? '').trim()
-  if (!previo) return 255
-  const espacio = 255 - previo.length - ';'.length
-  return espacio > 0 ? espacio : 255
-}
-
 export function TransaccionesBancariasClient({
   initialData, initialLimitReached, initialFechaDesde, empresas, proyectos, cuentasBancarias, bancos,
   puedeAnular, puedeEliminar, userId,
@@ -1018,11 +1011,11 @@ export function TransaccionesBancariasClient({
                 <textarea
                   id="anular-comentario"
                   value={anularComentario}
-                  maxLength={topeComentarioAnular(anularTarget?.comentario)}
+                  maxLength={255}
                   rows={3}
                   onChange={(e) => {
                     const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
-                    setAnularComentario(limpio.slice(0, topeComentarioAnular(anularTarget?.comentario)))
+                    setAnularComentario(limpio.slice(0, 255))
                   }}
                   placeholder="Motivo de la anulacion"
                   className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
