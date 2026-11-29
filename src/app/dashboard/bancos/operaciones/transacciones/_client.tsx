@@ -972,7 +972,7 @@ export function TransaccionesBancariasClient({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-amber-700 hover:text-amber-700"
+                  className={CLASE_BOTON_PELIGRO}
                   onClick={() => { setAnularComentario(''); setAnularTarget(viewTarget); }}
                   disabled={!puedeAnular || isPending || lecturaPendiente}
                 >
