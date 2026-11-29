@@ -57,6 +57,7 @@ const FIELD_LABELS: Record<string, string> = {
   este:                          'Este (colindancia)',
   oeste:                         'Oeste (colindancia)',
   otro:                          'Otras colindancias',
+  estado:                        'Estado',
   boleta_deposito:               'No. Documento',
   cuenta_deposito:               'Cuenta Deposito',
   transaccion_bancaria:          'No. Transaccion',

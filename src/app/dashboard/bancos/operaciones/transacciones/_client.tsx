@@ -473,8 +473,10 @@ export function TransaccionesBancariasClient({
     startTransition(async () => {
       const result = await anularTransaccionBancaria(
         anularTarget.empresa,
+        anularTarget.proyecto,
         anularTarget.cuenta_bancaria,
         anularTarget.numero_transaccion,
+        anularTarget.fecha_modifico ?? '',
       )
       if (result.error) {
         toast.error(result.error)
