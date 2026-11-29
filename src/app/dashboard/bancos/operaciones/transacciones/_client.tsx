@@ -224,7 +224,7 @@ interface Props {
 function topeComentarioAnular(comentario: string | null | undefined): number {
   const previo = (comentario ?? '').trim()
   if (!previo) return 255
-  const espacio = 255 - previo.length - 1
+  const espacio = 255 - previo.length - ';'.length
   return espacio > 0 ? espacio : 255
 }
 

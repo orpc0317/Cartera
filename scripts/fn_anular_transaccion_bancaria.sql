@@ -71,10 +71,10 @@ BEGIN
   IF v_trx.comentario IS NULL OR btrim(v_trx.comentario) = '' THEN
     v_comentario := v_nota;
   ELSE
-    v_comentario := btrim(v_trx.comentario) || ' ' || v_nota;
+    v_comentario := btrim(v_trx.comentario) || ';' || v_nota;
     IF char_length(v_comentario) > 255 THEN
       IF 255 - char_length(v_nota) - 1 > 0 THEN
-        v_comentario := left(btrim(v_trx.comentario), 255 - char_length(v_nota) - 1) || ' ' || v_nota;
+        v_comentario := left(btrim(v_trx.comentario), 255 - char_length(v_nota) - 1) || ';' || v_nota;
       ELSE
         v_comentario := v_nota;
       END IF;
