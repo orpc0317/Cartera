@@ -33,7 +33,7 @@ export default async function TransaccionesBancariasPage() {
       proyectos={proyectos}
       cuentasBancarias={cuentasBancarias}
       bancos={bancos}
-      puedeAnular={permisos.modificar}
+      puedeAnular={permisos.eliminar}
       puedeEliminar={permisos.eliminar}
       userId={user?.id ?? ''}
     />

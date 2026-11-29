@@ -188,7 +188,7 @@ export async function anularTransaccionBancaria(
   fechaModifico: string,
   comentario: string,
 ): Promise<{ error?: string }> {
-  const permCheck = await requirePermiso(PERMISOS.TRX_BAN, 'modificar')
+  const permCheck = await requirePermiso(PERMISOS.TRX_BAN, 'eliminar')
   if (permCheck) return permCheck
   const alcance = await proyectosDeCuentaBancaria(empresa, cuentaBancaria)
   if ('error' in alcance) return alcance
