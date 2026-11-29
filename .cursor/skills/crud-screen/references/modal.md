@@ -352,7 +352,7 @@ ver § R. Pantalla de referencia: `promesas/promesas/_client.tsx`.
 >
 > **Orden fijo de botones en el footer (modo vista):** Historial → acciones extra de la entidad (si
 > las hay) → Eliminar → Editar. Todos `variant="ghost" size="sm"` con `CLASE_BOTON_MODAL`.
-> Eliminar y Desactivar del pie usan `CLASE_BOTON_PELIGRO`: gris rojizo y, al pasar, rojo, sin fondo.
+> Anular, Eliminar y Desactivar del pie usan `CLASE_BOTON_PELIGRO`. Copia `CLASE_BOTON_MODAL` con rojo: tono lavado en reposo, opacidad completa aunque esté deshabilitado, y rojo sólido al pasar el cursor, sin fondo. No se arma otra clase.
 > El confirmar de la baja es el botón rojo relleno, `CLASE_BOTON_CONFIRMAR`.
 >
 > **Footer modo Nuevo (crear) vs Editar (existente):** ambos usan `CLASE_BOTON_MODAL`.

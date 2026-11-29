@@ -54,15 +54,7 @@ import {
 } from '@/app/actions/transacciones-bancarias'
 import { ViewField } from '@/components/ui/view-field'
 import { SegmentCard } from '@/components/ui/segment-card'
-import { FONDO_MODAL, FRANJA_BLANCA, FOCO_LINEA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL } from '@/lib/modal-look'
-
-const CLASE_BOTON_ROJO = [
-  'text-sm font-medium',
-  'text-[color-mix(in_srgb,color-mix(in_oklab,var(--destructive)_18%,var(--muted-foreground))_50%,var(--popover))]',
-  'disabled:opacity-100',
-  'hover:bg-transparent hover:text-destructive',
-  'dark:hover:bg-transparent dark:hover:text-destructive',
-].join(' ')
+import { FONDO_MODAL, FRANJA_BLANCA, FOCO_LINEA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO } from '@/lib/modal-look'
 
 // ─── Mapas de catálogos ───────────────────────────────────────────────────
 
@@ -980,7 +972,7 @@ export function TransaccionesBancariasClient({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className={CLASE_BOTON_ROJO}
+                  className={CLASE_BOTON_PELIGRO}
                   onClick={() => { setAnularComentario(''); setAnularTarget(viewTarget); }}
                   disabled={!puedeAnular || isPending || lecturaPendiente}
                 >
@@ -991,7 +983,7 @@ export function TransaccionesBancariasClient({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className={CLASE_BOTON_ROJO}
+                  className={CLASE_BOTON_PELIGRO}
                   onClick={() => { setEliminarTarget(viewTarget); }}
                   disabled={!puedeEliminar || isPending}
                 >
@@ -1043,7 +1035,7 @@ export function TransaccionesBancariasClient({
               size="sm"
               onClick={handleAnular}
               disabled={isPending || !anularComentario.trim()}
-              className={CLASE_BOTON_ROJO}
+              className={CLASE_BOTON_PELIGRO}
             >
               <Ban className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Anulando…' : 'Anular'}
             </AlertDialogAction>
@@ -1074,7 +1066,7 @@ export function TransaccionesBancariasClient({
               size="sm"
               onClick={handleEliminar}
               disabled={isPending}
-              className={CLASE_BOTON_ROJO}
+              className={CLASE_BOTON_PELIGRO}
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
             </AlertDialogAction>
