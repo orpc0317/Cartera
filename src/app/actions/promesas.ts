@@ -5,17 +5,6 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { clienteDatos } from '@/lib/supabase/datos'
 import type { Promesa, PromesaForm } from '@/lib/types/promesas'
 import type { PromesaOtroPayload } from '@/lib/types/promesa-otros'
-
-function detalleOtros(otros: PromesaOtroPayload[]) {
-  return otros.map((otro) => ({
-    tipo_otros: otro.tipo_otros,
-    monto: otro.monto,
-    hasta_monto: otro.hasta_monto,
-    mora: otro.mora,
-    partir_de: otro.apartir_de,
-    aplicar_hasta: otro.aplicar_hasta,
-  }))
-}
 import type { NombresVer } from '@/lib/registro-ver'
 import { filaConNombres } from '@/lib/leer-nombres'
 import { requirePermiso, getCuentaActiva, leerAcceso, exigirProyecto } from '@/app/actions/permisos'
@@ -198,7 +187,7 @@ export async function createPromesa(
     p_estado: form.estado,
     p_agrego_usuario: auditUser.userId,
     p_lote_modifico_fecha: loteModificoFecha ?? '1900-01-01T00:00:00',
-    p_otros: detalleOtros(otros),
+    p_otros: otros,
   })
 
   if (error) return { error: error.message }
@@ -306,7 +295,7 @@ export async function updatePromesa(
     p_empresa: empresa,
     p_proyecto: proyecto,
     p_promesa: numero,
-    p_otros: detalleOtros(otros),
+    p_otros: otros,
   })
   if (otrosError) return { error: otrosError.message }
   const otrosCheck = otrosResult as { ok: boolean; error?: string }
