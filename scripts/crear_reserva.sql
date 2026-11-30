@@ -10,7 +10,7 @@
 --   5. INSERT t_transaccion_bancaria si la forma de pago es depósito (3) o transferencia (4)
 --   6. UPDATE t_reserva con el número real del recibo
 --   7. UPDATE t_lote como reservado
---   8. INSERT t_audit_log de t_lote (UPDATE) y t_reserva (INSERT)
+--   8. INSERT t_audit_log de t_lote (UPDATE), t_reserva (INSERT) y t_recibo_caja (INSERT)
 
 DO $drop$
 DECLARE
@@ -70,6 +70,7 @@ DECLARE
   v_lote_antes          jsonb;
   v_lote_despues        jsonb;
   v_reserva_despues     jsonb;
+  v_recibo_despues      jsonb;
   v_usuario_email       text;
   v_usuario_nombre      text;
 BEGIN
@@ -291,6 +292,53 @@ BEGIN
     RAISE EXCEPTION 'El lote fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.';
   END IF;
 
+  SELECT jsonb_build_object(
+           'cuenta', cuenta,
+           'empresa', empresa,
+           'proyecto', proyecto,
+           'serie', serie,
+           'numero', numero,
+           'fecha', fecha,
+           'promesa', promesa,
+           'reserva', reserva,
+           'cliente', cliente,
+           'fase', fase,
+           'manzana', manzana,
+           'lote', lote,
+           'forma_pago', forma_pago,
+           'banco', banco,
+           'numero_cuenta', numero_cuenta,
+           'numero_documento', numero_documento,
+           'cuenta_deposito', cuenta_deposito,
+           'transaccion_bancaria', transaccion_bancaria,
+           'cobrador', cobrador,
+           'moneda', moneda,
+           'tasa_cambio', tasa_cambio,
+           'monto', monto,
+           'mora', mora,
+           'abono_capital', abono_capital,
+           'tipo_ingreso', tipo_ingreso,
+           'factura_serie', factura_serie,
+           'factura_numero', factura_numero,
+           'observaciones', observaciones,
+           'estado', estado,
+           'agrego_usuario', agrego_usuario,
+           'agrego_fecha', agrego_fecha,
+           'modifico_usuario', modifico_usuario,
+           'modifico_fecha', modifico_fecha
+         )
+    INTO v_recibo_despues
+    FROM cartera.t_recibo_caja
+   WHERE cuenta = p_cuenta
+     AND empresa = p_empresa
+     AND proyecto = p_proyecto
+     AND serie = p_serie
+     AND numero = v_recibo_numero;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No se pudo completar el recibo.';
+  END IF;
+
   INSERT INTO cartera.t_audit_log (
     tabla, operacion, cuenta, registro_id, datos_antes, datos_despues,
     usuario_id, usuario_email, usuario_nombre
@@ -321,6 +369,21 @@ BEGIN
     ),
     NULL,
     v_reserva_despues,
+    p_agrego_usuario,
+    v_usuario_email,
+    v_usuario_nombre
+  ), (
+    't_recibo_caja',
+    'INSERT',
+    p_cuenta,
+    jsonb_build_object(
+      'empresa', p_empresa,
+      'proyecto', p_proyecto,
+      'serie', p_serie,
+      'numero', v_recibo_numero
+    ),
+    NULL,
+    v_recibo_despues,
     p_agrego_usuario,
     v_usuario_email,
     v_usuario_nombre

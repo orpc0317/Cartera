@@ -499,7 +499,7 @@ export async function obtenerReserva(
 
 // ─── Crear Reserva ────────────────────────────────────────────────────────────
 // Llama a cartera.fn_crear_reserva. En la misma transacción graba la reserva,
-// el recibo, el lote y el historial de t_reserva (INSERT) y t_lote (UPDATE).
+// el recibo, el lote y el historial de t_reserva, t_lote y t_recibo_caja.
 
 export type CreateReservaInput = {
   empresa:           number
@@ -590,25 +590,6 @@ export async function createReserva(
 
   const result = data as { ok: boolean; error?: string; numero?: number; recibo?: number }
   if (!result.ok) return { ok: false, error: result.error ?? 'Error desconocido.' }
-
-  const admin = await clienteDatos()
-  const { data: nuevoRecibo } = await admin
-    .schema('cartera')
-    .from('t_recibo_caja')
-    .select('cuenta, empresa, proyecto, serie, numero, fecha, promesa, reserva, cliente, fase, manzana, lote, forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, transaccion_bancaria, cobrador, moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, factura_serie, factura_numero, observaciones, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .eq('serie', form.serie_recibo)
-    .eq('numero', result.recibo!)
-    .maybeSingle()
-
-  await writeAudit({
-    tabla: 't_recibo_caja', operacion: 'INSERT', cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, serie: form.serie_recibo, numero: result.recibo },
-    datoAntes: null, datoDespues: nuevoRecibo as Record<string, unknown> | null,
-    ...auditUser,
-  })
 
   return { ok: true, numero: result.numero!, recibo: result.recibo! }
 }
