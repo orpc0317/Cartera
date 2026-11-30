@@ -194,7 +194,7 @@ Estado: `const [deleteTarget, setDeleteTarget] = useState<<Entity> | null>(null)
 
 La descripción es una sola oración. Los datos que identifican el registro van en `<strong className="font-semibold text-foreground">`. Eliminar termina en `se eliminará.` Anular y Desistir terminan en `cambiará a estado` y el estado destino también va en strong.
 
-Si Anular exige motivo, el campo va dentro de la misma caja, debajo de la oración. El label es `Comentario` con `<RequiredMark />`. El texto se guarda en mayúsculas y sin tildes, con tope de 255. El botón Anular queda deshabilitado mientras el comentario está vacío. Placeholder: `Motivo de la anulacion`.
+Si Anular exige motivo, el campo va dentro de la misma caja, debajo de la oración. El label es `Comentario` con `<RequiredMark />`. El textarea lleva `text-foreground`: la descripción pinta el resto en gris y, sin esa clase, lo escrito se ve como si no se pudiera editar. El texto se guarda en mayúsculas y sin tildes, con tope de 255. El botón Anular queda deshabilitado mientras el comentario está vacío. Placeholder: `Motivo de la anulacion`.
 
 ```tsx
 <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
@@ -243,7 +243,7 @@ Anular usa el mismo cascarón. El icono del confirmar es `Ban` y el texto pendie
       setComentario(limpio.slice(0, 255))
     }}
     placeholder="Motivo de la anulacion"
-    className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+    className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
     style={{ fontSize: 'var(--ui-input)' }}
   />
 </div>

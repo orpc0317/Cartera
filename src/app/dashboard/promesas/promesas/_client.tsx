@@ -2377,7 +2377,7 @@ export function PromesasClient({
                     setAnularComentario(limpio.slice(0, 255))
                   }}
                   placeholder="Motivo de la anulacion"
-                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
                   style={{ fontSize: 'var(--ui-input)' }}
                 />
               </div>
