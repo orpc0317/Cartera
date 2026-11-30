@@ -1209,7 +1209,7 @@ export function LotesClient({
                     onClick={() => setDesistirConfirmOpen(true)}
                     disabled={!puedeModificar || isPending}
                   >
-                    <Ban className="mr-1.5 h-3.5 w-3.5" /> Desistir
+                    <Ban className="mr-1.5 h-3.5 w-3.5" /> Desistir Reserva
                   </Button>
                 )}
                 {puedeEliminar && (
@@ -1289,7 +1289,7 @@ export function LotesClient({
               disabled={isPending}
               className={CLASE_BOTON_PELIGRO}
             >
-              <Ban className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Desistiendo…' : 'Desistir'}
+              <Ban className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Desistiendo…' : 'Desistir Reserva'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
