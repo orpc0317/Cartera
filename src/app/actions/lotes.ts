@@ -705,6 +705,13 @@ export async function desistirReserva(
       .eq('cuenta', cuenta).eq('numero', reservaNumero).maybeSingle(),
   ])
 
+  const reservaPrevia = oldReserva as { estado?: number; fase?: number; manzana?: string; lote?: string } | null
+  if (!reservaPrevia) return { error: 'Registro no encontrado.' }
+  if (reservaPrevia.estado !== 1) return { error: 'La reserva no está abierta.' }
+  if (reservaPrevia.fase !== fase || reservaPrevia.manzana !== manzana || reservaPrevia.lote !== codigo) {
+    return { error: 'La reserva no corresponde al lote.' }
+  }
+
   const { error: errLote, data: newLote } = await admin
     .schema('cartera').from('t_lote')
     .update({ recibo_serie: null, recibo_numero: 0, modifico_usuario: auditUser.userId, modifico_fecha: now })
