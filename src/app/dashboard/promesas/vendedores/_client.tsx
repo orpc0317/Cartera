@@ -52,6 +52,7 @@ import type { Empresa, Proyecto, Coordinador, Vendedor, VendedorForm } from '@/l
 import { useCampoInvalido } from '@/lib/campo-invalido'
 import { jaroWinkler, toDbString } from '@/lib/utils'
 import { ViewField } from '@/components/ui/view-field'
+import { SegmentCard } from '@/components/ui/segment-card'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
 import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_BOTON_CONFIRMAR } from '@/lib/modal-look'
 
@@ -253,9 +254,22 @@ export function VendedoresClient({
   )
 
   const coordinadoresFiltrados = useMemo(
-    () => coordinadores.filter((c) => c.empresa === form.empresa && c.proyecto === form.proyecto && c.activo === 1),
+    () => coordinadores.filter((c) =>
+      c.empresa === form.empresa &&
+      c.proyecto === form.proyecto &&
+      (c.activo === 1 || (form.coordinador > 0 && c.codigo === form.coordinador))
+    ),
+    [coordinadores, form.empresa, form.proyecto, form.coordinador],
+  )
+
+  const exigeCoordinador = useMemo(
+    () => coordinadores.some((c) => c.empresa === form.empresa && c.proyecto === form.proyecto && c.activo === 1),
     [coordinadores, form.empresa, form.proyecto],
   )
+
+  function primerCoordinador(empresa: number, proyecto: number) {
+    return coordinadores.find((c) => c.empresa === empresa && c.proyecto === proyecto && c.activo === 1)?.codigo ?? 0
+  }
 
   // ── Filtrado ──────────────────────────────────────────────────────────
   const afterSearch = useMemo(() => {
@@ -361,10 +375,10 @@ export function VendedoresClient({
       if (key === 'empresa') {
         const fp = proyectos.find((p) => p.empresa === Number(value))
         next.proyecto = fp?.codigo ?? 0
-        next.coordinador = 0
+        next.coordinador = primerCoordinador(Number(value), next.proyecto)
       }
       if (key === 'proyecto') {
-        next.coordinador = 0
+        next.coordinador = primerCoordinador(prev.empresa, Number(value))
       }
       return next
     })
@@ -387,8 +401,22 @@ export function VendedoresClient({
     setIsEditing(true)
     const firstEmpresa = empresas[0]?.codigo ?? 0
     const firstProyecto = proyectos.find((p) => p.empresa === firstEmpresa)
-    setForm({ ...EMPTY_FORM, empresa: firstEmpresa, proyecto: firstProyecto?.codigo ?? 0, coordinador: 0 })
+    const proyecto = firstProyecto?.codigo ?? 0
+    setForm({
+      ...EMPTY_FORM,
+      empresa: firstEmpresa,
+      proyecto,
+      coordinador: primerCoordinador(firstEmpresa, proyecto),
+    })
     setDialogOpen(true)
+  }
+
+  function startEdit() {
+    if (!viewTarget) return
+    limpiarCampoInvalido()
+    setActiveTab('general')
+    setForm(buildFormFromVendedor(viewTarget))
+    setIsEditing(true)
   }
 
 
@@ -423,6 +451,7 @@ export function VendedoresClient({
 
   function cancelEdit() {
     limpiarCampoInvalido()
+    setActiveTab('general')
     if (viewTarget) {
       setIsEditing(false)
       setForm(buildFormFromVendedor(viewTarget))
@@ -435,6 +464,7 @@ export function VendedoresClient({
   function handleSave() {
     if (!form.empresa)        { rechazar('empresa', 'La empresa es requerida.'); return }
     if (!form.proyecto)       { rechazar('proyecto', 'El proyecto es requerido.'); return }
+    if (exigeCoordinador && !form.coordinador) { rechazar('coordinador', 'El coordinador es requerido.'); return }
     if (!form.nombre.trim())  { rechazar('nombre', 'El nombre es requerido.'); return }
 
     // Sin cambios: no ir a la base de datos
@@ -507,106 +537,91 @@ export function VendedoresClient({
   function pasoGeneral() {
     return (
     <>
-
-              {/* ── Vista ── */}
               {!isEditing && viewTarget ? (
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="col-span-2">
-                    <ViewField locked label="Empresa" value={nombreLeido(viewTarget.empresa_nombre, empresaMap.get(viewTarget.empresa) ?? `#${viewTarget.empresa}`)} />
-                  </div>
-                  <div className="col-span-2">
-                    <ViewField label="Proyecto" value={nombreLeido(viewTarget.proyecto_nombre, proyectoMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}`) ?? `#${viewTarget.proyecto}`)} />
-                  </div>
-                  <div className="col-span-2">
-                    <ViewField label="Nombre Vendedor" value={viewTarget.nombre} />
-                  </div>
-                  <div className="col-span-2">
-                    <ViewField
-                      label="Coordinador"
-                      value={viewTarget.coordinador ? (nombreLeido(viewTarget.coordinador_nombre, coordinadorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.coordinador}`) ?? `#${viewTarget.coordinador}`)) : '—'}
-                    />
-                  </div>
-                  <div className="col-span-2 flex items-center gap-2 py-1">
-                    <Checkbox checked={viewTarget.activo === 1} disabled />
-                    <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Activo</span>
-                  </div>
+                  <SegmentCard label="IDENTIFICACION">
+                    <div className="col-span-2"><ViewField label="Empresa" value={nombreLeido(viewTarget.empresa_nombre, empresaMap.get(viewTarget.empresa) ?? `#${viewTarget.empresa}`)} /></div>
+                    <div className="col-span-2"><ViewField label="Proyecto" value={nombreLeido(viewTarget.proyecto_nombre, proyectoMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}`) ?? `#${viewTarget.proyecto}`)} /></div>
+                    <div className="col-span-2"><ViewField label="Codigo" value={String(viewTarget.codigo)} /></div>
+                  </SegmentCard>
+                  <SegmentCard label="GENERAL">
+                    <div className="col-span-2"><ViewField label="Coordinador" value={viewTarget.coordinador ? nombreLeido(viewTarget.coordinador_nombre, coordinadorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.coordinador}`) ?? '') : ''} /></div>
+                    <div className="col-span-2"><ViewField label="Nombre" value={viewTarget.nombre} /></div>
+                    <div className="col-span-2 flex items-center gap-2 py-1">
+                      <Checkbox checked={viewTarget.activo === 1} disabled />
+                      <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Activo</span>
+                    </div>
+                  </SegmentCard>
                 </div>
-
               ) : (
-              /* ── Edicion / Creacion ── */
-              <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <SegmentCard label="IDENTIFICACION">
+                    <div className="col-span-2 grid gap-1">
+                      <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Empresa <RequiredMark /></Label>
+                      <Select value={String(form.empresa)} onValueChange={(v) => f('empresa', Number(v))} disabled={!!viewTarget}>
+                        <SelectTrigger variant="l-border" id="empresa" aria-invalid={campoInvalido?.id === 'empresa' || undefined} className="w-full">
+                          <SelectValue placeholder="Selecciona empresa">
+                            {(v: string) => v && v !== '0' ? (empresaMap.get(Number(v)) ?? v) : null}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {empresas.map((e) => <SelectItem key={e.codigo} value={String(e.codigo)}>{e.nombre}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <MensajeCampo id="empresa" campo={campoInvalido} />
+                    </div>
 
-                <div className="col-span-2 grid gap-1">
-                  <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Empresa <RequiredMark /></Label>
-                  <Select value={String(form.empresa)} onValueChange={(v) => f('empresa', Number(v))} disabled={!!viewTarget}>
-                    <SelectTrigger variant="l-border" id="empresa" aria-invalid={campoInvalido?.id === 'empresa' || undefined} className="w-full">
-                      <SelectValue placeholder="Selecciona empresa">
-                        {empresaMap.get(form.empresa) ?? 'Selecciona empresa'}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {empresas.map((e) => <SelectItem key={e.codigo} value={String(e.codigo)}>{e.nombre}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                  <MensajeCampo id="empresa" campo={campoInvalido} />
+                    <div className="col-span-2 grid gap-1">
+                      <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Proyecto <RequiredMark /></Label>
+                      <Select value={String(form.proyecto)} onValueChange={(v) => f('proyecto', Number(v))} disabled={!!viewTarget || !form.empresa}>
+                        <SelectTrigger variant="l-border" id="proyecto" aria-invalid={campoInvalido?.id === 'proyecto' || undefined} className="w-full">
+                          <SelectValue placeholder="Selecciona proyecto">
+                            {(v: string) => v && v !== '0' ? (proyectoMap.get(`${form.empresa}-${Number(v)}`) ?? v) : null}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {proyectosPorEmpresa.map((p) => <SelectItem key={p.codigo} value={String(p.codigo)}>{p.nombre}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <MensajeCampo id="proyecto" campo={campoInvalido} />
+                    </div>
+                  </SegmentCard>
+
+                  <SegmentCard label="GENERAL">
+                    <div className="col-span-2 grid gap-1">
+                      <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Coordinador {exigeCoordinador && <RequiredMark />}</Label>
+                      <Select value={String(form.coordinador)} onValueChange={(v) => f('coordinador', Number(v))} disabled={!form.proyecto}>
+                        <SelectTrigger variant="l-border" id="coordinador" aria-invalid={campoInvalido?.id === 'coordinador' || undefined} className="w-full">
+                          <SelectValue placeholder="Selecciona coordinador">
+                            {(v: string) => v && v !== '0' ? (coordinadorMap.get(`${form.empresa}-${form.proyecto}-${Number(v)}`) ?? v) : null}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {coordinadoresFiltrados.map((c) => (
+                            <SelectItem key={c.codigo} value={String(c.codigo)}>{c.nombre}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <MensajeCampo id="coordinador" campo={campoInvalido} />
+                    </div>
+
+                    <div className="col-span-2 grid gap-1">
+                      <Label htmlFor="nombre" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Nombre <RequiredMark /></Label>
+                      <Input variant="l-border" id="nombre" aria-invalid={campoInvalido?.id === 'nombre' || undefined} value={form.nombre} onChange={(e) => f('nombre', e.target.value)} placeholder="Nombre del vendedor" />
+                      <MensajeCampo id="nombre" campo={campoInvalido} />
+                    </div>
+
+                    <div className="col-span-2 flex items-center gap-2 py-1">
+                      <Checkbox
+                        id="activo"
+                        checked={form.activo === 1}
+                        onCheckedChange={(checked) => f('activo', checked ? 1 : 0)}
+                      />
+                      <Label htmlFor="activo" className="font-semibold tracking-wider text-muted-foreground cursor-pointer" style={{ fontSize: 'var(--ui-form-label)' }}>Activo</Label>
+                    </div>
+                  </SegmentCard>
                 </div>
-
-                <div className="col-span-2 grid gap-1">
-                  <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Proyecto <RequiredMark /></Label>
-                  <Select value={String(form.proyecto)} onValueChange={(v) => f('proyecto', Number(v))} disabled={!!viewTarget || !form.empresa}>
-                    <SelectTrigger variant="l-border" id="proyecto" aria-invalid={campoInvalido?.id === 'proyecto' || undefined} className="w-full">
-                      <SelectValue placeholder="Selecciona proyecto">
-                        {proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? 'Selecciona proyecto'}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {proyectosPorEmpresa.map((p) => <SelectItem key={p.codigo} value={String(p.codigo)}>{p.nombre}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                  <MensajeCampo id="proyecto" campo={campoInvalido} />
-                </div>
-
-                <div className="col-span-2 grid gap-1">
-                  <Label htmlFor="nombre" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Nombre Vendedor <RequiredMark /></Label>
-                  <Input variant="l-border" id="nombre" aria-invalid={campoInvalido?.id === 'nombre' || undefined} value={form.nombre} onChange={(e) => f('nombre', e.target.value)} placeholder="Nombre del vendedor" />
-                  <MensajeCampo id="nombre" campo={campoInvalido} />
-                </div>
-
-                <div className="col-span-2 grid gap-1">
-                  <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Coordinador</Label>
-                  <Select
-                    value={form.coordinador ? String(form.coordinador) : '__none__'}
-                    onValueChange={(v) => setForm((prev) => ({ ...prev, coordinador: v === '__none__' ? 0 : Number(v) }))}
-                    disabled={!form.proyecto}
-                  >
-                    <SelectTrigger variant="l-border" className="w-full">
-                      <SelectValue>
-                        {form.coordinador
-                          ? (coordinadorMap.get(`${form.empresa}-${form.proyecto}-${form.coordinador}`) ?? `#${form.coordinador}`)
-                          : <span className="text-muted-foreground">Sin coordinador</span>}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">Sin coordinador</SelectItem>
-                      {coordinadoresFiltrados.map((c) => (
-                        <SelectItem key={c.codigo} value={String(c.codigo)}>{c.nombre}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="col-span-2 flex items-center gap-2 pb-1">
-                  <Checkbox
-                    id="activo"
-                    checked={form.activo === 1}
-                    onCheckedChange={(checked) => setForm((prev) => ({ ...prev, activo: checked ? 1 : 0 }))}
-                  />
-                  <Label htmlFor="activo" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Activo</Label>
-                </div>
-
-              </div>
-            )}
-            
+              )}
     </>
     )
   }
@@ -625,11 +640,19 @@ export function VendedoresClient({
             <p className="text-sm text-muted-foreground">Administra los vendedores por proyecto</p>
           </div>
         </div>
-        <Button onClick={openCreate} disabled={!puedeAgregar} className="gap-2">
-          <Plus className="h-4 w-4" />
-          Nuevo Vendedor
-        </Button>
+        {puedeAgregar && (
+          <Button onClick={openCreate} className="gap-2" disabled={proyectos.length === 0}>
+            <Plus className="h-4 w-4" />
+            Nuevo Vendedor
+          </Button>
+        )}
       </div>
+
+      {proyectos.length === 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Primero crea proyectos antes de agregar vendedores.
+        </div>
+      )}
 
       {/* ── Busqueda + ColumnManager ── */}
       <div className={`${LIST_BLOCK} flex items-center gap-2`}>
@@ -869,7 +892,7 @@ export function VendedoresClient({
         }}
         modal={false}
       >
-        <DialogContent className={`flex flex-col w-[90vw] sm:max-w-[32rem] max-h-[90vh] overflow-hidden ${FONDO_MODAL}`}>
+        <DialogContent className={`flex flex-col w-[90vw] sm:max-w-[36rem] h-[700px] max-h-[90vh] overflow-hidden ${FONDO_MODAL}`}>
 
           {/* Header */}
           <DialogHeader className="-mx-4 -mt-4 px-5 pt-4 pb-2 bg-gradient-to-br from-lime-50/70 to-transparent border-b border-border/50 shrink-0">
@@ -891,7 +914,7 @@ export function VendedoresClient({
 
           {/* Tabs */}
           {esAlta ? (
-            <FormWizard steps={PASOS_GENERAL} value={activeTab} onValueChange={setActiveTab} maxIndice={wizard.maxIndice} className="mt-0.5 flex flex-col flex-1 min-h-0" contenidoClassName="mt-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
+            <FormWizard steps={PASOS_GENERAL} value={activeTab} onValueChange={setActiveTab} maxIndice={wizard.maxIndice} className="mt-0.5 flex flex-col flex-1 min-h-0" contenidoClassName="mt-0 flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1">
               {pasoGeneral()}
             </FormWizard>
           ) : (
@@ -902,7 +925,7 @@ export function VendedoresClient({
               </TabsTrigger>
             </TabsList></div>
 
-            <TabsContent value="general" className="mt-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
+            <TabsContent value="general" className="mt-0 flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1">
 {pasoGeneral()}
 </TabsContent>
           </Tabs>
@@ -921,7 +944,7 @@ export function VendedoresClient({
                   </Button>
                 )}
                 {puedeModificar && (
-                  <Button variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setIsEditing(true)} disabled={lecturaPendiente}>
+                  <Button variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={startEdit} disabled={lecturaPendiente}>
                     <Pencil className="mr-1.5 h-3.5 w-3.5" /> Editar
                   </Button>
                 )}
