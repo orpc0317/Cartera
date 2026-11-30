@@ -702,13 +702,13 @@ export async function desistirReserva(
       .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto)
       .eq('fase', fase).eq('manzana', manzana).eq('codigo', codigo).single(),
     admin.schema('cartera').from('t_reserva').select('cuenta, numero, empresa, proyecto, fase, manzana, lote, cliente, vendedor, recibo_serie, recibo_numero, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-      .eq('cuenta', cuenta).eq('numero', reservaNumero).maybeSingle(),
+      .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto).eq('numero', reservaNumero).maybeSingle(),
   ])
 
-  const reservaPrevia = oldReserva as { estado?: number; fase?: number; manzana?: string; lote?: string } | null
+  const reservaPrevia = oldReserva as { empresa?: number; proyecto?: number; estado?: number; fase?: number; manzana?: string; lote?: string } | null
   if (!reservaPrevia) return { error: 'Registro no encontrado.' }
   if (reservaPrevia.estado !== 1) return { error: 'La reserva no está abierta.' }
-  if (reservaPrevia.fase !== fase || reservaPrevia.manzana !== manzana || reservaPrevia.lote !== codigo) {
+  if (reservaPrevia.empresa !== empresa || reservaPrevia.proyecto !== proyecto || reservaPrevia.fase !== fase || reservaPrevia.manzana !== manzana || reservaPrevia.lote !== codigo) {
     return { error: 'La reserva no corresponde al lote.' }
   }
 
@@ -723,7 +723,7 @@ export async function desistirReserva(
   const { error: errReserva, data: newReserva } = await admin
     .schema('cartera').from('t_reserva')
     .update({ estado: 4, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta).eq('numero', reservaNumero)
+    .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto).eq('numero', reservaNumero)
     .select()
   if (errReserva) return { error: errReserva.message }
 
