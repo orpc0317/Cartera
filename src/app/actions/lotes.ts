@@ -498,8 +498,8 @@ export async function obtenerReserva(
 }
 
 // ─── Crear Reserva ────────────────────────────────────────────────────────────
-// Llama a la función PL/pgSQL cartera.fn_crear_reserva que ejecuta todo en una
-// sola transacción: t_reserva + t_recibo_caja + t_detalle_recibo_caja + t_lote.
+// Llama a cartera.fn_crear_reserva. En la misma transacción graba la reserva,
+// el recibo, el lote y el historial de t_reserva, t_lote y t_recibo_caja.
 
 export type CreateReservaInput = {
   empresa:           number
@@ -590,35 +590,6 @@ export async function createReserva(
 
   const result = data as { ok: boolean; error?: string; numero?: number; recibo?: number }
   if (!result.ok) return { ok: false, error: result.error ?? 'Error desconocido.' }
-
-  // fn_crear_reserva no devuelve las filas creadas (solo numero/recibo) — se
-  // consultan aqui para dejar el mismo rastro de auditoria "INSERT" que tiene
-  // el resto de entidades del sistema (Historial vacio en Reservas/Pagos era
-  // un hueco: la creacion pasa por RPC, no por el flujo estandar create<Entidad>
-  // que ya llama writeAudit automaticamente).
-  const admin = await clienteDatos()
-  const [{ data: nuevaReserva }, { data: nuevoRecibo }] = await Promise.all([
-    admin.schema('cartera').from('t_reserva').select('cuenta, numero, empresa, proyecto, fase, manzana, lote, cliente, vendedor, recibo_serie, recibo_numero, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-      .eq('cuenta', cuenta).eq('numero', result.numero!).maybeSingle(),
-    admin.schema('cartera').from('t_recibo_caja').select('cuenta, empresa, proyecto, serie, numero, fecha, promesa, reserva, cliente, fase, manzana, lote, forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, transaccion_bancaria, cobrador, moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, factura_serie, factura_numero, observaciones, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-      .eq('cuenta', cuenta).eq('empresa', form.empresa).eq('proyecto', form.proyecto)
-      .eq('serie', form.serie_recibo).eq('numero', result.recibo!).maybeSingle(),
-  ])
-
-  await Promise.all([
-    writeAudit({
-      tabla: 't_reserva', operacion: 'INSERT', cuenta,
-      registroId: { numero: result.numero },
-      datoAntes: null, datoDespues: nuevaReserva as Record<string, unknown> | null,
-      ...auditUser,
-    }),
-    writeAudit({
-      tabla: 't_recibo_caja', operacion: 'INSERT', cuenta,
-      registroId: { empresa: form.empresa, proyecto: form.proyecto, serie: form.serie_recibo, numero: result.recibo },
-      datoAntes: null, datoDespues: nuevoRecibo as Record<string, unknown> | null,
-      ...auditUser,
-    }),
-  ])
 
   return { ok: true, numero: result.numero!, recibo: result.recibo! }
 }
