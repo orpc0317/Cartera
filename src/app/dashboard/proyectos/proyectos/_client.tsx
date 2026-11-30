@@ -58,7 +58,7 @@ import { enfocarCampoInvalido, type CampoInvalido } from '@/lib/campo-invalido'
 import { ViewField, LockedField } from '@/components/ui/view-field'
 import { SegmentCard } from '@/components/ui/segment-card'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_BOTON_CONFIRMAR, CLASE_SELECT_LINEA } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_SELECT_LINEA } from '@/lib/modal-look'
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -1856,21 +1856,30 @@ export function ProyectosClient({
 
       {/* Delete Confirmation */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar proyecto?</AlertDialogTitle>
-            <AlertDialogDescription render={<div />}>
-              Esta accion eliminara permanentemente{' '}
-              <strong>{deleteTarget?.nombre}</strong>. Esta operacion no se puede deshacer.
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                El proyecto <strong className="font-semibold text-foreground">{deleteTarget?.nombre}</strong> se eliminará.
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
             <AlertDialogAction
+              variant="ghost"
+              size="sm"
               onClick={handleDelete}
-              className={CLASE_BOTON_CONFIRMAR}
+              disabled={isPending}
+              className={CLASE_BOTON_PELIGRO}
             >
-              Eliminar
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

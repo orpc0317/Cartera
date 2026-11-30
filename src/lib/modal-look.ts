@@ -37,8 +37,6 @@ export const CLASE_BOTON_PELIGRO = [
   'dark:hover:bg-transparent dark:hover:text-destructive',
 ].join(' ')
 
-export const CLASE_BOTON_CONFIRMAR = 'bg-destructive text-primary-foreground hover:bg-destructive/90'
-
 export const FOCO_LINEA = 'foco-linea'
 
 export const FOCO_SELECT = 'foco-linea'

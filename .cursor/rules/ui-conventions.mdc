@@ -157,7 +157,19 @@ Numeric `codigo` fields (auto-increment PKs) are displayed as plain `N` **withou
 
 ## Botones del pie
 
-Historial, Editar, Cancelar y Guardar usan `CLASE_BOTON_MODAL`. Anular, Eliminar, Desactivar y Desistir usan `CLASE_BOTON_PELIGRO`. Las dos salen de `@/lib/modal-look` y se comportan igual: tono lavado en reposo, opacidad completa aunque el botón esté deshabilitado, y color sólido al pasar el cursor, sin fondo. La diferencia es el color, gris o rojo. No se arma otra clase para estos botones. El confirmar de una baja sigue siendo `CLASE_BOTON_CONFIRMAR`.
+Historial, Editar, Cancelar y Guardar usan `CLASE_BOTON_MODAL`. Anular, Eliminar, Desactivar y Desistir usan `CLASE_BOTON_PELIGRO`. Las dos salen de `@/lib/modal-look` y se comportan igual: tono lavado en reposo, opacidad completa aunque el botón esté deshabilitado, y color sólido al pasar el cursor, sin fondo. La diferencia es el color, gris o rojo. No se arma otra clase para estos botones.
+
+## Confirmación de Anular y Eliminar
+
+Toda ventana que confirma Anular, Eliminar o Desistir copia el diálogo de Transacciones Bancarias. El JSX está en `.cursor/skills/crud-screen/references/modal.md` § K. Vale para catálogos y para transacciones.
+
+- Fondo `FONDO_MODAL` (`sm:max-w-md`). Pie y caja de texto con `FRANJA_BLANCA`.
+- Título `¿Eliminar {entidad}?`, `¿Anular {entidad}?` o `¿Desistir {entidad}?`.
+- Una oración. Los datos del registro van en `<strong className="font-semibold text-foreground">`. Eliminar cierra con `se eliminará.` Anular y Desistir cierran con `cambiará a estado` y el estado destino en strong.
+- Si Anular pide motivo, el campo `Comentario` (obligatorio, mayúsculas, sin tildes, 255) va dentro de esa caja. El textarea lleva `text-foreground` para que lo escrito no herede el gris de la descripción. El confirmar queda deshabilitado mientras está vacío.
+- Cancelar: `variant="ghost" size="sm"`, icono `X`, `CLASE_BOTON_MODAL`.
+- Confirmar: `variant="ghost" size="sm"`, `CLASE_BOTON_PELIGRO`, icono `Trash2` (Eliminar) o `Ban` (Anular, Desistir). Mientras corre: `Eliminando…`, `Anulando…` o `Desistiendo…`.
+- `AlertDialogDescription` usa `render={<div />}`. No se anida `<p>`.
 
 ## Color del dato
 

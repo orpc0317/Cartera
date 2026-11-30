@@ -232,6 +232,7 @@ Follow `.cursor/rules/crud-screens.mdc` § Campo con error al grabar. Copy the w
 #### AlertDialog
 
 - [ ] **`<AlertDialogDescription>` uses `render={<div />}`** when its content includes block-level elements — never `asChild` (Base UI does not support it). Never nest `<p>` inside it; use `<div>` to avoid hydration errors.
+- [ ] **Anular, Eliminar y Desistir** copian `references/modal.md` § K: `FONDO_MODAL`, caja `FRANJA_BLANCA`, oración con datos en strong, Cancelar con `X` y confirmar con `CLASE_BOTON_PELIGRO`.
 
 #### Table & Export
 
@@ -259,7 +260,7 @@ Follow `.cursor/rules/crud-screens.mdc` § Campo con error al grabar. Copy the w
 - **Footer:** botones ghost con `CLASE_BOTON_MODAL`: Historial, acciones extra, Editar. Anular, Eliminar, Desactivar y Desistir del pie usan `CLASE_BOTON_PELIGRO`, que copia esa clase con rojo: tono lavado en reposo, opacidad completa aunque esté deshabilitado, y rojo sólido al pasar el cursor, sin fondo. No hay botón Cerrar. En edición: Cancelar y Guardar con `CLASE_BOTON_MODAL`. El alta usa `WizardAltaActions` con esa clase. No se arma otra clase para estos botones.
 - **Tras guardar una edición:** el modal sigue abierto en Ver. `update*` devuelve `{ row }`. `setViewTarget(result.row)`, rearmar el formulario como `openView` y `setIsEditing(false)`. Sin cambios llama `cancelEdit()`. El alta cierra el modal con `setDialogOpen(false)`. `router.refresh()` actualiza la tabla. Este paso es obligatorio antes de dar la pantalla por terminada.
 - **Al abrir Ver:** `useFilas(initialData)` y `useRegistroVer` llaman `obtenerEntity` solo de esa fila. Editar queda `disabled={lecturaPendiente}` hasta que la lectura termina. Los nombres de referencias usan `nombreLeido`. `alLlegar` reemplaza esa fila en la lista y, si el usuario ya está editando, solo actualiza `modifico_fecha`. El alta no llama `obtenerEntity`. No hagas `router.refresh()` al abrir. El snippet está en `.cursor/skills/crud-screen/references/modal.md` § C.
-- **Delete:** `AlertDialog` with "¿Estás seguro?" pattern, triggered from the footer's Eliminar button (not a row dropdown); only shown if `puedeEliminar`
+- **Delete:** `AlertDialog` de `references/modal.md` § K (el diálogo de Transacciones Bancarias). Sale del botón Eliminar del pie, solo si `puedeEliminar`
 - **Guard obligatorio:** el `modal={false}` del Dialog principal debe ignorar `onOpenChange(false)` mientras `auditTarget`/`deleteTarget`/cualquier otro dialog anidado esté abierto — ver `.cursor/rules/base-ui-gotchas.mdc` § 5
 
 **Permission gates** (from spec's `ACCIONES`):
