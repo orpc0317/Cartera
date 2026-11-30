@@ -103,7 +103,7 @@ function otrosKey(list: PromesaOtro[]): string {
   return JSON.stringify(
     [...list]
       .sort((a, b) => a.tipo_otros - b.tipo_otros)
-      .map((o) => [o.tipo_otros, o.monto, o.hasta_monto, o.mora, o.partir_de, o.aplicar_hasta])
+      .map((o) => [o.tipo_otros, o.monto, o.hasta_monto, o.mora, o.apartir_de, o.aplicar_hasta])
   )
 }
 
@@ -810,7 +810,7 @@ export function PromesasClient({
       monto: tipo.monto,
       hasta_monto: tipo.hasta_monto,
       mora: tipo.mora,
-      partir_de: form.fecha || new Date().toISOString().slice(0, 10),
+      apartir_de: form.fecha || new Date().toISOString().slice(0, 10),
       aplicar_hasta: '1900-01-01',
     }])
     setOtroSeleccion(0)
@@ -820,7 +820,7 @@ export function PromesasClient({
     setOtros((prev) => prev.filter((_, i) => i !== idx))
   }
 
-  function handleOtroChange(idx: number, key: 'monto' | 'hasta_monto' | 'mora' | 'partir_de' | 'aplicar_hasta', value: number | string) {
+  function handleOtroChange(idx: number, key: 'monto' | 'hasta_monto' | 'mora' | 'apartir_de' | 'aplicar_hasta', value: number | string) {
     setOtros((prev) => prev.map((o, i) => i === idx ? { ...o, [key]: value } : o))
   }
 
@@ -1026,7 +1026,7 @@ export function PromesasClient({
         monto: o.monto,
         hasta_monto: o.hasta_monto,
         mora: o.mora,
-        partir_de: o.partir_de,
+        apartir_de: o.apartir_de,
         aplicar_hasta: o.aplicar_hasta,
       }))
       if (viewTarget) {
@@ -1826,8 +1826,8 @@ export function PromesasClient({
                                 </TableCell>
                                 <TableCell>
                                   {isEditing ? (
-                                    <Input variant="l-border" type="date" value={o.partir_de} onChange={(e) => handleOtroChange(idx, 'partir_de', e.target.value)} />
-                                  ) : fmtDate(o.partir_de)}
+                                    <Input variant="l-border" type="date" value={o.apartir_de} onChange={(e) => handleOtroChange(idx, 'apartir_de', e.target.value)} />
+                                  ) : fmtDate(o.apartir_de)}
                                 </TableCell>
                                 <TableCell>
                                   {isEditing ? (
