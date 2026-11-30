@@ -96,9 +96,12 @@ Aplica a todos los selects en edit mode, sin importar si el campo es `full`, `ha
 Base UI **no soporta** la prop `asChild` en `AlertDialogDescription`. Para cambiar el elemento raíz usar `render={<div />}`. Nunca anidar `<p>` dentro porque genera el error de hidratación `<p> cannot be a descendant of <p>`.
 
 ```tsx
-// ✅ CORRECTO
-<AlertDialogDescription render={<div />}>
-  <div>¿Eliminar <strong>{target?.nombre}</strong>?</div>
+// ✅ CORRECTO — el formato completo del diálogo está en modal.md § K
+<AlertDialogDescription
+  render={<div />}
+  className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+>
+  <div>La fase <strong className="font-semibold text-foreground">{deleteTarget?.nombre}</strong> se eliminará.</div>
 </AlertDialogDescription>
 
 // ❌ INCORRECTO — asChild no existe en Base UI

@@ -32,7 +32,7 @@ import {
 import { FormWizard, PASOS_GENERAL, useWizardNav, WizardAltaActions } from '@/components/ui/form-wizard'
 import {
   AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogCancel, AlertDialogAction,
 } from '@/components/ui/alert-dialog'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -47,7 +47,7 @@ import { createTasaCambio, deleteTasaCambio,
 import type { TasaCambio, TasaCambioForm, TasaCambioGrupo } from '@/lib/types/tasas-cambio'
 import type { Empresa, Proyecto, ProyectoMoneda } from '@/lib/types/proyectos'
 import { useCampoInvalido } from '@/lib/campo-invalido'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_BOTON_MODAL } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO } from '@/lib/modal-look'
 import { SegmentCard } from '@/components/ui/segment-card'
 import { ViewField } from '@/components/ui/view-field'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
@@ -900,27 +900,39 @@ export default function TasasCambioClient({
 
       {/* ── AlertDialog — Delete tasa ── */}
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogTitle>¿Eliminar tasa?</AlertDialogTitle>
-          <AlertDialogDescription render={<div />}>
-            <div>
-              Esta acción es permanente. ¿Eliminar la tasa del <strong>{deleteTarget ? formatDate(deleteTarget.fecha) : ''}</strong>{' '}
-              ({deleteTarget?.moneda})?
-            </div>
-          </AlertDialogDescription>
-          <AlertDialogFooter>
-            <AlertDialogCancel render={<Button variant="outline" />}>Cancelar</AlertDialogCancel>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
+            <AlertDialogTitle>¿Eliminar tasa?</AlertDialogTitle>
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                La tasa del <strong className="font-semibold text-foreground">{deleteTarget ? formatDate(deleteTarget.fecha) : ''}</strong>, moneda <strong className="font-semibold text-foreground">{deleteTarget?.moneda ?? ''}</strong>, se eliminará.
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
             <AlertDialogAction
-              render={<Button variant="destructive" />}
-              onClick={async () => {
+              variant="ghost"
+              size="sm"
+              disabled={isPending}
+              className={CLASE_BOTON_PELIGRO}
+              onClick={() => {
                 if (!deleteTarget) return
-                const result = await deleteTasaCambio(deleteTarget.empresa, deleteTarget.proyecto, deleteTarget.moneda, deleteTarget.fecha)
-                if (result.error) toast.error(result.error)
-                else { toast.success('Tasa eliminada.'); router.refresh() }
-                setDeleteTarget(null)
+                const target = deleteTarget
+                startTransition(async () => {
+                  const result = await deleteTasaCambio(target.empresa, target.proyecto, target.moneda, target.fecha)
+                  if (result.error) toast.error(result.error)
+                  else { toast.success('Tasa eliminada.'); router.refresh() }
+                  setDeleteTarget(null)
+                })
               }}
             >
-              Eliminar
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

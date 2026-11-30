@@ -57,7 +57,7 @@ import { useCampoInvalido } from '@/lib/campo-invalido'
 import { ViewField } from '@/components/ui/view-field'
 import { SegmentCard } from '@/components/ui/segment-card'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_BOTON_CONFIRMAR } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO } from '@/lib/modal-look'
 
 // --- Column types -----------------------------------------------------------
 
@@ -864,22 +864,30 @@ export function TiposDocumentoClient({
 
       {/* -- Delete confirmation -- */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar tipo de documento?</AlertDialogTitle>
-            <AlertDialogDescription render={<div />}>
-              Esta accion no se puede deshacer. Se eliminara permanentemente el tipo de documento{' '}
-              <strong>{deleteTarget?.descripcion}</strong>.
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                El tipo documento <strong className="font-semibold text-foreground">{deleteTarget?.descripcion}</strong> se eliminará.
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
             <AlertDialogAction
-              className={CLASE_BOTON_CONFIRMAR}
+              variant="ghost"
+              size="sm"
+              className={CLASE_BOTON_PELIGRO}
               onClick={handleDelete}
               disabled={isPending}
             >
-              Eliminar
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

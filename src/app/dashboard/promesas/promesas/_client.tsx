@@ -67,7 +67,7 @@ import { useCampoInvalido } from '@/lib/campo-invalido'
 import { ViewField, LockedField } from '@/components/ui/view-field'
 import { SegmentCard } from '@/components/ui/segment-card'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_BOTON_CONFIRMAR, FOCO_LINEA } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, FOCO_LINEA } from '@/lib/modal-look'
 
 // â”€â”€â”€ Constants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -2293,19 +2293,30 @@ export function PromesasClient({
 
       {/* Delete confirmation */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar promesa?</AlertDialogTitle>
-            <AlertDialogDescription render={<div />}>
-              Se eliminará la promesa <strong>{deleteTarget?.numero}</strong> del proyecto{' '}
-              <strong>{proyectoMap.get(`${deleteTarget?.empresa}-${deleteTarget?.proyecto}`) ?? ''}</strong>.
-              Esta acción no se puede deshacer.
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                La promesa <strong className="font-semibold text-foreground">{deleteTarget?.numero ?? ''}</strong> del proyecto <strong className="font-semibold text-foreground">{proyectoMap.get(`${deleteTarget?.empresa}-${deleteTarget?.proyecto}`) ?? ''}</strong> se eliminará.
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} disabled={isPending} className={CLASE_BOTON_CONFIRMAR}>
-              {isPending ? 'Eliminando...' : 'Eliminar'}
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="ghost"
+              size="sm"
+              onClick={handleDelete}
+              disabled={isPending}
+              className={CLASE_BOTON_PELIGRO}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2313,56 +2324,81 @@ export function PromesasClient({
 
       {/* Delete confirmation - documento */}
       <AlertDialog open={!!docDeleteTarget} onOpenChange={(open) => { if (!open) setDocDeleteTarget(null) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar documento?</AlertDialogTitle>
-            <AlertDialogDescription render={<div />}>
-              Se eliminará el documento <strong>{docDeleteTarget?.nombre_archivo}</strong>.
-              Esta acción no se puede deshacer.
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                El documento <strong className="font-semibold text-foreground">{docDeleteTarget?.nombre_archivo ?? ''}</strong> se eliminará.
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteDocumento} disabled={isPending} className={CLASE_BOTON_CONFIRMAR}>
-              {isPending ? 'Eliminando...' : 'Eliminar'}
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="ghost"
+              size="sm"
+              onClick={handleDeleteDocumento}
+              disabled={isPending}
+              className={CLASE_BOTON_PELIGRO}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
       {/* Anular confirmation (requiere comentario obligatorio) */}
-      <Dialog open={!!anularTarget} onOpenChange={(open) => { if (!open) { setAnularTarget(null); setAnularComentario('') } }}>
-        <DialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
-          <DialogHeader>
-            <DialogTitle>¿Anular promesa?</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Se anulará la promesa <strong>{anularTarget?.numero}</strong> del proyecto{' '}
-            <strong>{proyectoMap.get(`${anularTarget?.empresa}-${anularTarget?.proyecto}`) ?? ''}</strong>.
-          </p>
-          <div className="grid gap-1">
-            <Label htmlFor="anular-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Motivo Anulacion <RequiredMark /></Label>
-            <textarea
-              id="anular-comentario"
-              value={anularComentario}
-              onChange={(e) => setAnularComentario(e.target.value)}
-              placeholder="Describe el motivo de la anulación"
-              rows={3}
-              className="flex min-h-[80px] w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring disabled:cursor-not-allowed resize-none"
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setAnularTarget(null); setAnularComentario('') }} disabled={isPending}>Cancelar</Button>
-            <Button
-              className={CLASE_BOTON_CONFIRMAR}
+      <AlertDialog open={!!anularTarget} onOpenChange={(open) => { if (!open) { setAnularTarget(null); setAnularComentario('') } }}>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
+            <AlertDialogTitle>¿Anular promesa?</AlertDialogTitle>
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                La promesa <strong className="font-semibold text-foreground">{anularTarget?.numero ?? ''}</strong> del proyecto <strong className="font-semibold text-foreground">{proyectoMap.get(`${anularTarget?.empresa}-${anularTarget?.proyecto}`) ?? ''}</strong> cambiará a estado <strong className="font-semibold text-foreground">Anulada</strong>.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="anular-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="anular-comentario"
+                  value={anularComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setAnularComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la anulacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="ghost"
+              size="sm"
               onClick={handleAnular}
               disabled={isPending || !anularComentario.trim()}
+              className={CLASE_BOTON_PELIGRO}
             >
-              {isPending ? 'Anulando...' : 'Anular'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <Ban className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Anulando…' : 'Anular'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Audit log */}
       {auditTarget && (

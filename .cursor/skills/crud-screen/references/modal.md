@@ -186,39 +186,70 @@ function handleSave() {
 ---
 
 
-## K · AlertDialog — Delete confirmation
+## K · AlertDialog — Anular, Eliminar y Desistir
 
-State: `const [deleteTarget, setDeleteTarget] = useState<<Entity> | null>(null)` (already in block A).
+Referencia visual: `src/app/dashboard/bancos/operaciones/transacciones/_client.tsx`. Toda confirmación de Anular, Eliminar o Desistir copia este diálogo. No usa botón rojo relleno. No dice "esta acción no se puede deshacer".
+
+Estado: `const [deleteTarget, setDeleteTarget] = useState<<Entity> | null>(null)` (ya está en el bloque A).
+
+La descripción es una sola oración. Los datos que identifican el registro van en `<strong className="font-semibold text-foreground">`. Eliminar termina en `se eliminará.` Anular y Desistir terminan en `cambiará a estado` y el estado destino también va en strong.
+
+Si Anular exige motivo, el campo va dentro de la misma caja, debajo de la oración. El label es `Comentario` con `<RequiredMark />`. El texto se guarda en mayúsculas y sin tildes, con tope de 255. El botón Anular queda deshabilitado mientras el comentario está vacío. Placeholder: `Motivo de la anulacion`.
 
 ```tsx
 <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
-  <AlertDialogContent>
-    <AlertDialogTitle>¿Eliminar <entidad>?</AlertDialogTitle>
-    <AlertDialogDescription render={<div />}>
-      <div>
-        Esta acción es permanente. ¿Eliminar <strong>{deleteTarget?.<nombre>}</strong>?
-      </div>
-    </AlertDialogDescription>
-    <AlertDialogFooter>
-      <AlertDialogCancel render={<Button variant="outline" />}>Cancelar</AlertDialogCancel>
-      <AlertDialogAction
-        render={<Button variant="destructive" />}
-        onClick={async () => {
-          if (!deleteTarget) return
-          const result = await delete<Entity>(deleteTarget.codigo)
-          if (result.error) toast.error(result.error)
-          else { toast.success('<Entidad> eliminada.'); router.refresh() }
-          setDeleteTarget(null)
-        }}
+  <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+    <AlertDialogHeader className="w-full">
+      <AlertDialogTitle>¿Eliminar <entidad>?</AlertDialogTitle>
+      <AlertDialogDescription
+        render={<div />}
+        className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
       >
-        Eliminar
+        <div>
+          La <entidad> <strong className="font-semibold text-foreground">{deleteTarget?.<nombre>}</strong> se eliminará.
+        </div>
+      </AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter className={FRANJA_BLANCA}>
+      <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+        <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+      </AlertDialogCancel>
+      <AlertDialogAction
+        variant="ghost"
+        size="sm"
+        onClick={handleDelete}
+        disabled={isPending}
+        className={CLASE_BOTON_PELIGRO}
+      >
+        <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
       </AlertDialogAction>
     </AlertDialogFooter>
   </AlertDialogContent>
 </AlertDialog>
 ```
 
-> **`render={<div />}` is mandatory** — Base UI does not support `asChild` on `AlertDialogDescription`. Nesting `<p>` inside causes a hydration error.
+Anular usa el mismo cascarón. El icono del confirmar es `Ban` y el texto pendiente es `Anulando…`. Desistir usa `Ban` y `Desistiendo…`. El título lleva signos de interrogación: `¿Anular <entidad>?`.
+
+```tsx
+<div className="mt-3 grid gap-1">
+  <Label htmlFor="anular-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+  <textarea
+    id="anular-comentario"
+    value={comentario}
+    maxLength={255}
+    rows={3}
+    onChange={(e) => {
+      const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+      setComentario(limpio.slice(0, 255))
+    }}
+    placeholder="Motivo de la anulacion"
+    className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+    style={{ fontSize: 'var(--ui-input)' }}
+  />
+</div>
+```
+
+> **`render={<div />}` es obligatorio** — Base UI no soporta `asChild` en `AlertDialogDescription`. Anidar `<p>` provoca un error de hidratación. El detalle está en `.cursor/rules/base-ui-gotchas.mdc`.
 
 ---
 
@@ -345,14 +376,14 @@ ver § R. Pantalla de referencia: `promesas/promesas/_client.tsx`.
 </Dialog>
 ```
 
-> Las clases salen de `@/lib/modal-look`: `FONDO_MODAL`, `FRANJA_BLANCA`, `CLASE_PESTANA_MODAL`, `CLASE_BOTON_MODAL`, `CLASE_BOTON_PELIGRO`, `CLASE_BOTON_CONFIRMAR`.
+> Las clases salen de `@/lib/modal-look`: `FONDO_MODAL`, `FRANJA_BLANCA`, `CLASE_PESTANA_MODAL`, `CLASE_BOTON_MODAL`, `CLASE_BOTON_PELIGRO`.
 >
 > El título del diálogo es el nombre del menú. No hay subtítulo de proyecto ni código. El icono del encabezado y el degradado de acento se conservan.
 >
 > **Orden fijo de botones en el footer (modo vista):** Historial → acciones extra de la entidad (si
 > las hay) → Eliminar → Editar. Todos `variant="ghost" size="sm"` con `CLASE_BOTON_MODAL`.
 > Anular, Eliminar, Desactivar y Desistir del pie usan `CLASE_BOTON_PELIGRO`. Copia `CLASE_BOTON_MODAL` con rojo: tono lavado en reposo, opacidad completa aunque esté deshabilitado, y rojo sólido al pasar el cursor, sin fondo. No se arma otra clase.
-> El confirmar de la baja es el botón rojo relleno, `CLASE_BOTON_CONFIRMAR`.
+> La ventana que confirma Anular, Eliminar o Desistir es la de § K: mismo `CLASE_BOTON_PELIGRO` en el confirmar, con icono.
 >
 > **Footer modo Nuevo (crear) vs Editar (existente):** ambos usan `CLASE_BOTON_MODAL`.
 > En **Editar** van Cancelar y Guardar. En **Nuevo** no hay Cancelar (la "x" del header cierra)

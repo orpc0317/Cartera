@@ -6,6 +6,8 @@ alwaysApply: false
 # Cartera — Screen Patterns
 
 > **Estos patrones son SOLO de layout/composición** — dónde va cada bloque, cuántos paneles hay, dónde vive el botón de export, etc. **Ninguno redefine cómo luce o se comporta un primitivo individual** (Input, Select, Checkbox, Label, tabla, modal). Un `<Input>` es el mismo `<Input>` (`.cursor/skills/crud-screen/references/fields.md` § D + el contrato visual de `.cursor/rules/ui-conventions.mdc`) sin importar en cuál de estos patrones aparezca, o en un patrón futuro todavía no listado aquí. Si al aplicar un patrón nuevo surge la duda de "¿este campo necesita un estilo distinto porque el patrón es distinto?", la respuesta por defecto es **no** — usa el snippet universal y sigue adelante.
+>
+> La ventana de Anular, Eliminar o Desistir es la misma en un catálogo y en una transacción. El snippet está en `.cursor/skills/crud-screen/references/modal.md` § K.
 
 ## Pattern selection guide
 
