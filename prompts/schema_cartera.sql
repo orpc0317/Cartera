@@ -609,7 +609,7 @@ CREATE TABLE IF NOT EXISTS cartera.t_promesa_otros (
   monto               numeric(18,8) NOT NULL DEFAULT 0,
   hasta_monto         numeric(18,2) NOT NULL DEFAULT 0,
   mora                smallint      NOT NULL DEFAULT 0,
-  apartir_de          date          NULL,
+  partir_de           date          NULL,
   aplicar_hasta       date          NULL,
   PRIMARY KEY (empresa, proyecto, promesa, secuencia)
 );
