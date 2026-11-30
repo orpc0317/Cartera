@@ -18,7 +18,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   Pencil, Trash2, Plus, MapPin, Search, History, Eye,
-  Settings2, ChevronDown, ChevronUp, X, Receipt, ClipboardList, ChevronLeft, ChevronRight, Ban, Check,
+  Settings2, ChevronDown, ChevronUp, X, Receipt, ClipboardList, ChevronLeft, ChevronRight, Check,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -47,7 +47,7 @@ import { FormWizard, PASOS_GENERAL, useWizardNav, WizardAltaActions } from '@/co
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
 import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
-import { createLote, updateLote, deleteLote, getLoteReservaInfo, desistirReserva, type LoteReservaInfo,
+import { createLote, updateLote, deleteLote, getLoteReservaInfo, type LoteReservaInfo,
   obtenerLote,
 } from '@/app/actions/lotes'
 import { useCampoInvalido } from '@/lib/campo-invalido'
@@ -248,7 +248,6 @@ export function LotesClient({
   const [valorStr, setValorStr] = useState('')
   const [extensionStr, setExtensionStr] = useState('')
   const [colFilters, setColFilters] = useState<ColFilters>({})
-  const [desistirConfirmOpen, setDesistirConfirmOpen] = useState(false)
 
   const STORAGE_KEY = `lotes_cols_v1_${userId}`
   const DEFAULT_PREFS: ColPref[] = ALL_COLUMNS.map((c) => ({ key: c.key, visible: c.defaultVisible }))
@@ -602,23 +601,6 @@ export function LotesClient({
         setDialogOpen(false)
         router.refresh()
       }
-    })
-  }
-
-  // --- Desistir Reserva ---
-
-  function handleDesistir() {
-    if (!viewTarget || !reservaInfo?.reserva_numero) return
-    startTransition(async () => {
-      const res = await desistirReserva(
-        viewTarget.empresa, viewTarget.proyecto, viewTarget.fase,
-        viewTarget.manzana, viewTarget.codigo, reservaInfo.reserva_numero,
-      )
-      if (res.error) { toast.error(res.error); return }
-      toast.success('Reserva desistida. El lote queda disponible.')
-      setDesistirConfirmOpen(false)
-      setDialogOpen(false)
-      router.refresh()
     })
   }
 
@@ -1109,7 +1091,7 @@ export function LotesClient({
         modal={false}
         open={dialogOpen}
         onOpenChange={(open) => {
-          if (!open && (deleteTarget !== null || auditTarget !== null || desistirConfirmOpen)) return
+          if (!open && (deleteTarget !== null || auditTarget !== null)) return
           setDialogOpen(open)
           if (!open) {
             setIsEditing(false)
@@ -1201,11 +1183,6 @@ export function LotesClient({
                 <Button variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setAuditTarget(viewTarget)}>
                   <History className="mr-1.5 h-3.5 w-3.5" /> Historial
                 </Button>
-                {viewTarget.recibo_numero > 0 && reservaInfo?.reserva_numero && puedeModificar && (
-                  <Button variant="ghost" size="sm" className="text-amber-700 hover:text-amber-800" onClick={() => setDesistirConfirmOpen(true)}>
-                    <Ban className="mr-1.5 h-3.5 w-3.5" /> Desistir Reserva
-                  </Button>
-                )}
                 {puedeEliminar && (
                   <Button variant="ghost" size="sm" className={CLASE_BOTON_PELIGRO} onClick={() => setDeleteTarget(viewTarget)}>
                     <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Eliminar
@@ -1253,31 +1230,6 @@ export function LotesClient({
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className={CLASE_BOTON_CONFIRMAR}>
               Eliminar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Confirm desistir */}
-      <AlertDialog open={desistirConfirmOpen} onOpenChange={setDesistirConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Desistir Reserva?</AlertDialogTitle>
-            <AlertDialogDescription render={<div />}>
-              Se marcará la reserva <strong>#{reservaInfo?.reserva_numero}</strong> como{' '}
-              <strong>Desistida</strong> y el lote{' '}
-              <strong>{viewTarget?.codigo}</strong> quedará disponible nuevamente.
-              Esta acción no se puede deshacer.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDesistir}
-              disabled={isPending}
-              className="bg-amber-600 text-white hover:bg-amber-700"
-            >
-              {isPending ? 'Procesando...' : 'Desistir'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -339,6 +339,8 @@ export type ReservaRow = {
   recibo_serie:     string
   recibo_numero:    number
   estado:           number   // 1=Abierta 2=Promesa 3=Devolucion 99=Anulado
+  modifico_fecha?:  string
+  lote_modifico_fecha?: string
   // desde t_recibo_caja
   fecha:            string
   monto:            number
@@ -411,7 +413,7 @@ export async function obtenerReserva(
   const { data, error } = await admin
     .schema('cartera')
     .from('t_reserva')
-    .select('cuenta, numero, empresa, proyecto, fase, manzana, lote, cliente, vendedor, recibo_serie, recibo_numero, estado')
+    .select('cuenta, numero, empresa, proyecto, fase, manzana, lote, cliente, vendedor, recibo_serie, recibo_numero, estado, modifico_fecha')
     .eq('cuenta', cuenta)
     .eq('empresa', empresa)
     .eq('proyecto', proyecto)
@@ -444,6 +446,18 @@ export async function obtenerReserva(
     if (rec.error) return { error: rec.error.message }
     recibo = rec.data
   }
+  const lote = await admin
+    .schema('cartera')
+    .from('t_lote')
+    .select('modifico_fecha')
+    .eq('cuenta', cuenta)
+    .eq('empresa', empresa)
+    .eq('proyecto', proyecto)
+    .eq('fase', data.fase)
+    .eq('manzana', data.manzana)
+    .eq('codigo', data.lote)
+    .maybeSingle()
+  if (lote.error) return { error: lote.error.message }
   const nombres = await leerNombres(admin, cuenta, {
     empresa,
     proyecto,
@@ -467,6 +481,8 @@ export async function obtenerReserva(
     recibo_serie: data.recibo_serie ?? '',
     recibo_numero: data.recibo_numero,
     estado: data.estado,
+    modifico_fecha: data.modifico_fecha,
+    lote_modifico_fecha: lote.data?.modifico_fecha ?? '',
     fecha: recibo?.fecha ?? '',
     monto: recibo?.monto ?? 0,
     moneda: recibo?.moneda ?? 'GTQ',
@@ -687,6 +703,8 @@ export async function desistirReserva(
   manzana: string,
   codigo: string,
   reservaNumero: number,
+  reservaModificoFecha: string,
+  loteModificoFecha: string,
 ): Promise<{ error?: string }> {
   const permCheck = await requirePermiso(PERMISOS.RES_OPE, 'modificar')
   if (permCheck) return permCheck
@@ -694,48 +712,28 @@ export async function desistirReserva(
   if (alcance) return alcance
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-  const now = new Date().toISOString()
+  if (!reservaModificoFecha || !loteModificoFecha) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
+  const auditUser = await getAuditUser()
+  if (!auditUser.userId) return { error: 'Sesión no válida.' }
 
-  const [{ data: oldLote }, { data: oldReserva }] = await Promise.all([
-    admin.schema('cartera').from('t_lote').select('cuenta, empresa, proyecto, fase, manzana, codigo, moneda, valor, extension, finca, folio, libro, norte, sur, este, oeste, otro, promesa, recibo_serie, recibo_numero, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-      .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto)
-      .eq('fase', fase).eq('manzana', manzana).eq('codigo', codigo).single(),
-    admin.schema('cartera').from('t_reserva').select('cuenta, numero, empresa, proyecto, fase, manzana, lote, cliente, vendedor, recibo_serie, recibo_numero, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-      .eq('cuenta', cuenta).eq('numero', reservaNumero).maybeSingle(),
-  ])
-
-  const { error: errLote, data: newLote } = await admin
-    .schema('cartera').from('t_lote')
-    .update({ recibo_serie: null, recibo_numero: 0, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto)
-    .eq('fase', fase).eq('manzana', manzana).eq('codigo', codigo)
-    .select()
-  if (errLote) return { error: errLote.message }
-
-  const { error: errReserva, data: newReserva } = await admin
-    .schema('cartera').from('t_reserva')
-    .update({ estado: 4, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta).eq('numero', reservaNumero)
-    .select()
-  if (errReserva) return { error: errReserva.message }
-
-  await Promise.all([
-    writeAudit({
-      tabla: 't_lote', operacion: 'UPDATE', cuenta,
-      registroId: { empresa, proyecto, fase, manzana, codigo },
-      datoAntes: oldLote as Record<string, unknown> | null,
-      datoDespues: newLote?.[0] as Record<string, unknown> | null,
-      ...auditUser,
-    }),
-    writeAudit({
-      tabla: 't_reserva', operacion: 'UPDATE', cuenta,
-      registroId: { numero: reservaNumero },
-      datoAntes: oldReserva as Record<string, unknown> | null,
-      datoDespues: newReserva?.[0] as Record<string, unknown> | null,
-      ...auditUser,
-    }),
-  ])
+  const admin = createAdminClient()
+  const { error } = await admin.schema('cartera').rpc('fn_desistir_reserva', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_fase: fase,
+    p_manzana: manzana,
+    p_lote: codigo,
+    p_numero: reservaNumero,
+    p_reserva_modifico_fecha: reservaModificoFecha,
+    p_lote_modifico_fecha: loteModificoFecha,
+    p_usuario: auditUser.userId,
+    p_usuario_email: auditUser.email,
+    p_usuario_nombre: auditUser.nombre,
+  })
+  if (error) return { error: error.message }
 
   revalidatePath('/dashboard/proyectos/lotes')
   revalidatePath('/dashboard/promesas/reservas')

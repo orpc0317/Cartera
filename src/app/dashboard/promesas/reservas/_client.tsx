@@ -20,7 +20,7 @@ import {
   ClipboardList, MapPin, Download,
   Plus, Search, X, Settings2,
   ChevronDown, ChevronUp, Eye, History,
-  ChevronLeft, ChevronRight,
+  ChevronLeft, ChevronRight, Ban,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,6 +35,11 @@ import {
   DialogTitle, DialogFooter,
 } from '@/components/ui/dialog'
 import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel,
+  AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
   Select, SelectContent, SelectItem,
   SelectTrigger, SelectValue,
 } from '@/components/ui/select'
@@ -45,14 +50,14 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import type { Empresa, Proyecto, Fase, Manzana, Lote, Cliente, Banco, CuentaBancaria, Vendedor, Cobrador, SerieRecibo, ProyectoMoneda } from '@/lib/types/proyectos'
 import type { TasaCambio } from '@/lib/types/tasas-cambio'
-import { createReserva, getReservas, type ReservaRow,
+import { createReserva, desistirReserva, getReservas, type ReservaRow,
   obtenerReserva,
 } from '@/app/actions/lotes'
 import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
 import { useCampoInvalido } from '@/lib/campo-invalido'
 import { ViewField, LockedField } from '@/components/ui/view-field'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO } from '@/lib/modal-look'
 
 // ─── Tipos locales ─────────────────────────────────────────────────────────
 
@@ -395,6 +400,8 @@ type Reserva = {
   cobrador:        number
   serie_recibo:    string
   recibo:          string
+  modifico_fecha?: string
+  lote_modifico_fecha?: string
 }
 
 // ─── Props ─────────────────────────────────────────────────────────────────
@@ -416,6 +423,7 @@ interface Props {
   proyectoMonedas:   ProyectoMoneda[]
   tasasCambio:       TasaCambio[]
   puedeAgregar:      boolean
+  puedeModificar:    boolean
   userId:            string
 }
 
@@ -478,6 +486,8 @@ function mapReservas(rows: (ReservaRow & NombresVer)[]): (Reserva & NombresVer)[
     cobrador:        r.cobrador,
     serie_recibo:    r.recibo_serie,
     recibo:          String(r.recibo_numero),
+    modifico_fecha:  r.modifico_fecha,
+    lote_modifico_fecha: r.lote_modifico_fecha,
     empresa_nombre:  r.empresa_nombre,
     proyecto_nombre: r.proyecto_nombre,
     fase_nombre:     r.fase_nombre,
@@ -490,10 +500,10 @@ function mapReservas(rows: (ReservaRow & NombresVer)[]): (Reserva & NombresVer)[
 
 export function ReservasClient({
   reservasIniciales, initialLimitReached, lotesDisponibles, manzanas, fases, proyectos, empresas, clientes,
-  bancos, cuentasBancarias, vendedores, cobradores, seriesRecibo, proyectoMonedas, tasasCambio, puedeAgregar, userId,
+  bancos, cuentasBancarias, vendedores, cobradores, seriesRecibo, proyectoMonedas, tasasCambio, puedeAgregar, puedeModificar, userId,
 }: Props) {
   const router = useRouter()
-  const [, startTransition] = useTransition()
+  const [isPending, startTransition] = useTransition()
   const [filtrosPending, startFiltrosTransition] = useTransition()
   const { activeTab, setActiveTab, campoInvalido, rechazar, limpiarCampoInvalido } = useCampoInvalido()
 
@@ -521,6 +531,7 @@ export function ReservasClient({
   const esAlta = isEditing && !viewTarget
   const wizard = useWizardNav(PASOS_GENERAL, activeTab, setActiveTab, esAlta)
   const [auditTarget, setAuditTarget] = useState<Reserva | null>(null)
+  const [desistirConfirmOpen, setDesistirConfirmOpen] = useState(false)
 
   // ── Formulario ────────────────────────────────────────────────────────
   const [form, setForm] = useState<ReservaForm>(EMPTY_FORM)
@@ -908,7 +919,7 @@ export function ReservasClient({
 
 
   const claveVer = dialogOpen && viewTarget ? `${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.numero}` : null
-  useRegistroVer({
+  const { lecturaPendiente } = useRegistroVer({
     activo: dialogOpen && viewTarget != null,
     clave: claveVer,
     editando: isEditing,
@@ -939,6 +950,35 @@ export function ReservasClient({
     setViewTarget(r)
     setIsEditing(false)
     setDialogOpen(true)
+  }
+
+  function handleDesistir() {
+    if (!puedeModificar || !viewTarget || viewTarget.estado !== 1) return
+    const reserva = viewTarget
+    const reservaFecha = reserva.modifico_fecha
+    const loteFecha = reserva.lote_modifico_fecha
+    if (!reservaFecha || !loteFecha) {
+      toast.error('Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.')
+      return
+    }
+    startTransition(async () => {
+      const res = await desistirReserva(
+        reserva.empresa, reserva.proyecto, reserva.fase,
+        reserva.manzana, reserva.lote, reserva.numero,
+        reservaFecha, loteFecha,
+      )
+      if (res.error) { toast.error(res.error); return }
+      toast.success('Reserva desistida. El lote queda disponible.')
+      setDesistirConfirmOpen(false)
+      const desistida = { ...reserva, estado: 4 }
+      setViewTarget(desistida)
+      setReservas((prev) => prev.map((r) =>
+        r.empresa === reserva.empresa && r.proyecto === reserva.proyecto && r.numero === reserva.numero
+          ? desistida
+          : r,
+      ))
+      router.refresh()
+    })
   }
 
   function cancelEdit() {
@@ -2006,9 +2046,9 @@ export function ReservasClient({
 
       {/* ── Dialogo Nueva / Ver Reserva ── */}
       <Dialog modal={false} open={dialogOpen} onOpenChange={(open) => {
-        if (!open && auditTarget !== null) return
+        if (!open && (auditTarget !== null || desistirConfirmOpen)) return
         setDialogOpen(open)
-        if (!open) { setIsEditing(false) }
+        if (!open) { setIsEditing(false); setDesistirConfirmOpen(false) }
       }}>
         <DialogContent className={`flex flex-col w-[90vw] sm:max-w-[64rem] h-[700px] max-h-[90vh] overflow-hidden ${FONDO_MODAL}`}>
 
@@ -2052,6 +2092,17 @@ export function ReservasClient({
                     <History className="mr-1.5 h-3.5 w-3.5" /> Historial
                   </Button>
                 )}
+                {viewTarget?.estado === 1 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={CLASE_BOTON_PELIGRO}
+                    onClick={() => setDesistirConfirmOpen(true)}
+                    disabled={!puedeModificar || isPending || lecturaPendiente || !viewTarget.modifico_fecha || !viewTarget.lote_modifico_fecha}
+                  >
+                    <Ban className="mr-1.5 h-3.5 w-3.5" /> Desistir Reserva
+                  </Button>
+                )}
               </div>
             ) : (
               <WizardAltaActions
@@ -2071,6 +2122,36 @@ export function ReservasClient({
 
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={desistirConfirmOpen} onOpenChange={setDesistirConfirmOpen}>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
+            <AlertDialogTitle>¿Desistir reserva?</AlertDialogTitle>
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                La reserva <strong className="font-semibold text-foreground">{viewTarget?.numero ?? ''}</strong> del <strong className="font-semibold text-foreground">{viewTarget?.fecha ? viewTarget.fecha.split('-').reverse().join('/') : ''}</strong>, lote <strong className="font-semibold text-foreground">{viewTarget?.lote ?? ''}</strong>, cambiará a estado <strong className="font-semibold text-foreground">Desistida</strong> y el lote quedará disponible.
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="ghost"
+              size="sm"
+              onClick={handleDesistir}
+              disabled={isPending || !puedeModificar}
+              className={CLASE_BOTON_PELIGRO}
+            >
+              <Ban className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Desistiendo…' : 'Desistir Reserva'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Audit log */}
       {auditTarget && (

@@ -54,6 +54,7 @@ export default async function ReservasPage() {
       proyectoMonedas={proyectoMonedas}
       tasasCambio={tasasCambio}
       puedeAgregar={permisos.agregar}
+      puedeModificar={permisos.modificar}
       userId={user?.id ?? ''}
     />
   )

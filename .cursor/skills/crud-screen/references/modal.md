@@ -312,9 +312,8 @@ ver § R. Pantalla de referencia: `promesas/promesas/_client.tsx`.
           <Button variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setAuditTarget(viewTarget)}>
             <History className="mr-1.5 h-3.5 w-3.5" /> Historial
           </Button>
-          {/* acciones extra de la entidad (ej. Plan Pagos, Anular) van aquí, mismo variant="ghost" +
-              mismo hover de acento si es una acción neutra; las de advertencia/peligro (Anular,
-              Desistir) conservan su propio color de texto y NO llevan el hover de acento */}
+          {/* acciones extra de la entidad (ej. Plan Pagos) van aquí con CLASE_BOTON_MODAL.
+              Anular, Eliminar, Desactivar y Desistir usan CLASE_BOTON_PELIGRO */}
           {puedeEliminar && (
             <Button variant="ghost" size="sm" className={CLASE_BOTON_PELIGRO} onClick={() => setDeleteTarget(viewTarget)}>
               <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Eliminar
@@ -352,7 +351,7 @@ ver § R. Pantalla de referencia: `promesas/promesas/_client.tsx`.
 >
 > **Orden fijo de botones en el footer (modo vista):** Historial → acciones extra de la entidad (si
 > las hay) → Eliminar → Editar. Todos `variant="ghost" size="sm"` con `CLASE_BOTON_MODAL`.
-> Anular, Eliminar y Desactivar del pie usan `CLASE_BOTON_PELIGRO`. Copia `CLASE_BOTON_MODAL` con rojo: tono lavado en reposo, opacidad completa aunque esté deshabilitado, y rojo sólido al pasar el cursor, sin fondo. No se arma otra clase.
+> Anular, Eliminar, Desactivar y Desistir del pie usan `CLASE_BOTON_PELIGRO`. Copia `CLASE_BOTON_MODAL` con rojo: tono lavado en reposo, opacidad completa aunque esté deshabilitado, y rojo sólido al pasar el cursor, sin fondo. No se arma otra clase.
 > El confirmar de la baja es el botón rojo relleno, `CLASE_BOTON_CONFIRMAR`.
 >
 > **Footer modo Nuevo (crear) vs Editar (existente):** ambos usan `CLASE_BOTON_MODAL`.
