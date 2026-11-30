@@ -400,6 +400,8 @@ type Reserva = {
   cobrador:        number
   serie_recibo:    string
   recibo:          string
+  modifico_fecha?: string
+  lote_modifico_fecha?: string
 }
 
 // ─── Props ─────────────────────────────────────────────────────────────────
@@ -484,6 +486,8 @@ function mapReservas(rows: (ReservaRow & NombresVer)[]): (Reserva & NombresVer)[
     cobrador:        r.cobrador,
     serie_recibo:    r.recibo_serie,
     recibo:          String(r.recibo_numero),
+    modifico_fecha:  r.modifico_fecha,
+    lote_modifico_fecha: r.lote_modifico_fecha,
     empresa_nombre:  r.empresa_nombre,
     proyecto_nombre: r.proyecto_nombre,
     fase_nombre:     r.fase_nombre,
@@ -951,10 +955,17 @@ export function ReservasClient({
   function handleDesistir() {
     if (!puedeModificar || !viewTarget || viewTarget.estado !== 1) return
     const reserva = viewTarget
+    const reservaFecha = reserva.modifico_fecha
+    const loteFecha = reserva.lote_modifico_fecha
+    if (!reservaFecha || !loteFecha) {
+      toast.error('Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.')
+      return
+    }
     startTransition(async () => {
       const res = await desistirReserva(
         reserva.empresa, reserva.proyecto, reserva.fase,
         reserva.manzana, reserva.lote, reserva.numero,
+        reservaFecha, loteFecha,
       )
       if (res.error) { toast.error(res.error); return }
       toast.success('Reserva desistida. El lote queda disponible.')
@@ -2087,7 +2098,7 @@ export function ReservasClient({
                     size="sm"
                     className={CLASE_BOTON_PELIGRO}
                     onClick={() => setDesistirConfirmOpen(true)}
-                    disabled={!puedeModificar || isPending || lecturaPendiente}
+                    disabled={!puedeModificar || isPending || lecturaPendiente || !viewTarget.modifico_fecha || !viewTarget.lote_modifico_fecha}
                   >
                     <Ban className="mr-1.5 h-3.5 w-3.5" /> Desistir Reserva
                   </Button>
