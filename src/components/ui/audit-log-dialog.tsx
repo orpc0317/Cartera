@@ -7,66 +7,8 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { getAuditLog, type AuditEntry } from '@/app/actions/audit'
+import { camposCambiados, etiquetaCampo, type NombresAuditoria } from '@/lib/audit-codigos'
 import { FONDO_MODAL } from '@/lib/modal-look'
-
-// Campos a excluir del diff (metadatos internos)
-const SKIP_FIELDS = new Set([
-  'cuenta', 'codigo', 'agrego_usuario', 'agrego_fecha', 'modifico_usuario', 'modifico_fecha',
-])
-
-// Etiquetas legibles por campo
-const FIELD_LABELS: Record<string, string> = {
-  nombre:                        'Nombre',
-  razon_social:                  'Razón Social',
-  identificacion_tributaria:      'ID Tributaria',
-  regimen_isr:                   'Régimen ISR',
-  direccion:                     'Dirección',
-  pais:                          'País',
-  departamento:                  'Departamento',
-  municipio:                     'Municipio',
-  codigo_postal:                 'Código Postal',
-  empresa:                       'Empresa',
-  proyecto:                      'Proyecto',
-  fase:                          'Fase',
-  manzana:                       'Manzana',
-  telefono1:                     'Teléfono 1',
-  telefono2:                     'Teléfono 2',
-  mora_automatica:               'Mora automática',
-  fijar_parametros_mora:         'Fijar parámetros mora',
-  forma_mora:                    'Forma Mora',
-  interes_mora:                  'Interes Mora',
-  fijo_mora:                     'Mora fija',
-  mora_enganche:                 'Mora sobre enganche',
-  dias_gracia:                   'Dias Gracia',
-  dias_afectos:                  'Días afectos',
-  inicio_calculo_mora:           'Inicio cálculo mora',
-  calcular_mora_antes:           'Calcular mora antes',
-  minimo_mora:                   'Mora mínima',
-  minimo_abono_capital:          'Mínimo abono capital',
-  inicio_abono_capital_estricto: 'Inicio abono cap. estricto',
-  promesa_vencida:               'Promesa vencida',
-  medida:                        'Medida',
-  moneda:                        'Moneda',
-  valor:                         'Valor',
-  extension:                     'Extensión',
-  finca:                         'Finca',
-  folio:                         'Folio',
-  libro:                         'Libro',
-  norte:                         'Norte (colindancia)',
-  sur:                           'Sur (colindancia)',
-  este:                          'Este (colindancia)',
-  oeste:                         'Oeste (colindancia)',
-  otro:                          'Otras colindancias',
-  estado:                        'Estado',
-  comentario:                    'Comentario',
-  boleta_deposito:               'No. Documento',
-  cuenta_deposito:               'Cuenta Deposito',
-  transaccion_bancaria:          'No. Transaccion',
-}
-
-function fieldLabel(key: string) {
-  return FIELD_LABELS[key] ?? key
-}
 
 const FMT = new Intl.DateTimeFormat('es-GT', {
   day: '2-digit', month: 'short', year: 'numeric',
@@ -75,15 +17,27 @@ const FMT = new Intl.DateTimeFormat('es-GT', {
   timeZoneName: 'short',
 })
 
-function ChangedFields({ antes, despues }: {
+function textoMostrado(
+  nombres: NombresAuditoria,
+  campo: string,
+  lado: 'antes' | 'despues',
+  crudo: unknown,
+): string {
+  const nombre = nombres[campo]?.[lado]
+  if (nombre != null) return nombre
+  if (crudo == null || crudo === '') return '—'
+  return String(crudo)
+}
+
+function ChangedFields({ tabla, antes, despues, nombres }: {
+  tabla: string
   antes: Record<string, unknown> | null
   despues: Record<string, unknown> | null
+  nombres: NombresAuditoria
 }) {
   if (!antes || !despues) return null
 
-  const changed = Object.keys(despues).filter(
-    (k) => !SKIP_FIELDS.has(k) && JSON.stringify(antes[k]) !== JSON.stringify(despues[k]),
-  )
+  const changed = camposCambiados(antes, despues)
 
   if (changed.length === 0) {
     return <span className="text-xs text-muted-foreground italic">Sin cambios en campos visibles</span>
@@ -92,11 +46,11 @@ function ChangedFields({ antes, despues }: {
   return (
     <div className="mt-1.5 space-y-1">
       {changed.map((k) => (
-        <div key={k} className="text-xs">
-          <span className="font-medium text-foreground">{fieldLabel(k)}:</span>{' '}
-          <span className="text-muted-foreground line-through">{String(antes[k] ?? '—')}</span>
+        <div key={k} className="text-xs break-words">
+          <span className="font-medium text-foreground">{etiquetaCampo(tabla, k)}:</span>{' '}
+          <span className="text-muted-foreground line-through">{textoMostrado(nombres, k, 'antes', antes[k])}</span>
           {' → '}
-          <span className="text-foreground font-medium">{String(despues[k] ?? '—')}</span>
+          <span className="text-foreground font-medium">{textoMostrado(nombres, k, 'despues', despues[k])}</span>
         </div>
       ))}
     </div>
@@ -170,7 +124,12 @@ export function AuditLogDialog({ open, onOpenChange, tabla, cuenta, registroId, 
                       )}
                     </div>
                     {e.operacion === 'UPDATE' && (
-                      <ChangedFields antes={e.datos_antes} despues={e.datos_despues} />
+                      <ChangedFields
+                        tabla={e.tabla}
+                        antes={e.datos_antes}
+                        despues={e.datos_despues}
+                        nombres={e.nombres ?? {}}
+                      />
                     )}
                     {e.operacion === 'INSERT' && (
                       <p className="mt-1 text-xs text-muted-foreground">Registro creado.</p>

@@ -4,6 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { clienteDatos } from '@/lib/supabase/datos'
 import { leerAcceso } from '@/app/actions/permisos'
 import { puedeEmpresa, puedeProyecto, type AccesoLectura } from '@/lib/acceso-proyecto'
+import { resolverNombresAuditoria, type AdminAuditoria } from '@/lib/audit-nombres'
+import type { NombresAuditoria } from '@/lib/audit-codigos'
 
 function entero(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value)
@@ -64,6 +66,7 @@ export type AuditEntry = {
   usuario_email: string | null
   usuario_nombre: string | null
   fecha: string
+  nombres: NombresAuditoria
 }
 
 export async function getAuditLog(
@@ -90,5 +93,12 @@ export async function getAuditLog(
     .limit(100)
 
   if (error) throw new Error(error.message)
-  return data as AuditEntry[]
+  const filas = (data ?? []) as Omit<AuditEntry, 'nombres'>[]
+  let nombres = new Map<number, NombresAuditoria>()
+  try {
+    nombres = await resolverNombresAuditoria(admin as unknown as AdminAuditoria, acceso.cuenta, tabla, filas)
+  } catch (fallo) {
+    console.error('resolverNombresAuditoria:', fallo instanceof Error ? fallo.message : fallo)
+  }
+  return filas.map((fila) => ({ ...fila, nombres: nombres.get(fila.id) ?? {} }))
 }
