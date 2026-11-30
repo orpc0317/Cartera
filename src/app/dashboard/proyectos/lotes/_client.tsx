@@ -608,7 +608,7 @@ export function LotesClient({
   // --- Desistir Reserva ---
 
   function handleDesistir() {
-    if (!viewTarget || !reservaInfo?.reserva_numero) return
+    if (!puedeModificar || !viewTarget || !reservaInfo?.reserva_numero) return
     startTransition(async () => {
       const res = await desistirReserva(
         viewTarget.empresa, viewTarget.proyecto, viewTarget.fase,
@@ -1201,9 +1201,15 @@ export function LotesClient({
                 <Button variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setAuditTarget(viewTarget)}>
                   <History className="mr-1.5 h-3.5 w-3.5" /> Historial
                 </Button>
-                {viewTarget.recibo_numero > 0 && reservaInfo?.reserva_numero && puedeModificar && (
-                  <Button variant="ghost" size="sm" className="text-amber-700 hover:text-amber-800" onClick={() => setDesistirConfirmOpen(true)}>
-                    <Ban className="mr-1.5 h-3.5 w-3.5" /> Desistir Reserva
+                {viewTarget.recibo_numero > 0 && !!reservaInfo?.reserva_numero && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={CLASE_BOTON_PELIGRO}
+                    onClick={() => setDesistirConfirmOpen(true)}
+                    disabled={!puedeModificar || isPending}
+                  >
+                    <Ban className="mr-1.5 h-3.5 w-3.5" /> Desistir
                   </Button>
                 )}
                 {puedeEliminar && (
@@ -1260,24 +1266,30 @@ export function LotesClient({
 
       {/* Confirm desistir */}
       <AlertDialog open={desistirConfirmOpen} onOpenChange={setDesistirConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Desistir Reserva?</AlertDialogTitle>
-            <AlertDialogDescription render={<div />}>
-              Se marcará la reserva <strong>#{reservaInfo?.reserva_numero}</strong> como{' '}
-              <strong>Desistida</strong> y el lote{' '}
-              <strong>{viewTarget?.codigo}</strong> quedará disponible nuevamente.
-              Esta acción no se puede deshacer.
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
+            <AlertDialogTitle>¿Desistir reserva?</AlertDialogTitle>
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                La reserva <strong className="font-semibold text-foreground">{reservaInfo?.reserva_numero ?? ''}</strong> del lote <strong className="font-semibold text-foreground">{viewTarget?.codigo ?? ''}</strong> cambiará a estado <strong className="font-semibold text-foreground">Desistida</strong> y el lote quedará disponible.
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
             <AlertDialogAction
+              variant="ghost"
+              size="sm"
               onClick={handleDesistir}
               disabled={isPending}
-              className="bg-amber-600 text-white hover:bg-amber-700"
+              className={CLASE_BOTON_PELIGRO}
             >
-              {isPending ? 'Procesando...' : 'Desistir'}
+              <Ban className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Desistiendo…' : 'Desistir'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

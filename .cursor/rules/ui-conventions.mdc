@@ -157,7 +157,7 @@ Numeric `codigo` fields (auto-increment PKs) are displayed as plain `N` **withou
 
 ## Botones del pie
 
-Historial, Editar, Cancelar y Guardar usan `CLASE_BOTON_MODAL`. Anular, Eliminar y Desactivar usan `CLASE_BOTON_PELIGRO`. Las dos salen de `@/lib/modal-look` y se comportan igual: tono lavado en reposo, opacidad completa aunque el botón esté deshabilitado, y color sólido al pasar el cursor, sin fondo. La diferencia es el color, gris o rojo. No se arma otra clase para estos botones. El confirmar de una baja sigue siendo `CLASE_BOTON_CONFIRMAR`.
+Historial, Editar, Cancelar y Guardar usan `CLASE_BOTON_MODAL`. Anular, Eliminar, Desactivar y Desistir usan `CLASE_BOTON_PELIGRO`. Las dos salen de `@/lib/modal-look` y se comportan igual: tono lavado en reposo, opacidad completa aunque el botón esté deshabilitado, y color sólido al pasar el cursor, sin fondo. La diferencia es el color, gris o rojo. No se arma otra clase para estos botones. El confirmar de una baja sigue siendo `CLASE_BOTON_CONFIRMAR`.
 
 ## Color del dato
 
