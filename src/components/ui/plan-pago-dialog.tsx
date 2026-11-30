@@ -342,7 +342,7 @@ export function PlanPagoDialog({
             <div className="shrink-0 rounded-xl p-2 bg-fuchsia-100 text-fuchsia-700"><Receipt className="h-5 w-5" /></div>
             <div className="flex-1 min-w-0">
               <DialogTitle className="text-base font-semibold leading-tight truncate">
-                  Plan de Pagos
+                  Plan Pagos
                 </DialogTitle>
             </div>
           </div>
