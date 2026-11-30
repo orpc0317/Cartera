@@ -339,7 +339,7 @@ Run these before reporting the screen finished.
 
 - [ ] `npx tsc --noEmit` if any TypeScript or TSX file was touched
 - [ ] `npx eslint` on the touched files
-- [ ] Writes call `requirePermiso` as the first instruction, then `getCuentaActiva`, then `writeAudit` after success
+- [ ] Writes call `requirePermiso` as the first instruction, then `getCuentaActiva`, then `writeAudit` after success. A coded field (hardcoded catalog or foreign key) is registered in `src/lib/audit-codigos.ts` so Historial shows its name. See `references/modal.md` § AF, "Nombres de los códigos".
 - [ ] JSX comments are closed (`{/* ... */}`)
 - [ ] `src/lib/types/<entity>.ts` created with `Entity` and `EntityForm`
 - [ ] `src/app/actions/<entity>.ts` created; all functions exported

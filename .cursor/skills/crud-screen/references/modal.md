@@ -455,6 +455,22 @@ Debe coincidir **exactamente** con lo que `writeAudit` almacena en la action de 
 
 > **REGLA:** el `registroId` debe incluir **todos** los campos que forman la clave primaria compuesta de la tabla — los mismos que la action almacena en `registro_id` de `t_audit_log`. Usar el operador `cs` (JSON containment) de PostgREST garantiza que no haya colisiones entre registros de diferentes proyectos que compartan el mismo `codigo`.
 
+### Nombres de los códigos
+
+Un cambio de código se muestra con el nombre que la pantalla ya usa. `tipo_identificacion: 0 → 1` se lee `Identificacion: No Aplica → NIT`.
+
+`t_audit_log` guarda el código. `getAuditLog` resuelve el nombre al abrir el historial y el diálogo lo pinta desde `nombres` y `etiquetaCampo`. No se escribe el nombre dentro de `datos_antes` ni `datos_despues`, y no se pinta `String(codigo)` en `audit-log-dialog.tsx` para un campo registrado.
+
+Cuando el pedido agrega o cambia un campo que es un código, se registra en `src/lib/audit-codigos.ts` en el mismo cambio:
+
+1. Catálogo fijo con el mismo significado en todas las tablas: una entrada en `CATALOGO_CAMPO`. El mapa es el de la pantalla (`TIPO_IDENTIFICACION`, `REGIMENES_IVA`, …).
+2. La misma columna significa cosas distintas según la tabla (`forma_pago`, `estado`): una entrada en `CATALOGO_TABLA[tabla][campo]`. Esa gana sobre `CATALOGO_CAMPO`.
+3. Llave foránea: una entrada en `FORANEOS`. `tabla` es el catálogo y `padres` son las columnas de la misma fila que arman la llave (`empresa`, `proyecto`, o `pais` / `direccion_pais`). Un `0` o un vacío se muestra `—`. País, departamento y municipio no llevan `cuenta`.
+4. Etiqueta del campo en `ETIQUETAS`. Sin tilde, sin preposición ni artículo, Title Case. Si la etiqueta cambia de tabla, `ETIQUETA_TABLA` con la clave `tabla.campo`.
+5. Manzana, lote, serie y moneda ya son el texto que el usuario reconoce. No entran en `FORANEOS`.
+
+El departamento y el municipio usan el país de ese lado del cambio: `datos_antes` para el valor viejo y `datos_despues` para el nuevo. `src/lib/audit-nombres.ts` hace la lectura. Si la fila ya no existe, o la lectura falla, el diálogo deja el código. No se inventa un nombre.
+
 ### `titulo` cuando no hay campo `nombre`
 
 - `Manzana`: `titulo={\`Manzana ${auditTarget.codigo}\``}

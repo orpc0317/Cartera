@@ -312,6 +312,10 @@ async function writeAudit(
 - `registroId` debe incluir **todos** los campos de la PK compuesta — debe coincidir exactamente
   con el `registroId` que arma el `<AuditLogDialog>` en el cliente (ver
   `.cursor/skills/crud-screen/references/modal.md § AF`).
+- `datoAntes` y `datoDespues` guardan el código, no el nombre. El historial traduce el código al
+  abrirlo. Un campo nuevo que sea catálogo fijo o llave foránea se registra en
+  `src/lib/audit-codigos.ts` en el mismo cambio. El procedimiento está en
+  `.cursor/skills/crud-screen/references/modal.md` § AF, "Nombres de los códigos".
 
 ### Regla obligatoria — aplica TAMBIEN a creación/edición vía función RPC (`SECURITY DEFINER`)
 
