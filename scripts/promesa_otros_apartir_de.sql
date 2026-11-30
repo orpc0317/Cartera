@@ -20,9 +20,9 @@ BEGIN
       AND replace(p.prosrc, 'apartir_de', '') LIKE '%partir_de%'
   LOOP
     def := pg_get_functiondef(firma);
-    nuevo := replace(def, 'apartir_de', '___apartir_de___');
+    nuevo := replace(def, 'apartir_de', '___campo_fecha___');
     nuevo := replace(nuevo, 'partir_de', 'apartir_de');
-    nuevo := replace(nuevo, '___apartir_de___', 'apartir_de');
+    nuevo := replace(nuevo, '___campo_fecha___', 'apartir_de');
     EXECUTE nuevo;
   END LOOP;
 END $$;
