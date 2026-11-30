@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useEffect, useMemo, useState, useTransition } from 'react'
-import { Download, Loader2, Printer, Receipt } from 'lucide-react'
+import { Download, FileSignature, Loader2, Printer, Receipt } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -16,6 +16,7 @@ import { getPlanPago } from '@/app/actions/plan-pago'
 import type { Promesa } from '@/lib/types/promesas'
 import type { PlanPagoCuota, PlanOtroCuota, PlanOtroColumna } from '@/lib/types/plan-pago'
 import { FONDO_MODAL, FRANJA_BLANCA, CLASE_BOTON_MODAL } from '@/lib/modal-look'
+import { SegmentCard } from '@/components/ui/segment-card'
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -348,8 +349,7 @@ export function PlanPagoDialog({
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-4 pt-2">
-          {/* Resumen */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 rounded-lg border border-border/60 bg-popover p-3 shrink-0">
+          <SegmentCard label="PROMESA" icon={FileSignature} className="shrink-0" bodyClassName="sm:grid-cols-4 gap-x-4 gap-y-2">
             <InfoField label="Cliente"        value={clienteNombre ?? ''} />
             <InfoField label="Lote"           value={`${faseNombre ?? ''} Mnz. ${promesa.manzana} Lote ${promesa.lote}`.trim()} />
             <InfoField label="Fecha Promesa"  value={fmtDate(promesa.fecha)} />
@@ -360,7 +360,7 @@ export function PlanPagoDialog({
             <InfoField label="Financiamiento" value={`${promesa.moneda} ${fmtNum(promesa.monto_financiamiento)} \u00b7 ${promesa.plazo_financiamiento} cuota(s)`} />
             <InfoField label="Interes Anual"  value={`${fmtNum(promesa.interes_anual)}%`} />
             <InfoField label="Mora" value={moraTexto} />
-          </div>
+          </SegmentCard>
 
           {loading ? (
             <div className="flex-1 flex items-center justify-center py-16">
