@@ -39,14 +39,22 @@ async function confirmarSiParece(page: Page, exito: string) {
   await expect(ok).toBeVisible()
 }
 
+async function textoSelect(dialog: Locator, indice: number) {
+  const trigger = dialog.locator('[data-slot="select-trigger"]').nth(indice)
+  return (await trigger.innerText()).replace(/[▼▾]/g, '').replace(/\s+/g, ' ').trim()
+}
+
 async function crearVendedor(page: Page, nombre: string) {
   await page.getByRole('button', { name: 'Nuevo Vendedor' }).click()
-  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Nuevo Vendedor' }) })
-  await dialog.getByLabel('Nombre Vendedor *').fill(nombre)
-  await expect(dialog.getByLabel('Nombre Vendedor *')).toHaveValue(nombre)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Vendedores' })).toBeVisible()
+  const coordinador = await textoSelect(dialog, 2)
+  await dialog.getByLabel('Nombre *').fill(nombre)
+  await expect(dialog.getByLabel('Nombre *')).toHaveValue(nombre)
   await dialog.getByRole('button', { name: 'Guardar' }).click()
   await confirmarSiParece(page, 'Vendedor creado.')
   await expect(dialog).toBeHidden()
+  return coordinador
 }
 
 async function abrirEdicion(page: Page, nombre: string) {
@@ -56,8 +64,8 @@ async function abrirEdicion(page: Page, nombre: string) {
   await fila.dblclick()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Editar' }).click()
-  await expect(dialog.getByRole('heading', { name: 'Editar Vendedor' })).toBeVisible()
-  await expect(dialog.getByLabel('Nombre Vendedor *')).toHaveValue(nombre)
+  await expect(dialog.getByRole('heading', { name: 'Vendedores' })).toBeVisible()
+  await expect(dialog.getByLabel('Nombre *')).toHaveValue(nombre)
   return dialog
 }
 
@@ -80,7 +88,7 @@ async function eliminarVendedor(page: Page, nombre: string) {
   const fila = page.locator('tbody tr').filter({ has: page.getByText(nombre, { exact: true }) })
   await expect(fila).toHaveCount(1)
   await fila.dblclick()
-  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: nombre, exact: true }) })
+  const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Eliminar' }).click()
   const aviso = page.getByRole('alertdialog').filter({ hasText: 'Eliminar vendedor' })
   await aviso.getByRole('button', { name: 'Eliminar' }).click()
@@ -165,12 +173,13 @@ test('nuevo vendedor exige nombre y se cierra sin guardar', async ({ page }) => 
   test.skip(await nuevo.isDisabled(), 'La cuenta de prueba no tiene proyectos.')
   await nuevo.click()
 
-  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Nuevo Vendedor' }) })
-  await expect(dialog.getByLabel('Nombre Vendedor *')).toHaveValue('')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Vendedores' })).toBeVisible()
+  await expect(dialog.getByLabel('Nombre *')).toHaveValue('')
   await dialog.getByRole('button', { name: 'Guardar' }).click()
   await expect(page.getByText('El nombre es requerido.')).toBeVisible()
   await expect(dialog.getByRole('listitem', { name: 'General' })).toHaveAttribute('aria-current', 'step')
-  const nombre = dialog.getByLabel('Nombre Vendedor *')
+  const nombre = dialog.getByLabel('Nombre *')
   await expect(nombre).toHaveAttribute('aria-invalid', 'true')
   await expect(nombre).toBeFocused()
   await expect(page.getByText('Vendedor creado.')).toHaveCount(0)
@@ -188,17 +197,16 @@ test('ver un vendedor y cancelar la edición no guarda cambios', async ({ page }
   await fila.dblclick()
 
   const dialog = page.getByRole('dialog')
-  const titulo = dialog.getByRole('heading', { name: nombre, exact: true })
-  await expect(titulo).toBeVisible()
-  await expect(dialog.getByText('Nombre Vendedor')).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Vendedores' })).toBeVisible()
+  expect(await valorDeVista(dialog, 'Nombre')).toBe(nombre)
   await expect(dialog.getByRole('button', { name: 'Historial' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Editar' })).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Editar' }).click()
-  await expect(dialog.getByRole('heading', { name: 'Editar Vendedor' })).toBeVisible()
-  await dialog.getByLabel('Nombre Vendedor *').fill(`${nombre} CAMBIO QUE NO SE GUARDA`)
+  await expect(dialog.getByLabel('Nombre *')).toBeVisible()
+  await dialog.getByLabel('Nombre *').fill(`${nombre} CAMBIO QUE NO SE GUARDA`)
   await dialog.getByRole('button', { name: 'Cancelar' }).click()
-  await expect(titulo).toBeVisible()
+  expect(await valorDeVista(dialog, 'Nombre')).toBe(nombre)
   await expect(page.getByText('Vendedor actualizado.')).toHaveCount(0)
 
   await dialog.getByRole('button', { name: 'Close' }).click()
@@ -214,12 +222,12 @@ test('editar con el nombre vacío marca el campo y no guarda', async ({ page }) 
   await fila.dblclick()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'Editar' }).click()
-  await dialog.getByLabel('Nombre Vendedor *').fill('')
+  await dialog.getByLabel('Nombre *').fill('')
   await dialog.getByRole('button', { name: 'Guardar' }).click()
 
   await expect(page.getByText('El nombre es requerido.')).toBeVisible()
   await expect(dialog.getByRole('tab', { name: 'General', selected: true })).toBeVisible()
-  const campo = dialog.getByLabel('Nombre Vendedor *')
+  const campo = dialog.getByLabel('Nombre *')
   await expect(campo).toHaveAttribute('aria-invalid', 'true')
   await expect(campo).toBeFocused()
   await expect(page.getByText('Vendedor actualizado.')).toHaveCount(0)
@@ -239,10 +247,11 @@ test('un nombre parecido avisa y cancelar no guarda', async ({ page }) => {
   const combo = await empresaYProyecto(page)
 
   await page.getByRole('button', { name: 'Nuevo Vendedor' }).click()
-  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Nuevo Vendedor' }) })
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: 'Vendedores' })).toBeVisible()
   await elegirOpcion(dialog, 0, combo.empresa)
   await elegirOpcion(dialog, 1, combo.proyecto)
-  await dialog.getByLabel('Nombre Vendedor *').fill(nombre)
+  await dialog.getByLabel('Nombre *').fill(nombre)
   await dialog.getByRole('button', { name: 'Guardar' }).click()
 
   const aviso = page.getByRole('alertdialog')
@@ -265,14 +274,16 @@ test('crea un vendedor con nombre único y lo elimina', async ({ page }) => {
   const nombre = `E2E VENDEDOR ${Date.now()}`
   let creado = false
   try {
-    await crearVendedor(page, nombre)
+    const coordinador = await crearVendedor(page, nombre)
     creado = true
     await page.getByPlaceholder('Buscar vendedor…').fill(nombre)
     await expect(page.locator('tbody tr').filter({ has: page.getByText(nombre, { exact: true }) })).toHaveCount(1)
     await expect(page.getByText('1 vendedor')).toBeVisible()
     await page.locator('tbody tr').filter({ has: page.getByText(nombre, { exact: true }) }).dblclick()
     const vista = page.getByRole('dialog')
-    expect(await valorDeVista(vista, 'Coordinador')).toBe('—')
+    const visto = await valorDeVista(vista, 'Coordinador')
+    if (coordinador && coordinador !== 'Selecciona coordinador') expect(visto).toBe(coordinador)
+    else expect(visto).toBe('')
     await vista.getByRole('button', { name: 'Close' }).click()
     await expect(vista).toBeHidden()
     await eliminarVendedor(page, nombre)
@@ -313,14 +324,16 @@ test('dos pestañas editan el mismo vendedor y solo la primera grabación vale',
     await expect(otra.getByRole('heading', { level: 1, name: 'Vendedores' })).toBeVisible()
     const dialogB = await abrirEdicion(otra, original)
 
-    await dialogB.getByLabel('Nombre Vendedor *').fill(primero)
+    await dialogB.getByLabel('Nombre *').fill(primero)
     await dialogB.getByRole('button', { name: 'Guardar' }).click()
     await confirmarSiParece(otra, 'Vendedor actualizado.')
-    await expect(dialogB.getByRole('heading', { name: primero, exact: true })).toBeVisible()
+    await expect(dialogB).toBeVisible()
+    expect(await valorDeVista(dialogB, 'Nombre')).toBe(primero)
+    await expect(dialogB.getByRole('button', { name: 'Editar' })).toBeVisible()
     await dialogB.getByRole('button', { name: 'Close' }).click()
     await expect(dialogB).toBeHidden()
 
-    await dialogA.getByLabel('Nombre Vendedor *').fill(segundo)
+    await dialogA.getByLabel('Nombre *').fill(segundo)
     await dialogA.getByRole('button', { name: 'Guardar' }).click()
     const aviso = page.getByRole('alertdialog').filter({ hasText: 'Nombres similares encontrados' })
     const error = page.getByText(CONFLICTO)
@@ -329,7 +342,7 @@ test('dos pestañas editan el mismo vendedor y solo la primera grabación vale',
       await aviso.getByRole('button', { name: 'Si, es diferente — Continuar' }).click()
     }
     await expect(error).toBeVisible()
-    await expect(dialogA.getByRole('heading', { name: 'Editar Vendedor' })).toBeVisible()
+    await expect(dialogA.getByRole('button', { name: 'Guardar' })).toBeVisible()
     await expect(page.getByText('Vendedor actualizado.')).toHaveCount(0)
 
     await dialogA.getByRole('button', { name: 'Close' }).click()
