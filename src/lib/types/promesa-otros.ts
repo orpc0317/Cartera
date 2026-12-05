@@ -11,7 +11,7 @@ export type PromesaOtro = {
   monto: number
   hasta_monto: number
   mora: number
-  partir_de: string
+  apartir_de: string
   aplicar_hasta: string
 }
 
@@ -23,6 +23,6 @@ export type PromesaOtroPayload = {
   monto: number
   hasta_monto: number
   mora: number
-  partir_de: string
+  apartir_de: string
   aplicar_hasta: string
 }
