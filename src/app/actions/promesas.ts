@@ -356,7 +356,10 @@ export async function deletePromesa(
   const result = data as { ok: boolean; error?: string; archivos?: string[] }
   if (!result.ok) return { error: result.error ?? 'No se pudo eliminar la promesa.' }
 
-  const paths = (result.archivos ?? []).filter((p) => typeof p === 'string' && p.length > 0)
+  const prefijo = `${cuenta}/${empresa}/${proyecto}/${numero}/`
+  const paths = (result.archivos ?? []).filter((p) =>
+    typeof p === 'string' && p.startsWith(prefijo) && !p.includes('..') && !p.includes('\\'),
+  )
   if (paths.length > 0) {
     await createAdminClient().storage.from('promesa-documentos').remove(paths).catch(() => {})
   }
