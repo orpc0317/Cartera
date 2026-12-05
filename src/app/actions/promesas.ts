@@ -30,33 +30,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 // ─── Lectura ───────────────────────────────────────────────────────────────
 
 const LIMITE_PROMESAS = 500
