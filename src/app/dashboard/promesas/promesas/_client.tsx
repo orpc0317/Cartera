@@ -98,15 +98,6 @@ const fmtBytes = (bytes: number) => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-// Clave normalizada de un arreglo de "otros ingresos" — usada para detectar cambios (dirty-check)
-function otrosKey(list: PromesaOtro[]): string {
-  return JSON.stringify(
-    [...list]
-      .sort((a, b) => a.tipo_otros - b.tipo_otros)
-      .map((o) => [o.tipo_otros, o.monto, o.hasta_monto, o.mora, o.partir_de, o.aplicar_hasta])
-  )
-}
-
 function calcEnganche(monto: number, plazo: number, primer: number) {
   if (!monto || !plazo || plazo < 1) return { cuotas: 0, montoCuota: 0, ultimaCuota: 0 }
   const montoBase = primer > 0 ? monto - primer : monto
@@ -464,7 +455,6 @@ export function PromesasClient({
 
   // -- Otros ingresos ----------------------------------------------------------
   const [otros, setOtros]                 = useState<PromesaOtro[]>([])
-  const [otrosOriginal, setOtrosOriginal] = useState<PromesaOtro[]>([])
   const [otrosLoading, setOtrosLoading]   = useState(false)
   const [otroSeleccion, setOtroSeleccion] = useState(0)
 
@@ -787,10 +777,10 @@ export function PromesasClient({
   // -- Otros ingresos ------------------------------------------------------------
 
   useEffect(() => {
-    if (!viewTarget) { setOtros([]); setOtrosOriginal([]); setOtroSeleccion(0); return }
+    if (!viewTarget) { setOtros([]); setOtroSeleccion(0); return }
     setOtrosLoading(true)
     getPromesaOtros(viewTarget.empresa, viewTarget.proyecto, viewTarget.numero)
-      .then((data) => { setOtros(data); setOtrosOriginal(data) })
+      .then((data) => { setOtros(data) })
       .catch(() => toast.error('No se pudieron cargar los otros ingresos.'))
       .finally(() => setOtrosLoading(false))
     setOtroSeleccion(0)
@@ -964,8 +954,7 @@ export function PromesasClient({
       const noChanges =
         form.referencia  === (viewTarget.referencia  ?? '') &&
         form.observacion === (viewTarget.observacion ?? '') &&
-        form.estado      === viewTarget.estado &&
-        otrosKey(otros)  === otrosKey(otrosOriginal)
+        form.estado      === viewTarget.estado
       if (noChanges) { setIsEditing(false); return }
     }
 
@@ -1036,7 +1025,6 @@ export function PromesasClient({
           viewTarget.numero,
           { referencia: form.referencia, observacion: form.observacion, estado: form.estado },
           viewTarget.modifico_fecha,
-          otrosPayload,
         )
         if (res.error) {
           if (res.error.includes('modificado por otro usuario')) setHadConflict(true)
@@ -1742,7 +1730,7 @@ export function PromesasClient({
     return (
     <>
               <div className="flex flex-col gap-3">
-                {isEditing && (
+                {esAlta && (
                   <div className="rounded-lg border border-border/60 bg-popover p-3">
                     <div className="flex items-end gap-2">
                       <div className="flex-1 grid gap-1">
@@ -1782,19 +1770,19 @@ export function PromesasClient({
                             <TableHead className="text-center">Mora</TableHead>
                             <TableHead className="w-28">Partir</TableHead>
                             <TableHead className="w-28">Aplicar Hasta</TableHead>
-                            {isEditing && <TableHead className="sticky right-0 z-20 w-10 bg-muted/30" />}
+                            {esAlta && <TableHead className="sticky right-0 z-20 w-10 bg-muted/30" />}
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {otros.length === 0 ? (
                             <TableRow>
-                              <TableCell colSpan={isEditing ? 8 : 7} className="py-8 text-center text-sm text-muted-foreground">
+                              <TableCell colSpan={esAlta ? 8 : 7} className="py-8 text-center text-sm text-muted-foreground">
                                 No hay otros ingresos asociados.
                               </TableCell>
                             </TableRow>
                           ) : otros.map((o, idx) => {
                             const tipo = tipoIngresoMap.get(`${o.empresa}-${o.proyecto}-${o.tipo_otros}`)
-                            const editableFila = isEditing && tipo?.editable === 1
+                            const editableFila = esAlta && tipo?.editable === 1
                             const esPorcentaje = (tipo?.forma_pago ?? 0) !== 1
                             return (
                               <TableRow key={o.tipo_otros}>
@@ -1825,16 +1813,16 @@ export function PromesasClient({
                                   ) : (o.mora ? 'Si' : 'No')}
                                 </TableCell>
                                 <TableCell>
-                                  {isEditing ? (
+                                  {esAlta ? (
                                     <Input variant="l-border" type="date" value={o.partir_de} onChange={(e) => handleOtroChange(idx, 'partir_de', e.target.value)} />
                                   ) : fmtDate(o.partir_de)}
                                 </TableCell>
                                 <TableCell>
-                                  {isEditing ? (
+                                  {esAlta ? (
                                     <Input variant="l-border" type="date" value={o.aplicar_hasta === '1900-01-01' ? '' : o.aplicar_hasta} onChange={(e) => handleOtroChange(idx, 'aplicar_hasta', e.target.value || '1900-01-01')} />
                                   ) : (o.aplicar_hasta && o.aplicar_hasta !== '1900-01-01' ? fmtDate(o.aplicar_hasta) : '—')}
                                 </TableCell>
-                                {isEditing && (
+                                {esAlta && (
                                   <TableCell className="sticky right-0 z-20 bg-card">
                                     <button
                                       type="button"

@@ -5,11 +5,15 @@
 --
 --   1. Bloquea la promesa y compara modifico_fecha
 --   2. UPDATE del encabezado: referencia, observacion, estado
---   3. Reemplaza t_promesa_otros con fn_actualizar_promesa_otros
---   4. INSERT t_audit_log solo si cambió el encabezado
+--   3. INSERT t_audit_log solo si cambió el encabezado
 --
--- La mora, el plan de pagos y t_promesa_parametros no se tocan.
+-- Otros ingresos, la mora, el plan de pagos y t_promesa_parametros no se tocan.
 -- La columna de bloqueo es modifico_fecha (timestamptz).
+
+DROP FUNCTION IF EXISTS cartera.fn_actualizar_promesa(
+  character varying, integer, integer, bigint, character varying, character varying,
+  smallint, timestamp with time zone, uuid, jsonb
+);
 
 CREATE OR REPLACE FUNCTION cartera.fn_actualizar_promesa(
   p_cuenta character varying,
@@ -20,8 +24,7 @@ CREATE OR REPLACE FUNCTION cartera.fn_actualizar_promesa(
   p_observacion character varying,
   p_estado smallint,
   p_modifico_fecha timestamp with time zone,
-  p_usuario uuid,
-  p_otros jsonb DEFAULT '[]'::jsonb
+  p_usuario uuid
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -31,7 +34,6 @@ declare
   v_promesa_row    cartera.t_promesa%rowtype;
   v_antes          jsonb;
   v_despues        jsonb;
-  v_otros_result   jsonb;
   v_usuario_email  text;
   v_usuario_nombre text;
   v_cambio         boolean;
@@ -93,13 +95,6 @@ begin
 
   v_despues := to_jsonb(v_promesa_row);
 
-  v_otros_result := cartera.fn_actualizar_promesa_otros(
-    p_cuenta, p_empresa, p_proyecto, p_numero, p_otros
-  );
-  if not coalesce((v_otros_result->>'ok')::boolean, false) then
-    raise exception '%', coalesce(v_otros_result->>'error', 'No se pudo actualizar el detalle de otros ingresos.');
-  end if;
-
   if v_cambio then
     insert into cartera.t_audit_log (
       tabla, operacion, cuenta, registro_id, datos_antes, datos_despues,
@@ -131,10 +126,10 @@ $function$;
 
 REVOKE EXECUTE ON FUNCTION cartera.fn_actualizar_promesa(
   character varying, integer, integer, bigint, character varying, character varying,
-  smallint, timestamp with time zone, uuid, jsonb
+  smallint, timestamp with time zone, uuid
 ) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION cartera.fn_actualizar_promesa(
   character varying, integer, integer, bigint, character varying, character varying,
-  smallint, timestamp with time zone, uuid, jsonb
+  smallint, timestamp with time zone, uuid
 ) TO service_role;

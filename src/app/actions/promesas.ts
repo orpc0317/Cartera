@@ -206,7 +206,6 @@ export async function updatePromesa(
   numero: number,
   form: Pick<PromesaForm, 'referencia' | 'observacion' | 'estado'>,
   lastModified?: string,
-  otros: PromesaOtroPayload[] = [],
 ): Promise<{ error?: string; row?: Promesa }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
@@ -231,7 +230,6 @@ export async function updatePromesa(
     p_estado: form.estado,
     p_modifico_fecha: lastModified,
     p_usuario: auditUser.userId,
-    p_otros: otros,
   })
   if (error) return { error: error.message }
 
