@@ -149,9 +149,9 @@ export async function createPromesa(
     ? form.fecha_financiamiento
     : '1900-01-01'
 
-  // La creación se delega a una función SECURITY DEFINER que bloquea la fila
-  // del lote (FOR UPDATE) antes de insertar: garantiza que un lote solo pueda
-  // asociarse a UNA promesa incluso bajo solicitudes concurrentes.
+  // La creación se delega a fn_crear_promesa. En la misma transacción graba el
+  // encabezado, el lote, la reserva, los parámetros, el plan y la primera
+  // entrada de t_audit_log del encabezado. El alta no vuelve a escribir esa fila.
   const { data, error } = await admin.schema('cartera').rpc('fn_crear_promesa', {
     p_cuenta: cuenta,
     p_empresa: form.empresa,
@@ -192,32 +192,8 @@ export async function createPromesa(
 
   if (error) return { error: error.message }
 
-  const result = data as { ok: boolean; error?: string; promesa?: Record<string, unknown> }
+  const result = data as { ok: boolean; error?: string }
   if (!result.ok) return { error: result.error ?? 'No se pudo crear la promesa.' }
-
-  const numeroCreado = (result.promesa?.numero as number | undefined) ?? form.numero
-
-  await writeAudit({
-    tabla: 't_promesa',
-    operacion: 'INSERT',
-    cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, numero: numeroCreado },
-    datoAntes: null,
-    datoDespues: result.promesa ?? null,
-    ...auditUser,
-  })
-
-  if (otros.length > 0) {
-    await writeAudit({
-      tabla: 't_promesa_otros',
-      operacion: 'INSERT',
-      cuenta,
-      registroId: { empresa: form.empresa, proyecto: form.proyecto, promesa: numeroCreado },
-      datoAntes: null,
-      datoDespues: { otros },
-      ...auditUser,
-    })
-  }
 
   return {}
 }
@@ -230,7 +206,6 @@ export async function updatePromesa(
   numero: number,
   form: Pick<PromesaForm, 'referencia' | 'observacion' | 'estado'>,
   lastModified?: string,
-  otros: PromesaOtroPayload[] = [],
 ): Promise<{ error?: string; row?: Promesa }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
@@ -239,79 +214,30 @@ export async function updatePromesa(
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
 
-  const admin = await clienteDatos()
-
-  const { data: original } = await admin
-    .schema('cartera')
-    .from('t_promesa')
-    .select('cuenta, empresa, proyecto, numero, referencia, fecha, cliente, vendedor, fase, manzana, lote, moneda, valor_lote, subsidio, arras, monto_enganche, primer_enganche, plazo_enganche, interes_anual, forma_mora, interes_mora, fijo_mora, mora_enganche, dias_gracia, dias_afectos, forma_financiamiento, fecha_financiamiento, monto_financiamiento, plazo_financiamiento, fecha_cancelacion, venta, observacion, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('numero', numero)
-    .maybeSingle()
-
-  const auditUser = await getAuditUser()
-  const now = new Date().toISOString()
-
-  let query = admin
-    .schema('cartera')
-    .from('t_promesa')
-    .update({
-      referencia: form.referencia,
-      observacion: form.observacion,
-      estado: form.estado,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('numero', numero)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { data, error } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  await writeAudit({
-    tabla: 't_promesa',
-    operacion: 'UPDATE',
-    cuenta,
-    registroId: { empresa, proyecto, numero },
-    datoAntes: original as Record<string, unknown> | null,
-    datoDespues: (data?.[0] ?? null) as Record<string, unknown> | null,
-    ...auditUser,
-  })
-
-  // Sincroniza el detalle de "otros ingresos" (reemplazo completo, delete-then-insert,
-  // con validacion de forma_pago > 0 / activo = 1 dentro de la funcion SECURITY DEFINER).
-  const privilegiado = createAdminClient()
-  const { data: otrosResult, error: otrosError } = await privilegiado.schema('cartera').rpc('fn_actualizar_promesa_otros', {
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_promesa', {
     p_cuenta: cuenta,
     p_empresa: empresa,
     p_proyecto: proyecto,
-    p_promesa: numero,
-    p_otros: otros,
+    p_numero: numero,
+    p_referencia: form.referencia,
+    p_observacion: form.observacion,
+    p_estado: form.estado,
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
-  if (otrosError) return { error: otrosError.message }
-  const otrosCheck = otrosResult as { ok: boolean; error?: string }
-  if (!otrosCheck.ok) return { error: otrosCheck.error ?? 'No se pudo actualizar el detalle de otros ingresos.' }
+  if (error) return { error: error.message }
 
-  await writeAudit({
-    tabla: 't_promesa_otros',
-    operacion: 'UPDATE',
-    cuenta,
-    registroId: { empresa, proyecto, promesa: numero },
-    datoAntes: null,
-    datoDespues: { otros },
-    ...auditUser,
-  })
+  const result = data as { ok: boolean; error?: string; promesa?: Promesa }
+  if (!result.ok) return { error: result.error ?? 'No se pudo actualizar la promesa.' }
+  if (!result.promesa) return { error: 'No se pudo recargar el registro.' }
 
-  return { row: data[0] as Promesa }
+  return { row: result.promesa }
 }
 
 // ─── Anular ────────────────────────────────────────────────────────────────
