@@ -57,6 +57,30 @@ async function writeAudit(
   })
 }
 
+const COLUMNAS_ENCABEZADO = [
+  'cuenta', 'empresa', 'proyecto', 'numero', 'referencia', 'fecha', 'cliente', 'vendedor',
+  'fase', 'manzana', 'lote', 'moneda', 'valor_lote', 'subsidio', 'arras', 'monto_enganche',
+  'primer_enganche', 'plazo_enganche', 'interes_anual', 'forma_mora', 'interes_mora', 'fijo_mora',
+  'mora_enganche', 'dias_gracia', 'dias_afectos', 'forma_financiamiento', 'fecha_financiamiento',
+  'monto_financiamiento', 'plazo_financiamiento', 'fecha_cancelacion', 'venta', 'observacion',
+  'estado', 'agrego_usuario', 'agrego_fecha', 'modifico_usuario', 'modifico_fecha',
+] as const
+
+function encabezadoPromesa(row: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+  if (!row) return null
+  const out: Record<string, unknown> = {}
+  for (const key of COLUMNAS_ENCABEZADO) {
+    if (key in row) out[key] = row[key]
+  }
+  return out
+}
+
+function numeroPromesa(row: Record<string, unknown> | null, respaldo: number): number {
+  const crudo = row?.numero
+  const n = typeof crudo === 'number' ? crudo : typeof crudo === 'string' ? Number(crudo) : NaN
+  return Number.isInteger(n) && n > 0 ? n : respaldo
+}
+
 // ─── Lectura ───────────────────────────────────────────────────────────────
 
 const LIMITE_PROMESAS = 500
@@ -195,7 +219,8 @@ export async function createPromesa(
   const result = data as { ok: boolean; error?: string; promesa?: Record<string, unknown> }
   if (!result.ok) return { error: result.error ?? 'No se pudo crear la promesa.' }
 
-  const numeroCreado = (result.promesa?.numero as number | undefined) ?? form.numero
+  const encabezado = encabezadoPromesa(result.promesa)
+  const numeroCreado = numeroPromesa(encabezado, form.numero)
 
   await writeAudit({
     tabla: 't_promesa',
@@ -203,21 +228,9 @@ export async function createPromesa(
     cuenta,
     registroId: { empresa: form.empresa, proyecto: form.proyecto, numero: numeroCreado },
     datoAntes: null,
-    datoDespues: result.promesa ?? null,
+    datoDespues: encabezado,
     ...auditUser,
   })
-
-  if (otros.length > 0) {
-    await writeAudit({
-      tabla: 't_promesa_otros',
-      operacion: 'INSERT',
-      cuenta,
-      registroId: { empresa: form.empresa, proyecto: form.proyecto, promesa: numeroCreado },
-      datoAntes: null,
-      datoDespues: { otros },
-      ...auditUser,
-    })
-  }
 
   return {}
 }
@@ -277,15 +290,24 @@ export async function updatePromesa(
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  await writeAudit({
-    tabla: 't_promesa',
-    operacion: 'UPDATE',
-    cuenta,
-    registroId: { empresa, proyecto, numero },
-    datoAntes: original as Record<string, unknown> | null,
-    datoDespues: (data?.[0] ?? null) as Record<string, unknown> | null,
-    ...auditUser,
-  })
+  const antes = encabezadoPromesa(original as Record<string, unknown> | null)
+  const despues = encabezadoPromesa((data?.[0] ?? null) as Record<string, unknown> | null)
+  const cambioEncabezado = !!antes && !!despues && (
+    antes.referencia !== despues.referencia
+    || antes.observacion !== despues.observacion
+    || antes.estado !== despues.estado
+  )
+  if (cambioEncabezado) {
+    await writeAudit({
+      tabla: 't_promesa',
+      operacion: 'UPDATE',
+      cuenta,
+      registroId: { empresa, proyecto, numero },
+      datoAntes: antes,
+      datoDespues: despues,
+      ...auditUser,
+    })
+  }
 
   // Sincroniza el detalle de "otros ingresos" (reemplazo completo, delete-then-insert,
   // con validacion de forma_pago > 0 / activo = 1 dentro de la funcion SECURITY DEFINER).
@@ -300,16 +322,6 @@ export async function updatePromesa(
   if (otrosError) return { error: otrosError.message }
   const otrosCheck = otrosResult as { ok: boolean; error?: string }
   if (!otrosCheck.ok) return { error: otrosCheck.error ?? 'No se pudo actualizar el detalle de otros ingresos.' }
-
-  await writeAudit({
-    tabla: 't_promesa_otros',
-    operacion: 'UPDATE',
-    cuenta,
-    registroId: { empresa, proyecto, promesa: numero },
-    datoAntes: null,
-    datoDespues: { otros },
-    ...auditUser,
-  })
 
   return { row: data[0] as Promesa }
 }
