@@ -449,6 +449,7 @@ export function PromesasClient({
   const [docTipo, setDocTipo]             = useState(0)
   const [docUploading, setDocUploading]   = useState(false)
   const [docDeleteTarget, setDocDeleteTarget] = useState<PromesaDocumento | null>(null)
+  const [docEliminarComentario, setDocEliminarComentario] = useState('')
   const [previewDoc, setPreviewDoc]       = useState<PromesaDocumento | null>(null)
   const [previewUrl, setPreviewUrl]       = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
@@ -837,13 +838,14 @@ export function PromesasClient({
   }
 
   function handleDeleteDocumento() {
-    if (!viewTarget || !docDeleteTarget) return
+    if (!viewTarget || !docDeleteTarget || !docEliminarComentario.trim()) return
     startTransition(async () => {
-      const res = await deletePromesaDocumento(viewTarget.empresa, viewTarget.proyecto, viewTarget.numero, docDeleteTarget.secuencia)
+      const res = await deletePromesaDocumento(viewTarget.empresa, viewTarget.proyecto, viewTarget.numero, docDeleteTarget.secuencia, docEliminarComentario)
       if (res.error) { toast.error(res.error); return }
       toast.success('Documento eliminado.')
       if (previewDoc?.secuencia === docDeleteTarget.secuencia) { setPreviewDoc(null); setPreviewUrl('') }
       setDocDeleteTarget(null)
+      setDocEliminarComentario('')
       await refreshDocumentos()
     })
   }
@@ -2341,7 +2343,7 @@ export function PromesasClient({
       </AlertDialog>
 
       {/* Delete confirmation - documento */}
-      <AlertDialog open={!!docDeleteTarget} onOpenChange={(open) => { if (!open) setDocDeleteTarget(null) }}>
+      <AlertDialog open={!!docDeleteTarget} onOpenChange={(open) => { if (!open) { setDocDeleteTarget(null); setDocEliminarComentario('') } }}>
         <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
           <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar documento?</AlertDialogTitle>
@@ -2351,6 +2353,22 @@ export function PromesasClient({
             >
               <div>
                 El documento <strong className="font-semibold text-foreground">{docDeleteTarget?.nombre_archivo ?? ''}</strong> se eliminará.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="eliminar-documento-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="eliminar-documento-comentario"
+                  value={docEliminarComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setDocEliminarComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la eliminacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2362,7 +2380,7 @@ export function PromesasClient({
               variant="ghost"
               size="sm"
               onClick={handleDeleteDocumento}
-              disabled={isPending}
+              disabled={isPending || !docEliminarComentario.trim()}
               className={CLASE_BOTON_PELIGRO}
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}

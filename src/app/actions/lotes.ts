@@ -241,83 +241,45 @@ export async function updateLote(
   return { row: data[0] as Lote }
 }
 
-export async function deleteLote(empresa: number, proyecto: number, fase: number, manzana: string, codigo: string): Promise<{ error?: string }> {
+export async function deleteLote(
+  empresa: number,
+  proyecto: number,
+  fase: number,
+  manzana: string,
+  codigo: string,
+  comentario: string,
+  lastModified?: string,
+): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
   const permCheck = await requirePermiso(PERMISOS.LOT_CAT, 'eliminar')
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  // Cascade checks
-  const { count: cPromesa } = await admin
-    .schema('cartera')
-    .from('t_promesa')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('manzana', manzana)
-    .eq('lote', codigo)
-  if (cPromesa && cPromesa > 0) return { error: 'No se puede eliminar este lote porque tiene promesas asociadas.' }
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
-  const { count: cReserva } = await admin
-    .schema('cartera')
-    .from('t_reserva')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('manzana', manzana)
-    .eq('lote', codigo)
-  if (cReserva && cReserva > 0) return { error: 'No se puede eliminar este lote porque tiene reservas asociadas.' }
-
-  const { count: cRecibo } = await admin
-    .schema('cartera')
-    .from('t_recibo_caja')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('manzana', manzana)
-    .eq('lote', codigo)
-  if (cRecibo && cRecibo > 0) return { error: 'No se puede eliminar este lote porque tiene recibos asociados.' }
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_lote')
-    .select('cuenta, empresa, proyecto, fase, manzana, codigo, moneda, valor, extension, finca, folio, libro, norte, sur, este, oeste, otro, promesa, recibo_serie, recibo_numero, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('manzana', manzana)
-    .eq('codigo', codigo)
-    .single()
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_lote')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('manzana', manzana)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_lote', operacion: 'DELETE', cuenta,
-    registroId: { empresa, proyecto, fase, manzana, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null, datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_lote', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_fase: fase,
+    p_manzana: manzana,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el lote.' }
 
   revalidatePath('/dashboard/proyectos/lotes')
   revalidatePath('/dashboard')

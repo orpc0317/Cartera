@@ -359,6 +359,8 @@ export async function deleteSerieFactura(
   empresa: number,
   proyecto: number,
   serie: string,
+  comentario: string,
+  lastModified?: string,
 ): Promise<{ error?: string }> {
   const guard = await requirePermiso(PERMISOS.SER_FAC, 'eliminar')
   if (guard) return guard
@@ -368,63 +370,27 @@ export async function deleteSerieFactura(
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
 
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { count: recibos, error: recibosError } = await admin
-    .schema('cartera')
-    .from('t_serie_recibo')
-    .select('serie', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('serie_factura', serie)
-  if (recibosError) return { error: recibosError.message }
-  if ((recibos ?? 0) > 0) {
-    return { error: 'No se puede eliminar esta serie porque tiene series de recibos asociadas.' }
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  const { count: facturas, error: facturasError } = await admin
-    .schema('cartera')
-    .from('t_factura')
-    .select('factura', { count: 'exact', head: true })
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('serie', serie)
-  if (facturasError) return { error: facturasError.message }
-  if ((facturas ?? 0) > 0) {
-    return { error: 'No se puede eliminar esta serie porque tiene facturas asociadas.' }
-  }
-
-  const { data: oldRow, error: oldError } = await admin
-    .schema('cartera')
-    .from('t_serie_factura')
-    .select(COLUMNS)
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('serie', serie)
-    .maybeSingle()
-  if (oldError) return { error: oldError.message }
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_serie_factura')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('serie', serie)
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_serie_factura',
-    operacion: 'DELETE',
-    cuenta,
-    registroId: { empresa, proyecto, serie },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_serie_factura', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_serie: serie,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar la serie de facturas.' }
 
   refrescar()
   return {}

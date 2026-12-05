@@ -239,6 +239,8 @@ export async function deleteCliente(
   empresa: number,
   proyecto: number,
   codigo: number,
+  comentario: string,
+  lastModified?: string,
 ): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
@@ -246,59 +248,28 @@ export async function deleteCliente(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_cliente')
-    .select('cuenta, empresa, proyecto, codigo, nombre, direccion, direccion_pais, direccion_departamento, direccion_municipio, codigo_postal, telefono1, telefono2, correo, nombre_factura, identificacion_tributaria, tipo_identificacion, regimen_iva, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-    .single()
-
-  const { count: promesasCount } = await admin
-    .schema('cartera')
-    .from('t_promesa')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('cliente', codigo)
-  if (promesasCount && promesasCount > 0) {
-    return { error: 'No se puede eliminar este cliente porque tiene promesas asociadas.' }
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  const { count: recibosCount } = await admin
-    .schema('cartera')
-    .from('t_recibo_caja')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('cliente', codigo)
-  if (recibosCount && recibosCount > 0) {
-    return { error: 'No se puede eliminar este cliente porque tiene recibos asociados.' }
-  }
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_cliente')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_cliente', operacion: 'DELETE', cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null, datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_cliente', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el cliente.' }
 
   revalidatePath('/dashboard/promesas/clientes')
   revalidatePath('/dashboard')

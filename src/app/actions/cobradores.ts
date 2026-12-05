@@ -237,6 +237,8 @@ export async function deleteCobrador(
   empresa: number,
   proyecto: number,
   codigo: number,
+  comentario: string,
+  lastModified?: string,
 ): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
@@ -244,49 +246,28 @@ export async function deleteCobrador(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_cobrador')
-    .select('cuenta, empresa, proyecto, codigo, nombre, userid, activo, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-    .single()
-
-  // Verificar restricción: recibos de caja asociados
-  const { count: recibosCount } = await admin
-    .schema('cartera')
-    .from('t_recibo_caja')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('cobrador', codigo)
-  if (recibosCount && recibosCount > 0) {
-    return { error: 'No se puede eliminar este cobrador porque tiene recibos de caja asociados.' }
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_cobrador')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_cobrador', operacion: 'DELETE', cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_cobrador', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el cobrador.' }
 
   revalidatePath('/dashboard/promesas/cobradores')
   return {}

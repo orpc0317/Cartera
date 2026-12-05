@@ -247,6 +247,7 @@ export function TransaccionesBancariasClient({
   const [anularTarget, setAnularTarget] = useState<TransaccionBancaria | null>(null)
   const [anularComentario, setAnularComentario] = useState('')
   const [eliminarTarget, setEliminarTarget] = useState<TransaccionBancaria | null>(null)
+  const [eliminarComentario, setEliminarComentario] = useState('')
   const [auditTarget, setAuditTarget]   = useState<TransaccionBancaria | null>(null)
 
   // ── Lookup maps ───────────────────────────────────────────────────────
@@ -497,7 +498,7 @@ export function TransaccionesBancariasClient({
   }
 
   function handleEliminar() {
-    if (!puedeEliminar || !eliminarTarget) return
+    if (!puedeEliminar || !eliminarTarget || !eliminarComentario.trim()) return
     startTransition(async () => {
       const result = await eliminarTransaccionBancaria(
         eliminarTarget.empresa,
@@ -505,6 +506,7 @@ export function TransaccionesBancariasClient({
         eliminarTarget.cuenta_bancaria,
         eliminarTarget.numero_transaccion,
         eliminarTarget.fecha_modifico ?? '',
+        eliminarComentario,
       )
       if (result.error) {
         toast.error(result.error)
@@ -516,6 +518,7 @@ export function TransaccionesBancariasClient({
         }
       }
       setEliminarTarget(null)
+      setEliminarComentario('')
     })
   }
 
@@ -1044,7 +1047,7 @@ export function TransaccionesBancariasClient({
       </AlertDialog>
 
       {/* Confirmar Eliminar */}
-      <AlertDialog open={!!eliminarTarget} onOpenChange={(o) => !o && setEliminarTarget(null)}>
+      <AlertDialog open={!!eliminarTarget} onOpenChange={(o) => { if (!o) { setEliminarTarget(null); setEliminarComentario('') } }}>
         <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
           <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar transacción?</AlertDialogTitle>
@@ -1054,6 +1057,22 @@ export function TransaccionesBancariasClient({
             >
               <div>
                 La transacción <strong className="font-semibold text-foreground">{eliminarTarget ? (TIPOS_TRANSACCION[eliminarTarget.tipo_transaccion] ?? String(eliminarTarget.tipo_transaccion)) : ''}</strong> del <strong className="font-semibold text-foreground">{eliminarTarget?.fecha ? fmtFecha(eliminarTarget.fecha) : ''}</strong>, documento <strong className="font-semibold text-foreground">{eliminarTarget?.numero_documento ?? ''}</strong>, se eliminará.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="eliminar-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="eliminar-comentario"
+                  value={eliminarComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setEliminarComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la eliminacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1065,7 +1084,7 @@ export function TransaccionesBancariasClient({
               variant="ghost"
               size="sm"
               onClick={handleEliminar}
-              disabled={isPending}
+              disabled={isPending || !eliminarComentario.trim()}
               className={CLASE_BOTON_PELIGRO}
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}

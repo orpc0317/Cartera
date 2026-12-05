@@ -242,6 +242,8 @@ export async function deleteVendedor(
   empresa: number,
   proyecto: number,
   codigo: number,
+  comentario: string,
+  lastModified?: string,
 ): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
@@ -249,62 +251,28 @@ export async function deleteVendedor(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  // Restricción: no eliminar si tiene promesas asociadas
-  const { count: promesaCount } = await admin
-    .schema('cartera')
-    .from('t_promesa')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('vendedor', codigo)
-  if (promesaCount && promesaCount > 0) {
-    return { error: 'No se puede eliminar este vendedor porque tiene promesas asociadas.' }
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  // Restricción: no eliminar si tiene reservas asociadas
-  const { count: reservaCount } = await admin
-    .schema('cartera')
-    .from('t_reserva')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('vendedor', codigo)
-  if (reservaCount && reservaCount > 0) {
-    return { error: 'No se puede eliminar este vendedor porque tiene reservas asociadas.' }
-  }
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_vendedor')
-    .select('cuenta, empresa, proyecto, codigo, nombre, coordinador, userid, activo, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-    .single()
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_vendedor')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_vendedor', operacion: 'DELETE', cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_vendedor', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el vendedor.' }
 
   revalidatePath('/dashboard/promesas/vendedores')
   return {}

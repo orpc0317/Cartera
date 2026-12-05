@@ -70,6 +70,7 @@ async function eliminarLote(page: Page, codigo: string) {
   const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: `Lote ${codigo}`, exact: true }) })
   await dialog.getByRole('button', { name: 'Eliminar' }).click()
   const aviso = page.getByRole('alertdialog').filter({ hasText: 'Eliminar lote' })
+  await aviso.getByPlaceholder('Motivo de la eliminacion').fill('PRUEBA')
   await aviso.getByRole('button', { name: 'Eliminar' }).click()
   const ok = page.getByText('Lote eliminado.')
   const fallo = page.locator('[data-sonner-toast][data-type="error"]')

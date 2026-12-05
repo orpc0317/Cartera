@@ -269,6 +269,8 @@ export async function deleteSerieRecibo(
   empresa: number,
   proyecto: number,
   serie: string,
+  comentario: string,
+  lastModified?: string,
 ): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
@@ -276,49 +278,28 @@ export async function deleteSerieRecibo(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  // Restriction: cannot delete if there are associated recibos de caja
-  const { count } = await admin
-    .schema('cartera')
-    .from('t_recibo_caja')
-    .select('cuenta', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('serie', serie)
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
-  if ((count ?? 0) > 0)
-    return { error: 'No se puede eliminar esta serie porque tiene recibos de caja asociados.' }
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_serie_recibo')
-    .select('cuenta, empresa, proyecto, serie, serie_factura, dias_fecha, correlativo, formato, predeterminado, recibo_automatico, activo, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('serie', serie)
-    .single()
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_serie_recibo')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('serie', serie)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_serie_recibo', operacion: 'DELETE', cuenta,
-    registroId: { empresa, proyecto, serie },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_serie_recibo', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_serie: serie,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar la serie de recibos.' }
 
   return {}
 }

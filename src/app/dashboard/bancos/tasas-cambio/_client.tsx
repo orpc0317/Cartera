@@ -47,7 +47,7 @@ import { createTasaCambio, deleteTasaCambio,
 import type { TasaCambio, TasaCambioForm, TasaCambioGrupo } from '@/lib/types/tasas-cambio'
 import type { Empresa, Proyecto, ProyectoMoneda } from '@/lib/types/proyectos'
 import { useCampoInvalido } from '@/lib/campo-invalido'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, FOCO_LINEA } from '@/lib/modal-look'
 import { SegmentCard } from '@/components/ui/segment-card'
 import { ViewField } from '@/components/ui/view-field'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
@@ -291,6 +291,7 @@ export default function TasasCambioClient({
   const esAlta = isEditing
   const wizard = useWizardNav(PASOS_GENERAL, activeTab, setActiveTab, esAlta)
   const [deleteTarget, setDeleteTarget] = useState<TasaCambio | null>(null)
+  const [eliminarComentario, setEliminarComentario] = useState('')
 
   // ── Lookups ──────────────────────────────────────────────────────────────
   const empresaMap  = useMemo(() => new Map(empresas.map((e) => [e.codigo, e.nombre])), [empresas])
@@ -899,7 +900,7 @@ export default function TasasCambioClient({
       </Dialog>
 
       {/* ── AlertDialog — Delete tasa ── */}
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
+      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) { setDeleteTarget(null); setEliminarComentario('') } }}>
         <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
           <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar tasa?</AlertDialogTitle>
@@ -910,6 +911,22 @@ export default function TasasCambioClient({
               <div>
                 La tasa del <strong className="font-semibold text-foreground">{deleteTarget ? formatDate(deleteTarget.fecha) : ''}</strong>, moneda <strong className="font-semibold text-foreground">{deleteTarget?.moneda ?? ''}</strong>, se eliminará.
               </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="eliminar-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="eliminar-comentario"
+                  value={eliminarComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setEliminarComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la eliminacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
+              </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className={FRANJA_BLANCA}>
@@ -919,16 +936,18 @@ export default function TasasCambioClient({
             <AlertDialogAction
               variant="ghost"
               size="sm"
-              disabled={isPending}
+              disabled={isPending || !eliminarComentario.trim()}
               className={CLASE_BOTON_PELIGRO}
               onClick={() => {
-                if (!deleteTarget) return
+                if (!deleteTarget || !eliminarComentario.trim()) return
                 const target = deleteTarget
+                const motivo = eliminarComentario
                 startTransition(async () => {
-                  const result = await deleteTasaCambio(target.empresa, target.proyecto, target.moneda, target.fecha)
+                  const result = await deleteTasaCambio(target.empresa, target.proyecto, target.moneda, target.fecha, motivo)
                   if (result.error) toast.error(result.error)
                   else { toast.success('Tasa eliminada.'); router.refresh() }
                   setDeleteTarget(null)
+                  setEliminarComentario('')
                 })
               }}
             >

@@ -230,6 +230,7 @@ export async function eliminarTransaccionBancaria(
   cuentaBancaria: number,
   numeroTransaccion: string,
   fechaModifico: string,
+  comentario: string,
 ): Promise<{ error?: string }> {
   const permCheck = await requirePermiso(PERMISOS.TRX_BAN, 'eliminar')
   if (permCheck) return permCheck
@@ -239,24 +240,27 @@ export async function eliminarTransaccionBancaria(
   if (!fechaModifico) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
+  const nota = comentario.trim()
+  if (!nota) return { error: 'El comentario es obligatorio.' }
+  if (nota.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
 
   const audit = await getAuditUser()
   if (!audit.userId) return { error: 'Sesión no válida.' }
 
   const admin = createAdminClient()
-  const { error } = await admin.schema('cartera').rpc('fn_eliminar_transaccion_bancaria', {
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_transaccion_bancaria', {
     p_cuenta: alcance.cuenta,
     p_empresa: empresa,
     p_proyecto: proyecto,
     p_cuenta_bancaria: cuentaBancaria,
     p_numero_transaccion: numeroTransaccion,
     p_fecha_modifico: fechaModifico,
+    p_comentario: nota,
     p_usuario: audit.userId,
-    p_usuario_email: audit.email,
-    p_usuario_nombre: audit.nombre,
   })
-
   if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar la transacción.' }
 
   revalidatePath('/dashboard/bancos/operaciones/transacciones')
   return {}

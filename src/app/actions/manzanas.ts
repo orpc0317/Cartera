@@ -196,44 +196,43 @@ export async function updateManzana(
   return { row: data[0] as Manzana }
 }
 
-export async function deleteManzana(empresa: number, proyecto: number, fase: number, codigo: string): Promise<{ error?: string }> {
+export async function deleteManzana(
+  empresa: number,
+  proyecto: number,
+  fase: number,
+  codigo: string,
+  comentario: string,
+  lastModified?: string,
+): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
   const permCheck = await requirePermiso(PERMISOS.MAN_CAT, 'eliminar')
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_manzana')
-    .select('cuenta, empresa, proyecto, fase, codigo, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('codigo', codigo)
-    .single()
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_manzana')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_manzana', operacion: 'DELETE', cuenta,
-    registroId: { empresa, proyecto, fase, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null, datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_manzana', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_fase: fase,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar la manzana.' }
 
   revalidatePath('/dashboard/proyectos/manzanas')
   revalidatePath('/dashboard')

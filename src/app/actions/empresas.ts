@@ -253,49 +253,33 @@ export async function updateEmpresa(codigo: number, form: Partial<EmpresaForm>, 
   return { row: data[0] as Empresa }
 }
 
-export async function deleteEmpresa(codigo: number): Promise<{ error?: string }> {
+export async function deleteEmpresa(codigo: number, comentario: string, lastModified?: string): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
   const permCheck = await requirePermiso(PERMISOS.EMP_CAT, 'eliminar')
   if (permCheck) return permCheck
   const alcance = await exigirEmpresa(codigo)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  // Verificar restricción de cascada: no eliminar si hay proyectos asociados
-  const { count } = await admin
-    .schema('cartera')
-    .from('t_proyecto')
-    .select('codigo', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', codigo)
-  if (count && count > 0)
-    return { error: 'No se puede eliminar esta empresa porque tiene proyectos asociados.' }
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
-  // Capturar estado anterior
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_empresa')
-    .select('cuenta, codigo, nombre, razon_social, identificacion_tributaria, direccion_pais, direccion_departamento, direccion_municipio, direccion, codigo_postal, regimen_isr, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('codigo', codigo)
-    .single()
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_empresa')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_empresa', operacion: 'DELETE', cuenta, codigo,
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_empresa', {
+    p_cuenta: cuenta,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar la empresa.' }
 
   revalidatePath('/dashboard/proyectos/empresas')
   revalidatePath('/dashboard')
