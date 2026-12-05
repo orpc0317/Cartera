@@ -1275,7 +1275,7 @@ export function PromesasClient({
                       </Select>
                     </div>
                     <div className="col-span-2 grid grid-cols-3 gap-2">
-                      <ViewField label="Numero" value={String(viewTarget.numero)} />
+                      <LockedField label="Numero" value={String(viewTarget.numero)} />
                     </div>
                   </SegmentCard>
                   <SegmentCard label="GENERAL">
