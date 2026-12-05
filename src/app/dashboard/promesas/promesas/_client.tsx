@@ -1263,17 +1263,17 @@ export function PromesasClient({
                       </Select>
                     </div>
                     <div className="col-span-2 grid grid-cols-3 gap-2">
-                      <ViewField label="Numero" value={String(viewTarget.numero)} />
+                      <LockedField label="Numero" value={String(viewTarget.numero)} />
                     </div>
                   </SegmentCard>
                   <SegmentCard label="GENERAL">
                     <div className="col-span-2 grid grid-cols-3 gap-2">
-                      <ViewField label="Referencia" value={viewTarget.referencia} />
+                      <LockedField label="Referencia" value={viewTarget.referencia} />
                       <div />
-                      <ViewField label="Fecha"      value={fmtDate(viewTarget.fecha)} />
+                      <LockedField label="Fecha" value={fmtDate(viewTarget.fecha)} />
                     </div>
-                    <div className="col-span-2"><ViewField label="Cliente"  value={nombreLeido(viewTarget.cliente_nombre, clienteMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.cliente}`)  ?? '')} /></div>
-                    <div className="col-span-2"><ViewField label="Vendedor" value={nombreLeido(viewTarget.vendedor_nombre, vendedorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.vendedor}`) ?? '')} /></div>
+                    <div className="col-span-2"><LockedField label="Cliente" value={nombreLeido(viewTarget.cliente_nombre, clienteMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.cliente}`) ?? '')} /></div>
+                    <div className="col-span-2"><LockedField label="Vendedor" value={nombreLeido(viewTarget.vendedor_nombre, vendedorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.vendedor}`) ?? '')} /></div>
                     <div className="col-span-2 flex items-center gap-2 pt-1">
                       <Checkbox id="es-venta-edit" checked={viewTarget.venta === 1} disabled />
                       <Label htmlFor="es-venta-edit" className="font-semibold tracking-wider text-muted-foreground cursor-pointer" style={{ fontSize: 'var(--ui-form-label)' }}>Es Venta</Label>
@@ -1281,28 +1281,28 @@ export function PromesasClient({
                   </SegmentCard>
                   <SegmentCard label="LOTE">
                     <div className="col-span-2 grid grid-cols-4 gap-2">
-                      <div className="col-span-2"><ViewField label="Fase"    value={nombreLeido(viewTarget.fase_nombre, faseMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.fase}`) ?? '')} /></div>
-                      <ViewField label="Manzana" value={viewTarget.manzana} />
-                      <ViewField label="Lote"    value={viewTarget.lote} />
+                      <div className="col-span-2"><LockedField label="Fase" value={nombreLeido(viewTarget.fase_nombre, faseMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.fase}`) ?? '')} /></div>
+                      <LockedField label="Manzana" value={viewTarget.manzana} />
+                      <LockedField label="Lote" value={viewTarget.lote} />
                     </div>
-                    <ViewField label="Extension"       value={loteActivoVista ? `${loteActivoVista.extension} ${medidaVista}`.trim() : ''} />
-                    <ViewField label="Precio Venta" value={viewTarget.moneda ? `${viewTarget.moneda} ${fmtNum(viewTarget.valor_lote)}` : ''} />
-                    <ViewField label="Arras" value={viewTarget.moneda ? `${viewTarget.moneda} ${fmtNum(viewTarget.arras)}` : ''} />
-                    <ViewField label="Subsidio" value={viewTarget.moneda ? `${viewTarget.moneda} ${fmtNum(viewTarget.subsidio)}` : ''} />
+                    <LockedField label="Extension" value={loteActivoVista ? `${loteActivoVista.extension} ${medidaVista}`.trim() : ''} />
+                    <LockedField label="Precio Venta" value={viewTarget.moneda ? `${viewTarget.moneda} ${fmtNum(viewTarget.valor_lote)}` : ''} />
+                    <LockedField label="Arras" value={viewTarget.moneda ? `${viewTarget.moneda} ${fmtNum(viewTarget.arras)}` : ''} />
+                    <LockedField label="Subsidio" value={viewTarget.moneda ? `${viewTarget.moneda} ${fmtNum(viewTarget.subsidio)}` : ''} />
                   </SegmentCard>
                   </div>
                   <div className="w-px self-stretch bg-primary/30" />
                   <div className="flex-1 grid grid-cols-2 gap-2">
                     <SegmentCard label="ENGANCHE">
                       <div className="col-span-2 grid grid-cols-2 gap-2">
-                        <ViewField label="Monto"  value={viewTarget.monto_enganche  ? `${viewTarget.moneda} ${fmtNum(viewTarget.monto_enganche)}`  : ''} />
-                        <ViewField label="Plazo"  value={viewTarget.plazo_enganche  ? String(viewTarget.plazo_enganche)  : ''} />
+                        <LockedField label="Monto" value={viewTarget.monto_enganche ? `${viewTarget.moneda} ${fmtNum(viewTarget.monto_enganche)}` : ''} />
+                        <LockedField label="Plazo" value={viewTarget.plazo_enganche ? String(viewTarget.plazo_enganche) : ''} />
                       </div>
                       <div className="col-span-2 grid grid-cols-4 gap-2">
-                        <ViewField label="1er Pago"    value={viewTarget.primer_enganche ? `${viewTarget.moneda} ${fmtNum(viewTarget.primer_enganche)}` : ''} />
-                        <ViewField label="Cuotas"      value={engancheCalcVista.cuotas      ? String(engancheCalcVista.cuotas)     : ''} />
-                        <ViewField label="Monto Cuota" value={engancheCalcVista.montoCuota  ? fmtNum(engancheCalcVista.montoCuota)  : ''} />
-                        <ViewField label="Ultima Cuota" value={engancheCalcVista.ultimaCuota ? fmtNum(engancheCalcVista.ultimaCuota) : ''} />
+                        <LockedField label="1er Pago" value={viewTarget.primer_enganche ? `${viewTarget.moneda} ${fmtNum(viewTarget.primer_enganche)}` : ''} />
+                        <LockedField label="Cuotas" value={engancheCalcVista.cuotas ? String(engancheCalcVista.cuotas) : ''} />
+                        <LockedField label="Monto Cuota" value={engancheCalcVista.montoCuota ? fmtNum(engancheCalcVista.montoCuota) : ''} />
+                        <LockedField label="Ultima Cuota" value={engancheCalcVista.ultimaCuota ? fmtNum(engancheCalcVista.ultimaCuota) : ''} />
                       </div>
                       <div className="col-span-2 flex items-center gap-2 py-1">
                         <Checkbox id="mora-enganche-view" checked={viewTarget.mora_enganche === 1} disabled />
@@ -1312,33 +1312,33 @@ export function PromesasClient({
                     <SegmentCard label="FINANCIAMIENTO">
                       <div className="col-span-2 grid grid-cols-4 gap-2">
                         <div className="col-span-2">
-                          <ViewField label="Forma Calculo" value={FORMAS_CALCULO[viewTarget.forma_financiamiento] ?? `#${viewTarget.forma_financiamiento}`} />
+                          <LockedField label="Forma Calculo" value={FORMAS_CALCULO[viewTarget.forma_financiamiento] ?? `#${viewTarget.forma_financiamiento}`} />
                         </div>
-                        <ViewField label="Interes Anual (%)"    value={viewTarget.interes_anual    ? fmtNum(viewTarget.interes_anual)              : ''} />
-                        <ViewField label="1era Cuota" value={fmtDate(viewTarget.fecha_financiamiento)} />
+                        <LockedField label="Interes Anual (%)" value={viewTarget.interes_anual ? fmtNum(viewTarget.interes_anual) : ''} />
+                        <LockedField label="1era Cuota" value={fmtDate(viewTarget.fecha_financiamiento)} />
                       </div>
                       <div className="col-span-2 grid grid-cols-2 gap-2">
-                        <ViewField label="Monto Financiamiento" value={viewTarget.monto_financiamiento ? `${viewTarget.moneda} ${fmtNum(viewTarget.monto_financiamiento)}` : ''} />
-                        <ViewField label="Plazo"                value={viewTarget.plazo_financiamiento ? String(viewTarget.plazo_financiamiento) : ''} />
+                        <LockedField label="Monto Financiamiento" value={viewTarget.monto_financiamiento ? `${viewTarget.moneda} ${fmtNum(viewTarget.monto_financiamiento)}` : ''} />
+                        <LockedField label="Plazo" value={viewTarget.plazo_financiamiento ? String(viewTarget.plazo_financiamiento) : ''} />
                       </div>
                       <div className="col-span-2 grid grid-cols-3 gap-2">
-                        <ViewField label="Cuotas"       value={financiamientoCalcVista.cuotas      ? String(financiamientoCalcVista.cuotas)     : ''} />
-                        <ViewField label="Monto Cuota"  value={financiamientoCalcVista.montoCuota  ? fmtNum(financiamientoCalcVista.montoCuota)  : ''} />
-                        <ViewField label="Ultima Cuota" value={financiamientoCalcVista.ultimaCuota ? fmtNum(financiamientoCalcVista.ultimaCuota) : ''} />
+                        <LockedField label="Cuotas" value={financiamientoCalcVista.cuotas ? String(financiamientoCalcVista.cuotas) : ''} />
+                        <LockedField label="Monto Cuota" value={financiamientoCalcVista.montoCuota ? fmtNum(financiamientoCalcVista.montoCuota) : ''} />
+                        <LockedField label="Ultima Cuota" value={financiamientoCalcVista.ultimaCuota ? fmtNum(financiamientoCalcVista.ultimaCuota) : ''} />
                       </div>
                     </SegmentCard>
                     <SegmentCard label="MORA">
                       <div className="col-span-2 grid grid-cols-4 gap-2">
-                        <ViewField label="Forma Calculo" value={viewTarget.forma_mora === 1 ? 'Diario' : 'Mensual'} />
+                        <LockedField label="Forma Calculo" value={viewTarget.forma_mora === 1 ? 'Diario' : 'Mensual'} />
                       </div>
                       <div className="col-span-2 grid grid-cols-4 gap-2">
-                        <ViewField label="Tipo Calculo"  value={tipoCalculo === 1 ? 'Valor Fijo' : 'Tasa'} />
+                        <LockedField label="Tipo Calculo" value={tipoCalculo === 1 ? 'Valor Fijo' : 'Tasa'} />
                         {tipoCalculo === 0
-                          ? <ViewField label="Tasa (%)" value={viewTarget.interes_mora ? fmtNum(viewTarget.interes_mora) : ''} />
-                          : <ViewField label="Monto"    value={viewTarget.fijo_mora    ? fmtNum(viewTarget.fijo_mora)    : ''} />
+                          ? <LockedField label="Tasa (%)" value={viewTarget.interes_mora ? fmtNum(viewTarget.interes_mora) : ''} />
+                          : <LockedField label="Monto" value={viewTarget.fijo_mora ? fmtNum(viewTarget.fijo_mora) : ''} />
                         }
-                        <ViewField label="Dias Gracia"  value={viewTarget.dias_gracia ? String(viewTarget.dias_gracia) : ''} />
-                        <ViewField label="Dias Afectos" value={viewTarget.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
+                        <LockedField label="Dias Gracia" value={viewTarget.dias_gracia ? String(viewTarget.dias_gracia) : ''} />
+                        <LockedField label="Dias Afectos" value={viewTarget.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
                       </div>
                     </SegmentCard>
                     <SegmentCard label="OTROS">
