@@ -1268,7 +1268,10 @@ export function PromesasClient({
                   </SegmentCard>
                   <SegmentCard label="GENERAL">
                     <div className="col-span-2 grid grid-cols-3 gap-2">
-                      <LockedField label="Referencia" value={viewTarget.referencia} />
+                      <div className="grid gap-1">
+                        <Label htmlFor="referencia-edit" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Referencia</Label>
+                        <Input variant="l-border" id="referencia-edit" value={form.referencia} onChange={(e) => f('referencia', e.target.value)} placeholder="No. de contrato o referencia" />
+                      </div>
                       <div />
                       <LockedField label="Fecha" value={fmtDate(viewTarget.fecha)} />
                     </div>
