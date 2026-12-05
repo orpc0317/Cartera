@@ -88,6 +88,7 @@ For documents that have a header, one or more line-item tables, computed totals,
 - Totals in footer: right-aligned, formatted with `fmt()` for monetary values.
 - Action buttons (Confirmar / Anular) live in the footer, gated by permissions and current status.
 - Workflow transitions are one-way (borrador → confirmado is irreversible without an explicit "Anular" action). Never allow direct state edits.
+- Anular y Eliminar escriben en una sola función de Supabase: lock de `modifico_fecha` o `fecha_modifico`, cambios ligados e historial en esa misma función. La regla está en `.cursor/rules/server-actions.mdc`.
 
 ---
 

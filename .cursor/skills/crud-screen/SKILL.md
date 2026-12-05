@@ -232,7 +232,7 @@ Follow `.cursor/rules/crud-screens.mdc` § Campo con error al grabar. Copy the w
 #### AlertDialog
 
 - [ ] **`<AlertDialogDescription>` uses `render={<div />}`** when its content includes block-level elements — never `asChild` (Base UI does not support it). Never nest `<p>` inside it; use `<div>` to avoid hydration errors.
-- [ ] **Anular, Eliminar y Desistir** copian `references/modal.md` § K: `FONDO_MODAL`, caja `FRANJA_BLANCA`, oración con datos en strong, Cancelar con `X` y confirmar con `CLASE_BOTON_PELIGRO`.
+- [ ] **Anular, Eliminar y Desistir** copian `references/modal.md` § K: `FONDO_MODAL`, caja `FRANJA_BLANCA`, oración con datos en strong, Cancelar con `X` y confirmar con `CLASE_BOTON_PELIGRO`. En una transacción, la escritura de Anular y Eliminar va en una función. La regla está en `.cursor/rules/server-actions.mdc`.
 
 #### Table & Export
 

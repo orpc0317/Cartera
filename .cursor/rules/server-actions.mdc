@@ -1,5 +1,5 @@
 ---
-description: "Cartera — server action patterns: getCuentaActiva, page.tsx data fetching, optimistic concurrency control with modifico_fecha."
+description: "Cartera — server action patterns: getCuentaActiva, page.tsx data fetching, optimistic concurrency, and Anular or Eliminar of a transaction through one Postgres function."
 globs: "src/app/actions/*.ts,src/app/dashboard/**/page.tsx"
 alwaysApply: false
 ---
@@ -249,6 +249,33 @@ GRANT EXECUTE ON FUNCTION cartera.fn_nombre_funcion(...) TO service_role;
 
 ---
 
+## Anular y Eliminar de una transacción
+
+Promesas, transacciones bancarias y cualquier transacción nueva que anule o elimine hacen toda la escritura de base en una sola función de Postgres. La Server Action no llama `.insert()`, `.update()` ni `.delete()`.
+
+La función vive en `scripts/fn_anular_<entidad>.sql` o `scripts/fn_eliminar_<entidad>.sql`. Es `SECURITY DEFINER`, fija `search_path` y revoca `EXECUTE` de `PUBLIC`. El snippet de grants está en la sección anterior. La acción la llama con `createAdminClient().schema('cartera').rpc(...)`.
+
+Antes del `rpc`: `requirePermiso` con el permiso `eliminar` de esa pantalla, `getCuentaActiva` y el alcance del proyecto. Si falta la fecha de bloqueo que trajo la fila (`modifico_fecha` o `fecha_modifico`, la columna que use esa tabla), la acción devuelve `Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.` y no llama la función. El cliente manda la fecha que ya tiene la fila abierta.
+
+Dentro de la función, un solo bloque:
+
+1. `SELECT ... FOR UPDATE` del encabezado. Si no está, otro usuario ya lo eliminó.
+2. Comparar la fecha de bloqueo con la que mandó la pantalla. Si difiere, no se graba nada. El mensaje es el de arriba.
+3. Repetir esa comparación en el `WHERE` del `UPDATE` o del `DELETE`.
+4. Los cambios de las filas ligadas (soltar recibos, liberar el lote, borrar hijos) van en la misma función. Esas filas se toman con `FOR UPDATE`. No se compara su `modifico_fecha`: el usuario no las abrió para editarlas. El lock es el del encabezado que está anulando o eliminando.
+5. El `INSERT` de `t_audit_log` va en la misma función. La acción no llama `writeAudit` después de este `rpc`.
+6. Si un paso falla, no queda nada grabado. Un `RAISE EXCEPTION` aborta la llamada. Si la función atrapa el error y devuelve `{ ok: false }`, el bloque ya se revirtió y la acción propaga `error`.
+
+Anular cambia el estado y deja el encabezado. El comentario es obligatorio cuando la pantalla lo pide (hasta 255, recortado). Se guarda en el campo de observación o comentario de la fila y en `datos_despues` del historial.
+
+Eliminar borra el encabezado. Lo que suelta (lote, plan, recibos) se decide en esa transacción y queda dentro de la misma función.
+
+Referencias que ya cumplen: `scripts/fn_anular_promesa.sql`, `scripts/fn_anular_transaccion_bancaria.sql`, `scripts/fn_eliminar_promesa.sql`, `scripts/fn_eliminar_transaccion_bancaria.sql`.
+
+La ventana de confirmación es `.cursor/skills/crud-screen/references/modal.md` § K. Un catálogo sigue con `.delete()` y `writeAudit` en la acción. Desistir de una reserva usa `fn_desistir_reserva` con el mismo esquema y no es un Anular.
+
+---
+
 ## writeAudit — obligatorio en toda mutación (INSERT/UPDATE/DELETE)
 
 Toda función `create*`/`update*`/`delete*` debe dejar rastro en `cartera.t_audit_log` llamando a
@@ -323,7 +350,8 @@ Cuando la mutación se delega a una función Postgres (`fn_crear_reserva`,
 `fn_registrar_pago_cuotas`, `fn_crear_promesa`, etc. — ver "Funciones RPC" arriba), la llamada a
 `writeAudit` sigue siendo obligatoria **desde la Server Action que invoca el RPC**, nunca desde la
 función SQL. Es exactamente aquí donde se escapa más fácil el paso, porque no hay un `.insert()`
-explícito en TS que recuerde hacerlo. Dos casos:
+explícito en TS que recuerde hacerlo. Anular y Eliminar de una transacción son la excepción: el
+historial se inserta dentro de la función. Ver la sección anterior. Dos casos del resto de RPC:
 
 1. **La función YA devuelve la fila creada/actualizada** en su `jsonb` de retorno (ej.
    `fn_crear_promesa` devuelve `{ ok, promesa: {...} }`) → usar ese valor directo como
@@ -337,7 +365,7 @@ explícito en TS que recuerde hacerlo. Dos casos:
 **Checklist rápido antes de dar por completa cualquier función `create*`/`update*`/`delete*` nueva
 (o que llame a un RPC nuevo):** ¿hay una llamada a `writeAudit` después de la mutación exitosa? Si
 la respuesta es no, agregarla — no asumir que "ya se hará después" o que "no aplica porque es una
-función SQL".
+función SQL". Anular y Eliminar de una transacción no entran: su historial ya va dentro de la función.
 
 ---
 
