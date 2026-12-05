@@ -30,33 +30,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 // ─── Lectura ───────────────────────────────────────────────────────────────
 
 const LIMITE_PROMESAS = 500
@@ -258,60 +231,27 @@ export async function anularPromesa(
 
   const motivo = comentario.trim()
   if (!motivo) return { error: 'El motivo de la anulación es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
 
-  const admin = await clienteDatos()
-
-  const { data: original } = await admin
-    .schema('cartera')
-    .from('t_promesa')
-    .select('cuenta, empresa, proyecto, numero, referencia, fecha, cliente, vendedor, fase, manzana, lote, moneda, valor_lote, subsidio, arras, monto_enganche, primer_enganche, plazo_enganche, interes_anual, forma_mora, interes_mora, fijo_mora, mora_enganche, dias_gracia, dias_afectos, forma_financiamiento, fecha_financiamiento, monto_financiamiento, plazo_financiamiento, fecha_cancelacion, venta, observacion, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('numero', numero)
-    .maybeSingle()
-
-  if (!original) return { error: 'Promesa no encontrada.' }
-
-  const observacionActual = (original as { observacion: string | null }).observacion
-  const observacionNueva = observacionActual?.trim()
-    ? `${observacionActual.trim()}; ${motivo}`
-    : motivo
-
-  const auditUser = await getAuditUser()
-  const now = new Date().toISOString()
-
-  let query = admin
-    .schema('cartera')
-    .from('t_promesa')
-    .update({
-      estado: 99,
-      observacion: observacionNueva,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('numero', numero)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { data, error } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  await writeAudit({
-    tabla: 't_promesa',
-    operacion: 'UPDATE',
-    cuenta,
-    registroId: { empresa, proyecto, numero },
-    datoAntes: original as Record<string, unknown>,
-    datoDespues: (data?.[0] ?? null) as Record<string, unknown> | null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_anular_promesa', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_numero: numero,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+
+  const result = data as { ok: boolean; error?: string }
+  if (!result.ok) return { error: result.error ?? 'No se pudo anular la promesa.' }
 
   return {}
 }
