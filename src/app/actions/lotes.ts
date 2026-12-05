@@ -146,35 +146,31 @@ export async function createLote(form: LoteForm): Promise<{ error?: string }> {
   if (!form.moneda.trim()) return { error: 'Selecciona la moneda.' }
   if (!Number.isFinite(form.valor)) return { error: 'El precio de venta es requerido.' }
   if (!Number.isFinite(form.extension)) return { error: 'La extension es requerida.' }
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-  const now = new Date().toISOString()
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_lote')
-    .insert({
-      ...form,
-      cuenta,
-      promesa: 0,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) {
-    if (error.code === '23505') return { error: 'Ya existe un lote con ese codigo.' }
-    return { error: error.message }
-  }
-
-  await writeAudit({
-    tabla: 't_lote', operacion: 'INSERT', cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, fase: form.fase, manzana: form.manzana, codigo: form.codigo },
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_lote', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_fase: form.fase,
+    p_manzana: form.manzana,
+    p_codigo: form.codigo,
+    p_moneda: form.moneda,
+    p_valor: form.valor,
+    p_extension: form.extension,
+    p_finca: form.finca ?? '',
+    p_folio: form.folio ?? '',
+    p_libro: form.libro ?? '',
+    p_norte: form.norte ?? '',
+    p_sur: form.sur ?? '',
+    p_este: form.este ?? '',
+    p_oeste: form.oeste ?? '',
+    p_otro: form.otro ?? '',
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar el lote.' }
 
   revalidatePath('/dashboard/proyectos/lotes')
   revalidatePath('/dashboard')

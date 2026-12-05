@@ -414,9 +414,7 @@ ver § R. Pantalla de referencia: `promesas/promesas/_client.tsx`.
 
 Mostrar en **todas** las pantallas CRUD. Permite ver el historial completo de INSERT/UPDATE/DELETE de un registro.
 
-> **Requisito del lado del servidor:** este botón solo funciona si la Server Action que crea/edita/elimina
-> el registro llama a `writeAudit` — ver la regla obligatoria en `.cursor/rules/server-actions.mdc § writeAudit`
-> (incluye el caso de creación vía función RPC `SECURITY DEFINER`, donde este paso se escapa fácil).
+> **Requisito del lado del servidor:** el alta graba el historial dentro de `fn_agregar_*` y la baja dentro de `fn_eliminar_*`. El cambio llama a `writeAudit`. El detalle está en `.cursor/rules/server-actions.mdc`.
 
 ### Import
 
@@ -458,7 +456,7 @@ Agregar **antes** del `</div>` de cierre del componente, después del AlertDialo
 
 ### Campo `registroId` según jerarquía de la entidad
 
-Debe coincidir **exactamente** con lo que `writeAudit` almacena en la action de la entidad.
+Debe coincidir **exactamente** con el `registro_id` que guarda el historial de esa entidad.
 
 | Entidad | `registroId` |
 |---------|-------------|

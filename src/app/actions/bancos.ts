@@ -98,59 +98,18 @@ export async function createBanco(form: BancoForm): Promise<{ error?: string }> 
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(form.empresa, form.proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: max } = await admin
-    .schema('cartera')
-    .from('t_banco')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .order('codigo', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  const codigo = (max?.codigo ?? 0) + 1
-  const now = new Date().toISOString()
-
-  // Validar nombre duplicado dentro del mismo proyecto
-  const { data: existente } = await admin
-    .schema('cartera')
-    .from('t_banco')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .eq('nombre', toDbString(form.nombre))
-    .maybeSingle()
-  if (existente) return { error: 'Ya existe un banco con ese nombre en este proyecto.' }
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_banco')
-    .insert({
-      cuenta,
-      empresa: form.empresa,
-      proyecto: form.proyecto,
-      codigo,
-      nombre: toDbString(form.nombre),
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_banco', operacion: 'INSERT', cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, codigo },
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_banco', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_nombre: toDbString(form.nombre),
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar el banco.' }
 
   revalidatePath('/dashboard/bancos/bancos')
   return {}

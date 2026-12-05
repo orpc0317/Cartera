@@ -101,57 +101,18 @@ export async function createTipoDocumento(form: TipoDocumentoForm): Promise<{ er
 
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: max } = await admin
-    .schema('cartera')
-    .from('t_tipo_documento')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .order('codigo', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  const codigo = (max?.codigo ?? 0) + 1
-  const now = new Date().toISOString()
-
-  // Validar descripcion duplicada dentro del mismo proyecto
-  const { data: existente } = await admin
-    .schema('cartera')
-    .from('t_tipo_documento')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .eq('descripcion', form.descripcion.trim())
-    .maybeSingle()
-  if (existente) return { error: 'Ya existe un tipo de documento con esa descripcion en este proyecto.' }
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_tipo_documento')
-    .insert({
-      ...form,
-      cuenta,
-      codigo,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_tipo_documento', operacion: 'INSERT', cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, codigo },
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_tipo_documento', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_descripcion: form.descripcion,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar el tipo de documento.' }
 
   revalidatePath('/dashboard/generales/tipos-documento')
   return {}

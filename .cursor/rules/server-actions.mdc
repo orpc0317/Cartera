@@ -249,14 +249,11 @@ GRANT EXECUTE ON FUNCTION cartera.fn_nombre_funcion(...) TO service_role;
 
 ---
 
-## writeAudit — obligatorio en toda mutación (INSERT/UPDATE/DELETE)
+## writeAudit — historial del cambio
 
-Toda función `create*`/`update*`/`delete*` debe dejar rastro en `cartera.t_audit_log` llamando a
-`writeAudit` **inmediatamente después** de que la mutación se confirme exitosa. **No existe ningún
-trigger de base de datos que haga esto automáticamente** — es 100% responsabilidad de la Server
-Action. Sin esta llamada, el botón "Historial" (`.cursor/skills/crud-screen/references/modal.md § AF`) de esa pantalla
-queda permanentemente vacío para los registros afectados (bug real ya detectado en Reservas y en
-Mantenimiento Pagos — ver por qué abajo).
+Un cambio (`update*`) deja rastro en `cartera.t_audit_log` llamando a `writeAudit` **inmediatamente después** de que la mutación se confirme. **No existe ningún trigger de base de datos que haga esto automáticamente.** Sin esa llamada, el botón "Historial" (`.cursor/skills/crud-screen/references/modal.md § AF`) queda vacío para ese cambio.
+
+Un alta no usa `writeAudit`. La función `fn_agregar_*` graba la fila y el historial en la misma transacción. Una baja no usa `writeAudit`: lo graba `fn_eliminar_*`.
 
 ### Snippet (copiar en cada archivo de actions que no lo tenga ya — se duplica por archivo, no se comparte)
 
@@ -306,9 +303,6 @@ async function writeAudit(
 }
 ```
 
-- `INSERT`: `datoAntes: null`, `datoDespues: <fila creada completa>`.
-- `UPDATE`: `datoAntes: <fila antes del update>`, `datoDespues: <fila despues>`.
-- `DELETE`: `datoAntes: <fila antes de borrar>`, `datoDespues: null`.
 - `registroId` debe incluir **todos** los campos de la PK compuesta — debe coincidir exactamente
   con el `registroId` que arma el `<AuditLogDialog>` en el cliente (ver
   `.cursor/skills/crud-screen/references/modal.md § AF`).
@@ -317,28 +311,21 @@ async function writeAudit(
   `src/lib/audit-codigos.ts` en el mismo cambio. El procedimiento está en
   `.cursor/skills/crud-screen/references/modal.md` § AF, "Nombres de los códigos".
 
-### Regla obligatoria — aplica TAMBIEN a creación/edición vía función RPC (`SECURITY DEFINER`)
+Un cambio que se delega a una función Postgres sigue llamando `writeAudit` desde la Server Action, salvo que esa función ya grabe `t_audit_log` en la misma transacción. `fn_crear_promesa` y `fn_crear_reserva` ya lo hacen: la acción no vuelve a escribir esa fila. Nunca pasar `datoDespues: null` para un cambio que sí ocurrió.
 
-Cuando la mutación se delega a una función Postgres (`fn_crear_reserva`,
-`fn_registrar_pago_cuotas`, `fn_crear_promesa`, etc. — ver "Funciones RPC" arriba), la llamada a
-`writeAudit` sigue siendo obligatoria **desde la Server Action que invoca el RPC**, nunca desde la
-función SQL. Es exactamente aquí donde se escapa más fácil el paso, porque no hay un `.insert()`
-explícito en TS que recuerde hacerlo. Dos casos:
+- `INSERT` de un alta: `datoAntes` null y `datoDespues` la fila creada. Lo escribe `fn_agregar_*`, no la acción.
+- `UPDATE`: `datoAntes` la fila anterior y `datoDespues` la fila nueva. Lo escribe `writeAudit`.
+- `DELETE` de una baja: `datoAntes` la fila y `datoDespues` `{ comentario }`. Lo escribe `fn_eliminar_*`.
 
-1. **La función YA devuelve la fila creada/actualizada** en su `jsonb` de retorno (ej.
-   `fn_crear_promesa` devuelve `{ ok, promesa: {...} }`) → usar ese valor directo como
-   `datoDespues`, sin queries extra.
-2. **La función NO devuelve la fila** (ej. `fn_crear_reserva` solo devuelve `{ok, numero, recibo}`,
-   `fn_registrar_pago_cuotas` solo `{numero_recibo, promesa_pagada}`) → hacer un `SELECT` de vuelta
-   por la clave (empresa/proyecto/serie/numero, o lo que corresponda) **antes** de llamar
-   `writeAudit`. Nunca pasar `datoDespues: null` para una mutación que sí ocurrió — inutiliza el
-   historial para ese registro.
+---
 
-**Checklist rápido antes de dar por completa cualquier función `create*`/`update*` nueva
-(o que llame a un RPC de alta o de cambio):** ¿hay una llamada a `writeAudit` después de la mutación exitosa? Si
-la respuesta es no, agregarla. Una baja de pantalla no usa este camino: el historial lo escribe la función de la sección siguiente.
+## Agregar — función e historial
 
-- `DELETE` hecho con `writeAudit` en la acción guarda `datoAntes` con la fila y `datoDespues: null`. Ese camino ya no se usa para una baja de pantalla.
+Una alta de pantalla no ejecuta `.insert()` desde la Server Action. Llama `cartera.fn_agregar_<entidad>` con `createAdminClient()` (`service_role`). El script es `scripts/fn_agregar_registros.sql`. Hay que correrlo en el SQL Editor de Supabase: sin la función, el alta falla.
+
+La acción conserva `requirePermiso` como primera instrucción y `getCuentaActiva`. La validación de formato (correo, campos requeridos, `toDbString`) se queda en la acción. El código automático, el duplicado y las filas que nacen juntas (proyecto, su moneda y su tasa inicial) van dentro de la función.
+
+La función es `SECURITY DEFINER`, con `search_path` fijo, `REVOKE` de `PUBLIC` y `GRANT` solo a `service_role`. Devuelve `jsonb` `{ ok, error }`. Un rechazo anterior a la primera escritura puede hacer `RETURN`. Después de escribir, el fallo cae en `EXCEPTION` y no se graba nada: ni la fila ni el historial. El `INSERT` en `t_audit_log` (`operacion = 'INSERT'`, `datos_antes` null, `datos_despues` la fila) va dentro de ese bloque. `registro_id` usa la misma llave que el Historial de la pantalla. La acción no llama `writeAudit` para esa alta.
 
 ---
 

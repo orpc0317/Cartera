@@ -101,57 +101,19 @@ export async function createCobrador(form: CobradorForm): Promise<{ error?: stri
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(form.empresa, form.proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: max } = await admin
-    .schema('cartera')
-    .from('t_cobrador')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .order('codigo', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  const codigo = (max?.codigo ?? 0) + 1
-  const now = new Date().toISOString()
-
-  // Validar nombre duplicado dentro del mismo proyecto
-  const { data: existente } = await admin
-    .schema('cartera')
-    .from('t_cobrador')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .ilike('nombre', form.nombre.trim())
-    .maybeSingle()
-  if (existente) return { error: 'Ya existe un cobrador con ese nombre en este proyecto.' }
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_cobrador')
-    .insert({
-      ...form,
-      codigo,
-      cuenta,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_cobrador', operacion: 'INSERT', cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, codigo: (data as Cobrador).codigo },
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_cobrador', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_nombre: form.nombre,
+    p_activo: form.activo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar el cobrador.' }
 
   revalidatePath('/dashboard/promesas/cobradores')
   revalidatePath('/dashboard')

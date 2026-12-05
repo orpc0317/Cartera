@@ -133,7 +133,7 @@ export async function createEmpresa(form: EmpresaForm): Promise<{ error?: string
   if (!cuenta) return { error: 'Sesión no válida.' }
   const permCheck = await requirePermiso(PERMISOS.EMP_CAT, 'agregar')
   if (permCheck) return permCheck
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
+  const auditUser = await getAuditUser()
 
   const normalized: EmpresaForm = {
     ...form,
@@ -147,39 +147,23 @@ export async function createEmpresa(form: EmpresaForm): Promise<{ error?: string
     codigo_postal:            toDbString(form.codigo_postal),
   }
 
-  // Validar nombre duplicado dentro de la misma cuenta
-  const { data: existente } = await admin
-    .schema('cartera')
-    .from('t_empresa')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('nombre', normalized.nombre)
-    .maybeSingle()
-  if (existente) return { error: 'Ya existe una empresa con ese nombre.' }
-
-  const now = new Date().toISOString()
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_empresa')
-    .insert({
-      ...normalized,
-      cuenta,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_empresa', operacion: 'INSERT', cuenta,
-    codigo: (data as Empresa).codigo,
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_empresa', {
+    p_cuenta: cuenta,
+    p_nombre: normalized.nombre,
+    p_razon_social: normalized.razon_social,
+    p_identificacion_tributaria: normalized.identificacion_tributaria,
+    p_direccion_pais: normalized.direccion_pais,
+    p_direccion_departamento: normalized.direccion_departamento,
+    p_direccion_municipio: normalized.direccion_municipio,
+    p_direccion: normalized.direccion,
+    p_codigo_postal: normalized.codigo_postal,
+    p_regimen_isr: normalized.regimen_isr,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar la empresa.' }
 
   revalidatePath('/dashboard/proyectos/empresas')
   revalidatePath('/dashboard')

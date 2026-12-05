@@ -124,7 +124,7 @@ Create `src/app/actions/<entity>.ts`. Required exports:
 |----------|-------------|
 | `getEntities()` | One read of `cartera.v_<entidad>_lista` for the grid, scoped with `restringirProyecto`. See below |
 | `obtenerEntity(...pk)` | Re-read one row when Ver opens. `requirePermiso(..., 'consultar')` first, then `getCuentaActiva`, then one row with reference names. See `server-actions.mdc` |
-| `createEntity(form: EntityForm)` | Insert with audit fields |
+| `createEntity(form: EntityForm)` | Alta vía `fn_agregar_*`. La función graba la fila y el historial |
 | `updateEntity(pk, form, lastModified?)` | Update with optimistic concurrency and return `{ row }` |
 | `deleteEntity(pk)` | Hard delete |
 | `getRelation()` | One per FK in RELACIONES; call the existing action from `page.tsx` if it already exists — do not re-export values from a `"use server"` file |
@@ -135,7 +135,7 @@ Rules (from `.cursor/rules/server-actions.mdc`):
 - Every write (`create*`, `update*`, `delete*`, `upload*`): `requirePermiso(...)` is the first instruction. If it returns `{ error }`, return that immediately.
 - Then `const cuenta = await getCuentaActiva(); if (!cuenta) return { error: 'Sesión no válida.' }`
 - `updateEntity` must use `modifico_fecha` for optimistic concurrency and return `{ row: data[0] }` — see the rule for the exact query pattern. The client puts that row back into `viewTarget`.
-- Call `writeAudit(...)` after every successful mutation (import from `src/app/actions/audit.ts`)
+- Alta llama `fn_agregar_*` con `createAdminClient()`. No hace `.insert()` ni `writeAudit`: el historial queda en la función. Cambio llama `writeAudit(...)` después del éxito. Baja llama `fn_eliminar_*`.
 - Do not re-export values from a `"use server"` file. In `page.tsx`, import FK helpers from their source action file.
 
 `getEntities()` reads `v_<entidad>_lista`, not the base table. Add that view to `scripts/vistas_listas.sql` in the same change: named columns, no `SELECT *`, `security_invoker = true`, `GRANT SELECT` to `authenticated` and `service_role`, `INNER JOIN` to empresa and proyecto when those columns are part of the key, and `LEFT JOIN` for the other names. A code `0` means unassigned: that join requires the code to be greater than `0`. The view does not filter `t_usuario_proyecto`. `restringirProyecto` does that in the action. The full pattern is in `.cursor/rules/server-actions.mdc` under "Listas principales".
@@ -339,7 +339,7 @@ Run these before reporting the screen finished.
 
 - [ ] `npx tsc --noEmit` if any TypeScript or TSX file was touched
 - [ ] `npx eslint` on the touched files
-- [ ] Writes call `requirePermiso` as the first instruction, then `getCuentaActiva`. Alta y cambio llaman `writeAudit` after success. Eliminar llama `fn_eliminar_*`: el historial queda dentro de la función, con el comentario, y compara `modifico_fecha`. A coded field (hardcoded catalog or foreign key) is registered in `src/lib/audit-codigos.ts` so Historial shows its name. See `references/modal.md` § AF, "Nombres de los códigos".
+- [ ] Writes call `requirePermiso` as the first instruction, then `getCuentaActiva`. Alta llama `fn_agregar_*`: el historial queda dentro de la función. Cambio llama `writeAudit` after success. Eliminar llama `fn_eliminar_*`: el historial queda dentro de la función, con el comentario, y compara `modifico_fecha`. A coded field (hardcoded catalog or foreign key) is registered in `src/lib/audit-codigos.ts` so Historial shows its name. See `references/modal.md` § AF, "Nombres de los códigos".
 - [ ] JSX comments are closed (`{/* ... */}`)
 - [ ] `src/lib/types/<entity>.ts` created with `Entity` and `EntityForm`
 - [ ] `src/app/actions/<entity>.ts` created; all functions exported

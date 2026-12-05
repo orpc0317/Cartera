@@ -99,42 +99,19 @@ export async function createManzana(form: ManzanaForm): Promise<{ error?: string
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(form.empresa, form.proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-  const now = new Date().toISOString()
-
-  const { count } = await admin
-    .schema('cartera')
-    .from('t_manzana')
-    .select('codigo', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .eq('fase', form.fase)
-    .eq('codigo', form.codigo)
-  if (count && count > 0) return { error: 'Ya existe una manzana con ese codigo en esta fase.' }
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_manzana')
-    .insert({
-      ...form,
-      cuenta,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_manzana', operacion: 'INSERT', cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, fase: form.fase, codigo: form.codigo },
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_manzana', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_fase: form.fase,
+    p_codigo: form.codigo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar la manzana.' }
 
   revalidatePath('/dashboard/proyectos/manzanas')
   revalidatePath('/dashboard')

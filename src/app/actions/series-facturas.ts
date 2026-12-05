@@ -210,63 +210,26 @@ export async function createSerieFactura(form: SerieFacturaForm): Promise<{ erro
   if ('error' in parsed) return parsed
   const value = parsed.value
 
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const gface = await gfaceExiste(admin, cuenta, form.empresa, form.proyecto, value.gface)
-  if (gface.error) return gface
-
-  const { data: existente, error: dupError } = await admin
-    .schema('cartera')
-    .from('t_serie_factura')
-    .select('serie')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .eq('serie', value.serie)
-    .maybeSingle()
-  if (dupError) return { error: dupError.message }
-  if (existente) return { error: 'Ya existe una serie con ese código en este proyecto.' }
-
-  const now = new Date().toISOString()
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_serie_factura')
-    .insert({
-      cuenta,
-      empresa: form.empresa,
-      proyecto: form.proyecto,
-      serie: value.serie,
-      gface: value.gface,
-      id_docto_gface: value.id_docto_gface,
-      establecimiento: value.establecimiento,
-      dispositivo: value.dispositivo,
-      carpeta_dtes: value.carpeta_dtes,
-      formato: value.formato,
-      predeterminado: value.predeterminado,
-      activo: value.activo,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select(COLUMNS)
-    .single()
-
-  if (error) return { error: error.message }
-
-  if (value.predeterminado === 1) {
-    await quitarPredeterminado(admin, cuenta, form.empresa, form.proyecto, value.serie)
-  }
-
-  await writeAudit({
-    tabla: 't_serie_factura',
-    operacion: 'INSERT',
-    cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, serie: value.serie },
-    datoAntes: null,
-    datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_serie_factura', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_serie: value.serie,
+    p_gface: value.gface,
+    p_id_docto_gface: value.id_docto_gface,
+    p_establecimiento: value.establecimiento,
+    p_dispositivo: value.dispositivo,
+    p_carpeta_dtes: value.carpeta_dtes,
+    p_formato: value.formato,
+    p_predeterminado: value.predeterminado,
+    p_activo: value.activo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar la serie.' }
 
   refrescar()
   return {}

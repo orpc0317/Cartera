@@ -109,64 +109,22 @@ export async function createCuentaBancaria(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(form.empresa, form.proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: max } = await admin
-    .schema('cartera')
-    .from('t_cuenta_bancaria')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .order('codigo', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  const codigo = (max?.codigo ?? 0) + 1
-  const now = new Date().toISOString()
-
-  // Validar que la combinación banco + número de cuenta no se repita en el mismo proyecto
-  const { data: existente } = await admin
-    .schema('cartera')
-    .from('t_cuenta_bancaria')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .eq('banco', form.banco)
-    .eq('numero', toDbString(form.numero))
-    .maybeSingle()
-  if (existente) return { error: 'Ya existe una cuenta bancaria con ese banco y número en este proyecto.' }
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_cuenta_bancaria')
-    .insert({
-      cuenta,
-      empresa: form.empresa,
-      proyecto: form.proyecto,
-      codigo,
-      numero: toDbString(form.numero),
-      nombre: toDbString(form.nombre),
-      banco: form.banco,
-      moneda: form.moneda,
-      activo: form.activo,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_cuenta_bancaria', operacion: 'INSERT', cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, codigo: (data as CuentaBancaria).codigo },
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_cuenta_bancaria', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_banco: form.banco,
+    p_numero: toDbString(form.numero),
+    p_nombre: toDbString(form.nombre),
+    p_moneda: form.moneda,
+    p_activo: form.activo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar la cuenta bancaria.' }
 
   revalidatePath('/dashboard/bancos/cuentas-bancarias')
   return {}

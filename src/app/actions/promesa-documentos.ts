@@ -28,33 +28,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 /** El PDF siempre inicia con la firma `%PDF-` (0x25 0x50 0x44 0x46 0x2D). */
 function verifyPdfMagicBytes(buffer: Uint8Array): boolean {
   return (
@@ -156,7 +129,6 @@ export async function uploadPromesaDocumento(
   const buffer = new Uint8Array(arrayBuffer)
   if (!verifyPdfMagicBytes(buffer)) return { error: 'El contenido del archivo no coincide con el tipo declarado.' }
 
-  const admin = await clienteDatos()
   const almacenamiento = createAdminClient()
 
   // Nombre de archivo generado — nunca el nombre original del usuario
@@ -170,39 +142,27 @@ export async function uploadPromesaDocumento(
 
   const auditUser = await getAuditUser()
 
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_promesa_documentos')
-    .insert({
-      cuenta,
-      empresa,
-      proyecto,
-      promesa,
-      tipo_documento: tipoDocumento,
-      archivo_path: path,
-      nombre_archivo: file.name,
-      tamano: file.size,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: new Date().toISOString(),
-    })
-    .select()
-    .single()
+  const { data, error } = await almacenamiento.schema('cartera').rpc('fn_agregar_promesa_documento', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_promesa: promesa,
+    p_tipo_documento: tipoDocumento,
+    p_archivo_path: path,
+    p_nombre_archivo: file.name,
+    p_tamano: file.size,
+    p_usuario: auditUser.userId,
+  })
 
   if (error) {
-    // La subida ya se hizo — si el INSERT falla, eliminar el archivo huérfano.
     await almacenamiento.storage.from(BUCKET).remove([path]).catch(() => {})
     return { error: error.message }
   }
-
-  await writeAudit({
-    tabla: 't_promesa_documentos',
-    operacion: 'INSERT',
-    cuenta,
-    registroId: { empresa, proyecto, promesa, secuencia: (data as PromesaDocumento).secuencia },
-    datoAntes: null,
-    datoDespues: data as Record<string, unknown>,
-    ...auditUser,
-  })
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) {
+    await almacenamiento.storage.from(BUCKET).remove([path]).catch(() => {})
+    return { error: result?.error ?? 'No se pudo agregar el documento.' }
+  }
 
   return {}
 }

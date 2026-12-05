@@ -123,66 +123,26 @@ export async function createSerieRecibo(form: SerieReciboForm): Promise<{ error?
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(form.empresa, form.proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
+  const auditUser = await getAuditUser()
   const serie = toDbString(form.serie)
-
-  // Validar duplicado
-  const { data: existente } = await admin
-    .schema('cartera')
-    .from('t_serie_recibo')
-    .select('serie')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .eq('serie', serie)
-    .maybeSingle()
-  if (existente) return { error: 'Ya existe una serie con ese código en este proyecto.' }
-
-  // Si se marca como predeterminado, quitar la bandera de las demás series del mismo proyecto
-  if (form.predeterminado === 1) {
-    await admin
-      .schema('cartera')
-      .from('t_serie_recibo')
-      .update({ predeterminado: 0 })
-      .eq('cuenta', cuenta)
-      .eq('empresa', form.empresa)
-      .eq('proyecto', form.proyecto)
-      .neq('serie', serie)
-  }
-
-  const now = new Date().toISOString()
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_serie_recibo')
-    .insert({
-      cuenta,
-      empresa: form.empresa,
-      proyecto: form.proyecto,
-      serie,
-      serie_factura: form.serie_factura || null,
-      dias_fecha: form.dias_fecha,
-      correlativo: form.recibo_automatico === 1 ? 0 : (form.correlativo ?? 0),
-      formato: form.formato,
-      predeterminado: form.predeterminado,
-      recibo_automatico: form.recibo_automatico,
-      activo: form.activo,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_serie_recibo', operacion: 'INSERT', cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, serie },
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_serie_recibo', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_serie: serie,
+    p_serie_factura: form.serie_factura || null,
+    p_dias_fecha: form.dias_fecha,
+    p_correlativo: form.correlativo ?? 0,
+    p_formato: form.formato,
+    p_predeterminado: form.predeterminado,
+    p_recibo_automatico: form.recibo_automatico,
+    p_activo: form.activo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar la serie.' }
 
   return {}
 }

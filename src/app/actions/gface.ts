@@ -264,63 +264,32 @@ export async function createGface(form: GfaceForm): Promise<{ error?: string }> 
   if ('error' in parsed) return parsed
   const value = parsed.value
 
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: existente, error: dupError } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .ilike('nombre', ilikeLiteral(value.nombre))
-    .maybeSingle()
-  if (dupError) return { error: dupError.message }
-  if (existente) return { error: 'Ya existe un certificador con ese nombre en este proyecto.' }
-
-  const { data: maxRow, error: maxError } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .order('codigo', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (maxError) return { error: maxError.message }
-
-  const codigo = ((maxRow as { codigo: number } | null)?.codigo ?? 0) + 1
-  const now = new Date().toISOString()
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .insert({
-      ...value,
-      cuenta,
-      empresa: form.empresa,
-      proyecto: form.proyecto,
-      codigo,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select(GFACE_COLUMNS)
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_gface',
-    operacion: 'INSERT',
-    cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, codigo },
-    datoAntes: null,
-    datoDespues: omitSecrets(data as Record<string, unknown>),
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_gface', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_nombre: value.nombre,
+    p_requestor: value.requestor,
+    p_entity: value.entity,
+    p_user_name: value.user_name,
+    p_token: value.token,
+    p_web_service: value.web_service,
+    p_web_service_documento: value.web_service_documento,
+    p_certificado_post: value.certificado_post,
+    p_certificado_ruta: value.certificado_ruta,
+    p_certificado_nombre: value.certificado_nombre,
+    p_certificado_contrasena: value.certificado_contrasena,
+    p_correo_envio: value.correo_envio,
+    p_correo_copia: value.correo_copia,
+    p_primera_firma: value.primera_firma,
+    p_validar_identificacion: value.validar_identificacion,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar el certificador.' }
 
   revalidatePath('/dashboard/generales/gface')
   return {}
