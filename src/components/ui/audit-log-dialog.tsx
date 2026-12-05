@@ -135,7 +135,15 @@ export function AuditLogDialog({ open, onOpenChange, tabla, cuenta, registroId, 
                       <p className="mt-1 text-xs text-muted-foreground">Registro creado.</p>
                     )}
                     {e.operacion === 'DELETE' && (
-                      <p className="mt-1 text-xs text-destructive">Registro eliminado.</p>
+                      <div className="mt-1">
+                        <p className="text-xs text-destructive">Registro eliminado.</p>
+                        {typeof e.datos_despues?.comentario === 'string' && e.datos_despues.comentario.trim() !== '' && (
+                          <p className="mt-1 text-xs break-words">
+                            <span className="font-medium text-foreground">Comentario:</span>{' '}
+                            <span className="text-foreground">{e.datos_despues.comentario}</span>
+                          </p>
+                        )}
+                      </div>
                     )}
                   </li>
                 )

@@ -438,6 +438,7 @@ export function PromesasClient({
   const [planPagoTarget, setPlanPagoTarget] = useState<Promesa | null>(null)
   const [anularTarget, setAnularTarget]         = useState<Promesa | null>(null)
   const [anularComentario, setAnularComentario] = useState('')
+  const [eliminarComentario, setEliminarComentario] = useState('')
   const [tipoCalculo, setTipoCalculo]   = useState(0)
   const [form, setForm]               = useState<PromesaForm>(EMPTY_FORM)
   const [colFilters, setColFilters]   = useState<ColFilters>({})
@@ -1052,12 +1053,22 @@ export function PromesasClient({
   }
 
   function handleDelete() {
-    if (!deleteTarget) return
+    if (!deleteTarget || !eliminarComentario.trim()) return
     startTransition(async () => {
-      const res = await deletePromesa(deleteTarget.empresa, deleteTarget.proyecto, deleteTarget.numero)
-      if (res.error) { toast.error(res.error); return }
+      const res = await deletePromesa(deleteTarget.empresa, deleteTarget.proyecto, deleteTarget.numero, eliminarComentario, deleteTarget.modifico_fecha)
+      if (res.error) {
+        toast.error(res.error)
+        if (res.error.includes('ya fue eliminada') || res.error.includes('modificado por otro usuario')) {
+          setDeleteTarget(null)
+          setEliminarComentario('')
+          setDialogOpen(false)
+          router.refresh()
+        }
+        return
+      }
       toast.success('Promesa eliminada.')
       setDeleteTarget(null)
+      setEliminarComentario('')
       setDialogOpen(false)
       router.refresh()
     })
@@ -2282,8 +2293,8 @@ export function PromesasClient({
         </DialogContent>
       </Dialog>
 
-      {/* Delete confirmation */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
+      {/* Delete confirmation (requiere comentario obligatorio) */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) { setDeleteTarget(null); setEliminarComentario('') } }}>
         <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
           <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar promesa?</AlertDialogTitle>
@@ -2293,6 +2304,22 @@ export function PromesasClient({
             >
               <div>
                 La promesa <strong className="font-semibold text-foreground">{deleteTarget?.numero ?? ''}</strong> del proyecto <strong className="font-semibold text-foreground">{proyectoMap.get(`${deleteTarget?.empresa}-${deleteTarget?.proyecto}`) ?? ''}</strong> se eliminará.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="eliminar-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="eliminar-comentario"
+                  value={eliminarComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setEliminarComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la eliminacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -2304,7 +2331,7 @@ export function PromesasClient({
               variant="ghost"
               size="sm"
               onClick={handleDelete}
-              disabled={isPending}
+              disabled={isPending || !eliminarComentario.trim()}
               className={CLASE_BOTON_PELIGRO}
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
