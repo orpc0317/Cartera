@@ -1054,8 +1054,16 @@ export function PromesasClient({
   function handleDelete() {
     if (!deleteTarget) return
     startTransition(async () => {
-      const res = await deletePromesa(deleteTarget.empresa, deleteTarget.proyecto, deleteTarget.numero)
-      if (res.error) { toast.error(res.error); return }
+      const res = await deletePromesa(deleteTarget.empresa, deleteTarget.proyecto, deleteTarget.numero, deleteTarget.modifico_fecha)
+      if (res.error) {
+        toast.error(res.error)
+        if (res.error.includes('ya fue eliminada') || res.error.includes('modificado por otro usuario')) {
+          setDeleteTarget(null)
+          setDialogOpen(false)
+          router.refresh()
+        }
+        return
+      }
       toast.success('Promesa eliminada.')
       setDeleteTarget(null)
       setDialogOpen(false)
