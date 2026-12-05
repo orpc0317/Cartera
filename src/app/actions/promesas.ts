@@ -75,12 +75,6 @@ function encabezadoPromesa(row: Record<string, unknown> | null | undefined): Rec
   return out
 }
 
-function numeroPromesa(row: Record<string, unknown> | null, respaldo: number): number {
-  const crudo = row?.numero
-  const n = typeof crudo === 'number' ? crudo : typeof crudo === 'string' ? Number(crudo) : NaN
-  return Number.isInteger(n) && n > 0 ? n : respaldo
-}
-
 // ─── Lectura ───────────────────────────────────────────────────────────────
 
 const LIMITE_PROMESAS = 500
@@ -173,9 +167,9 @@ export async function createPromesa(
     ? form.fecha_financiamiento
     : '1900-01-01'
 
-  // La creación se delega a una función SECURITY DEFINER que bloquea la fila
-  // del lote (FOR UPDATE) antes de insertar: garantiza que un lote solo pueda
-  // asociarse a UNA promesa incluso bajo solicitudes concurrentes.
+  // La creación se delega a fn_crear_promesa. En la misma transacción graba el
+  // encabezado, el lote, la reserva, los parámetros, el plan y la primera
+  // entrada de t_audit_log del encabezado. El alta no vuelve a escribir esa fila.
   const { data, error } = await admin.schema('cartera').rpc('fn_crear_promesa', {
     p_cuenta: cuenta,
     p_empresa: form.empresa,
@@ -216,21 +210,8 @@ export async function createPromesa(
 
   if (error) return { error: error.message }
 
-  const result = data as { ok: boolean; error?: string; promesa?: Record<string, unknown> }
+  const result = data as { ok: boolean; error?: string }
   if (!result.ok) return { error: result.error ?? 'No se pudo crear la promesa.' }
-
-  const encabezado = encabezadoPromesa(result.promesa)
-  const numeroCreado = numeroPromesa(encabezado, form.numero)
-
-  await writeAudit({
-    tabla: 't_promesa',
-    operacion: 'INSERT',
-    cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, numero: numeroCreado },
-    datoAntes: null,
-    datoDespues: encabezado,
-    ...auditUser,
-  })
 
   return {}
 }
