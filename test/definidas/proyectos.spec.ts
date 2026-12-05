@@ -51,6 +51,7 @@ async function eliminarProyecto(page: Page, nombre: string) {
   const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: nombre, exact: true }) })
   await dialog.getByRole('button', { name: 'Eliminar' }).click()
   const aviso = page.getByRole('alertdialog').filter({ hasText: 'Eliminar proyecto' })
+  await aviso.getByPlaceholder('Motivo de la eliminacion').fill('PRUEBA')
   await aviso.getByRole('button', { name: 'Eliminar' }).click()
   const ok = page.getByText('Proyecto eliminado.')
   const fallo = page.locator('[data-sonner-toast][data-type="error"]')

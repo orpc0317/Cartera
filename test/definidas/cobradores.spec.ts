@@ -83,6 +83,7 @@ async function eliminarCobrador(page: Page, nombre: string) {
   const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: nombre, exact: true }) })
   await dialog.getByRole('button', { name: 'Eliminar' }).click()
   const aviso = page.getByRole('alertdialog').filter({ hasText: 'Eliminar cobrador' })
+  await aviso.getByPlaceholder('Motivo de la eliminacion').fill('PRUEBA')
   await aviso.getByRole('button', { name: 'Eliminar' }).click()
   await expect(aviso).toBeHidden()
   const ok = page.getByText('Cobrador eliminado.')

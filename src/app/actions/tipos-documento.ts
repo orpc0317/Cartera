@@ -231,6 +231,8 @@ export async function deleteTipoDocumento(
   empresa: number,
   proyecto: number,
   codigo: number,
+  comentario: string,
+  lastModified?: string,
 ): Promise<{ error?: string }> {
   const guard = await requirePermiso(PERMISOS.TDO_CAT, 'eliminar')
   if (guard) return guard
@@ -239,36 +241,28 @@ export async function deleteTipoDocumento(
 
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_tipo_documento')
-    .select('cuenta, empresa, proyecto, codigo, descripcion, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-    .single()
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_tipo_documento')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_tipo_documento', operacion: 'DELETE', cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_tipo_documento', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el tipo de documento.' }
 
   revalidatePath('/dashboard/generales/tipos-documento')
   return {}

@@ -413,6 +413,8 @@ export async function deleteGface(
   empresa: number,
   proyecto: number,
   codigo: number,
+  comentario: string,
+  lastModified?: string,
 ): Promise<{ error?: string }> {
   const guard = await requirePermiso(PERMISOS.GFA_CAT, 'eliminar')
   if (guard) return guard
@@ -422,39 +424,27 @@ export async function deleteGface(
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
 
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
-  const { data: oldRow, error: oldError } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .select(GFACE_COLUMNS)
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-    .maybeSingle()
-  if (oldError) return { error: oldError.message }
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_gface',
-    operacion: 'DELETE',
-    cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: omitSecrets(oldRow as Record<string, unknown> | null),
-    datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_gface', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el GFACE.' }
 
   revalidatePath('/dashboard/generales/gface')
   return {}

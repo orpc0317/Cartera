@@ -247,6 +247,8 @@ export async function deleteTipoIngreso(
   empresa: number,
   proyecto: number,
   codigo: number,
+  comentario: string,
+  lastModified?: string,
 ): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
@@ -254,53 +256,28 @@ export async function deleteTipoIngreso(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  // Restricción: verificar recibos asociados
-  const { count: countRecibos } = await admin
-    .schema('cartera')
-    .from('t_recibo_caja')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('tipo_ingreso', codigo)
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
-  if (countRecibos && countRecibos > 0)
-    return { error: 'No se puede eliminar este tipo ingreso porque tiene recibos asociados.' }
-
-  // Restricción: verificar promesas asociadas
-  const { count: countPromesas } = await admin
-    .schema('cartera')
-    .from('t_promesa_otros')
-    .select('secuencia', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('tipo_otros', codigo)
-
-  if (countPromesas && countPromesas > 0)
-    return { error: 'No se puede eliminar este tipo ingreso porque tiene promesas asociadas.' }
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_tipo_ingreso')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    operacion: 'DELETE',
-    cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: { empresa, proyecto, codigo },
-    datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_tipo_ingreso', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el tipo de ingreso.' }
 
   return {}
 }

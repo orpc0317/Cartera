@@ -232,7 +232,7 @@ Follow `.cursor/rules/crud-screens.mdc` § Campo con error al grabar. Copy the w
 #### AlertDialog
 
 - [ ] **`<AlertDialogDescription>` uses `render={<div />}`** when its content includes block-level elements — never `asChild` (Base UI does not support it). Never nest `<p>` inside it; use `<div>` to avoid hydration errors.
-- [ ] **Anular, Eliminar y Desistir** copian `references/modal.md` § K: `FONDO_MODAL`, caja `FRANJA_BLANCA`, oración con datos en strong, Cancelar con `X` y confirmar con `CLASE_BOTON_PELIGRO`.
+- [ ] **Anular, Eliminar y Desistir** copian `references/modal.md` § K: `FONDO_MODAL`, caja `FRANJA_BLANCA`, oración con datos en strong, Cancelar con `X` y confirmar con `CLASE_BOTON_PELIGRO`. Eliminar incluye `Comentario` obligatorio. La baja llama `fn_eliminar_*` y manda `modifico_fecha`.
 
 #### Table & Export
 
@@ -339,7 +339,7 @@ Run these before reporting the screen finished.
 
 - [ ] `npx tsc --noEmit` if any TypeScript or TSX file was touched
 - [ ] `npx eslint` on the touched files
-- [ ] Writes call `requirePermiso` as the first instruction, then `getCuentaActiva`, then `writeAudit` after success. A coded field (hardcoded catalog or foreign key) is registered in `src/lib/audit-codigos.ts` so Historial shows its name. See `references/modal.md` § AF, "Nombres de los códigos".
+- [ ] Writes call `requirePermiso` as the first instruction, then `getCuentaActiva`. Alta y cambio llaman `writeAudit` after success. Eliminar llama `fn_eliminar_*`: el historial queda dentro de la función, con el comentario, y compara `modifico_fecha`. A coded field (hardcoded catalog or foreign key) is registered in `src/lib/audit-codigos.ts` so Historial shows its name. See `references/modal.md` § AF, "Nombres de los códigos".
 - [ ] JSX comments are closed (`{/* ... */}`)
 - [ ] `src/lib/types/<entity>.ts` created with `Entity` and `EntityForm`
 - [ ] `src/app/actions/<entity>.ts` created; all functions exported

@@ -58,7 +58,7 @@ import { enfocarCampoInvalido, type CampoInvalido } from '@/lib/campo-invalido'
 import { ViewField, LockedField } from '@/components/ui/view-field'
 import { SegmentCard } from '@/components/ui/segment-card'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_SELECT_LINEA } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, CLASE_SELECT_LINEA, FOCO_LINEA } from '@/lib/modal-look'
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -461,6 +461,7 @@ export function ProyectosClient({
   const [hadConflict, setHadConflict] = useState(false)
   const [viewTarget, setViewTarget] = useState<ProyectoVer | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Proyecto | null>(null)
+  const [eliminarComentario, setEliminarComentario] = useState('')
   const [auditTarget, setAuditTarget] = useState<Proyecto | null>(null)
   const [form, setForm] = useState<ProyectoForm>(EMPTY_FORM)
   const [similarWarning, setSimilarWarning] = useState<Proyecto[] | null>(null)
@@ -951,9 +952,9 @@ export function ProyectosClient({
   }
 
   function handleDelete() {
-    if (!deleteTarget) return
+    if (!deleteTarget || !eliminarComentario.trim()) return
     startTransition(async () => {
-      const result = await deleteProyecto(deleteTarget.empresa, deleteTarget.codigo)
+      const result = await deleteProyecto(deleteTarget.empresa, deleteTarget.codigo, eliminarComentario, deleteTarget.modifico_fecha)
       if (result.error) {
         toast.error(result.error)
       } else {
@@ -961,6 +962,7 @@ export function ProyectosClient({
         router.refresh()
       }
       setDeleteTarget(null)
+      setEliminarComentario('')
     })
   }
 
@@ -1855,7 +1857,7 @@ export function ProyectosClient({
       </AlertDialog>
 
       {/* Delete Confirmation */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) { setDeleteTarget(null); setEliminarComentario('') } }}>
         <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
           <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar proyecto?</AlertDialogTitle>
@@ -1865,6 +1867,22 @@ export function ProyectosClient({
             >
               <div>
                 El proyecto <strong className="font-semibold text-foreground">{deleteTarget?.nombre}</strong> se eliminará.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="eliminar-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="eliminar-comentario"
+                  value={eliminarComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setEliminarComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la eliminacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1876,7 +1894,7 @@ export function ProyectosClient({
               variant="ghost"
               size="sm"
               onClick={handleDelete}
-              disabled={isPending}
+              disabled={isPending || !eliminarComentario.trim()}
               className={CLASE_BOTON_PELIGRO}
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}

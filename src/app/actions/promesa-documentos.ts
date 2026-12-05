@@ -214,6 +214,7 @@ export async function deletePromesaDocumento(
   proyecto: number,
   promesa: number,
   secuencia: number,
+  comentario: string,
 ): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
@@ -222,49 +223,30 @@ export async function deletePromesaDocumento(
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
 
-  const admin = await clienteDatos()
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
 
-  const { data: existing } = await admin
-    .schema('cartera')
-    .from('t_promesa_documentos')
-    .select('cuenta, empresa, proyecto, promesa, secuencia, tipo_documento, archivo_path, nombre_archivo, tamano, agrego_usuario, agrego_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('promesa', promesa)
-    .eq('secuencia', secuencia)
-    .maybeSingle()
-
-  if (!existing) return { error: 'El documento ya no existe.' }
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_promesa_documentos')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('promesa', promesa)
-    .eq('secuencia', secuencia)
-
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_promesa_documento', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_promesa: promesa,
+    p_secuencia: secuencia,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
+  })
   if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; archivo?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el documento.' }
 
-  const archivo = (existing as PromesaDocumento).archivo_path
+  const archivo = result.archivo ?? ''
   const prefijo = `${cuenta}/${empresa}/${proyecto}/${promesa}/`
   if (archivo.startsWith(prefijo) && !archivo.includes('..') && !archivo.includes('\\')) {
     await createAdminClient().storage.from(BUCKET).remove([archivo]).catch(() => {})
   }
-
-  const auditUser = await getAuditUser()
-  await writeAudit({
-    tabla: 't_promesa_documentos',
-    operacion: 'DELETE',
-    cuenta,
-    registroId: { empresa, proyecto, promesa, secuencia },
-    datoAntes: existing as Record<string, unknown>,
-    datoDespues: null,
-    ...auditUser,
-  })
 
   return {}
 }

@@ -334,10 +334,25 @@ explícito en TS que recuerde hacerlo. Dos casos:
    `writeAudit`. Nunca pasar `datoDespues: null` para una mutación que sí ocurrió — inutiliza el
    historial para ese registro.
 
-**Checklist rápido antes de dar por completa cualquier función `create*`/`update*`/`delete*` nueva
-(o que llame a un RPC nuevo):** ¿hay una llamada a `writeAudit` después de la mutación exitosa? Si
-la respuesta es no, agregarla — no asumir que "ya se hará después" o que "no aplica porque es una
-función SQL".
+**Checklist rápido antes de dar por completa cualquier función `create*`/`update*` nueva
+(o que llame a un RPC de alta o de cambio):** ¿hay una llamada a `writeAudit` después de la mutación exitosa? Si
+la respuesta es no, agregarla. Una baja de pantalla no usa este camino: el historial lo escribe la función de la sección siguiente.
+
+- `DELETE` hecho con `writeAudit` en la acción guarda `datoAntes` con la fila y `datoDespues: null`. Ese camino ya no se usa para una baja de pantalla.
+
+---
+
+## Eliminar — función, comentario y lock
+
+Una baja de pantalla no ejecuta `.delete()` desde la Server Action. Llama `cartera.fn_eliminar_<entidad>` con `createAdminClient()` (`service_role`). La plantilla es `scripts/fn_eliminar_promesa.sql` y `deletePromesa`.
+
+La acción conserva `requirePermiso` como primera instrucción y `getCuentaActiva`. Valida el comentario (obligatorio, máximo 255) y, si la tabla tiene fecha de modificación, exige la fecha que la pantalla cargó. Si esa fecha no llega, devuelve `Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.` y no llama la función.
+
+La función es `SECURITY DEFINER`, con `search_path` fijo, `REVOKE` de `PUBLIC` y `GRANT` solo a `service_role`. Devuelve `jsonb` `{ ok, error }`. Un `BEGIN` / `EXCEPTION` envuelve todo el cuerpo: un rechazo anterior a la primera escritura puede hacer `RETURN`; después de escribir, el fallo hace `RAISE` para que el bloque se deshaga. El `INSERT` en `t_audit_log` (`operacion = 'DELETE'`, `datos_antes` = la fila, `datos_despues` = `{ comentario }`) va dentro de ese bloque. La acción no llama `writeAudit` para esa baja.
+
+Lock. La columna no se renombra en este cambio. Catálogos y promesa comparan `modifico_fecha`. En lote el tipo es `timestamp` sin zona horaria. La transacción bancaria compara `fecha_modifico`. La función usa `IS DISTINCT FROM` antes de escribir y repite la columna en el `WHERE` del `DELETE`. Tasa de cambio y documento de promesa no tienen esa columna: el control es `FOR UPDATE` y el rechazo si la fila ya no está.
+
+La confirmación de la pantalla pide `Comentario`. El botón Eliminar queda deshabilitado mientras está vacío. El texto se guarda en mayúsculas y sin tildes, con tope de 255. El JSX está en `.cursor/skills/crud-screen/references/modal.md` § K.
 
 ---
 

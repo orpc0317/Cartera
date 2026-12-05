@@ -316,123 +316,39 @@ export async function updateProyecto(
   return { row: conMoneda(data[0] as FilaProyecto, predeterminada.moneda ?? '') }
 }
 
-export async function deleteProyecto(empresa: number, codigo: number): Promise<{ error?: string }> {
+export async function deleteProyecto(
+  empresa: number,
+  codigo: number,
+  comentario: string,
+  lastModified?: string,
+): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
   const permCheck = await requirePermiso(PERMISOS.PRO_CAT, 'eliminar')
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, codigo)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
 
-  // Verificar restricciones referenciales antes de eliminar
-  const [
-    { count: cFase },
-    { count: cSerie },
-    { count: cCuentaBancaria },
-    { count: cSupervisor },
-    { count: cCobrador },
-    { count: cCliente },
-    { count: cPromesa },
-  ] = await Promise.all([
-    admin.schema('cartera').from('t_fase').select('codigo', { count: 'exact', head: true }).eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', codigo),
-    admin.schema('cartera').from('t_serie_recibo').select('serie', { count: 'exact', head: true }).eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', codigo),
-    admin.schema('cartera').from('t_cuenta_bancaria').select('codigo', { count: 'exact', head: true }).eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', codigo),
-    admin.schema('cartera').from('t_supervisor').select('codigo', { count: 'exact', head: true }).eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', codigo),
-    admin.schema('cartera').from('t_cobrador').select('codigo', { count: 'exact', head: true }).eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', codigo),
-    admin.schema('cartera').from('t_cliente').select('codigo', { count: 'exact', head: true }).eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', codigo),
-    admin.schema('cartera').from('t_promesa').select('numero', { count: 'exact', head: true }).eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', codigo),
-  ])
-  if ((cFase ?? 0) > 0) return { error: 'No se puede eliminar: el proyecto tiene fases registradas.' }
-  if ((cSerie ?? 0) > 0) return { error: 'No se puede eliminar: el proyecto tiene series de recibos registradas.' }
-  if ((cCuentaBancaria ?? 0) > 0) return { error: 'No se puede eliminar: el proyecto tiene cuentas bancarias registradas.' }
-  if ((cSupervisor ?? 0) > 0) return { error: 'No se puede eliminar: el proyecto tiene supervisores registrados.' }
-  if ((cCobrador ?? 0) > 0) return { error: 'No se puede eliminar: el proyecto tiene cobradores registrados.' }
-  if ((cCliente ?? 0) > 0) return { error: 'No se puede eliminar: el proyecto tiene clientes registrados.' }
-  if ((cPromesa ?? 0) > 0) return { error: 'No se puede eliminar: el proyecto tiene promesas de venta registradas.' }
-
-  // El alta inserta la moneda y su tasa. Esas filas referencian al proyecto.
-  const { data: tasas, error: tasasReadError } = await admin
-    .schema('cartera')
-    .from('t_moneda_tasa_cambio')
-    .select('cuenta, empresa, proyecto, moneda, fecha, tasa_cambio, agrego_usuario, agrego_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', codigo)
-  if (tasasReadError) return { error: tasasReadError.message }
-  if (tasas && tasas.length > 0) {
-    const { error: tasaError } = await admin
-      .schema('cartera')
-      .from('t_moneda_tasa_cambio')
-      .delete()
-      .eq('cuenta', cuenta)
-      .eq('empresa', empresa)
-      .eq('proyecto', codigo)
-    if (tasaError) return { error: tasaError.message }
-    for (const tasa of tasas) {
-      const row = tasa as Record<string, unknown>
-      await writeAudit({
-        tabla: 't_moneda_tasa_cambio', operacion: 'DELETE', cuenta,
-        registroId: { empresa, proyecto: codigo, moneda: row.moneda, fecha: row.fecha },
-        datoAntes: row, datoDespues: null,
-        ...auditUser,
-      })
-    }
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  const { data: monedas, error: monedasReadError } = await admin
-    .schema('cartera')
-    .from('t_proyecto_moneda')
-    .select('cuenta, empresa, proyecto, moneda, predeterminado, activo, agrego_usuario, agrego_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', codigo)
-  if (monedasReadError) return { error: monedasReadError.message }
-  if (monedas && monedas.length > 0) {
-    const { error: monedaError } = await admin
-      .schema('cartera')
-      .from('t_proyecto_moneda')
-      .delete()
-      .eq('cuenta', cuenta)
-      .eq('empresa', empresa)
-      .eq('proyecto', codigo)
-    if (monedaError) return { error: monedaError.message }
-    for (const moneda of monedas) {
-      const row = moneda as Record<string, unknown>
-      await writeAudit({
-        tabla: 't_proyecto_moneda', operacion: 'DELETE', cuenta,
-        registroId: { empresa, proyecto: codigo, moneda: row.moneda },
-        datoAntes: row, datoDespues: null,
-        ...auditUser,
-      })
-    }
-  }
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_proyecto')
-    .select(COLUMNAS_PROYECTO)
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('codigo', codigo)
-    .single()
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_proyecto')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('codigo', codigo)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_proyecto', operacion: 'DELETE', cuenta,
-    registroId: { empresa, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null, datoDespues: null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_proyecto', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el proyecto.' }
 
   revalidatePath('/dashboard/proyectos/proyectos')
   revalidatePath('/dashboard')
