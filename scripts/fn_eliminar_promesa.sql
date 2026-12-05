@@ -5,7 +5,8 @@
 --
 --   1. Bloquea la promesa. Si no existe, otro usuario ya la eliminó.
 --   2. Compara modifico_fecha. Si cambió, no borra.
---   3. Si hay un recibo de caja de esa promesa, no borra.
+--   3. Bloquea t_recibo_caja en SHARE para que un pago no confirme
+--      un recibo mientras se borra el plan. Si ya hay uno, no borra.
 --   4. Borra plan de otros, plan de pagos, otros, parámetros y documentos.
 --   5. Libera el lote (promesa = 0).
 --   6. Borra el encabezado.
@@ -38,7 +39,6 @@ declare
   v_archivos       jsonb;
   v_usuario_email  text;
   v_usuario_nombre text;
-  v_recibos        integer;
 begin
 
   begin
@@ -82,14 +82,20 @@ begin
     return jsonb_build_object('ok', false, 'error', 'El comentario no puede tener mas de 255 caracteres.');
   end if;
 
-  select count(*) into v_recibos
+  -- SHARE espera a que termine un insert de recibo en curso y no deja
+  -- confirmar otro hasta que esta función cierre. Un SELECT suelto no
+  -- alcanza: el pago podría grabar el recibo entre el conteo y el borrado del plan.
+  lock table cartera.t_recibo_caja in share mode;
+
+  perform 1
   from cartera.t_recibo_caja
   where cuenta = p_cuenta
     and empresa = p_empresa
     and proyecto = p_proyecto
-    and promesa = p_numero;
+    and promesa = p_numero
+  for update;
 
-  if v_recibos > 0 then
+  if found then
     return jsonb_build_object('ok', false, 'error',
       'No se puede eliminar esta promesa porque tiene recibos caja asociados.');
   end if;
