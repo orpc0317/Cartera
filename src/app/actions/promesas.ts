@@ -322,6 +322,8 @@ export async function deletePromesa(
   empresa: number,
   proyecto: number,
   numero: number,
+  comentario: string,
+  lastModified?: string,
 ): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
@@ -330,53 +332,37 @@ export async function deletePromesa(
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
 
-  const admin = await clienteDatos()
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
 
-  const { count } = await admin
-    .schema('cartera')
-    .from('t_recibo_caja')
-    .select('numero', { count: 'exact', head: true })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('promesa', numero)
-
-  if (count && count > 0) {
-    return { error: 'No se puede eliminar esta promesa porque tiene recibos caja asociados.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  const { data: original } = await admin
-    .schema('cartera')
-    .from('t_promesa')
-    .select('cuenta, empresa, proyecto, numero, referencia, fecha, cliente, vendedor, fase, manzana, lote, moneda, valor_lote, subsidio, arras, monto_enganche, primer_enganche, plazo_enganche, interes_anual, forma_mora, interes_mora, fijo_mora, mora_enganche, dias_gracia, dias_afectos, forma_financiamiento, fecha_financiamiento, monto_financiamiento, plazo_financiamiento, fecha_cancelacion, venta, observacion, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('numero', numero)
-    .maybeSingle()
-
   const auditUser = await getAuditUser()
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_promesa')
-    .delete()
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('numero', numero)
-
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_promesa', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_numero: numero,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
+  })
   if (error) return { error: error.message }
 
-  await writeAudit({
-    tabla: 't_promesa',
-    operacion: 'DELETE',
-    cuenta,
-    registroId: { empresa, proyecto, numero },
-    datoAntes: original as Record<string, unknown> | null,
-    datoDespues: null,
-    ...auditUser,
-  })
+  const result = data as { ok: boolean; error?: string; archivos?: string[] }
+  if (!result.ok) return { error: result.error ?? 'No se pudo eliminar la promesa.' }
+
+  const prefijo = `${cuenta}/${empresa}/${proyecto}/${numero}/`
+  const paths = (result.archivos ?? []).filter((p) =>
+    typeof p === 'string' && p.startsWith(prefijo) && !p.includes('..') && !p.includes('\\'),
+  )
+  if (paths.length > 0) {
+    await createAdminClient().storage.from('promesa-documentos').remove(paths).catch(() => {})
+  }
 
   return {}
 }

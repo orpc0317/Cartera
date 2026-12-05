@@ -249,7 +249,11 @@ export async function deletePromesaDocumento(
 
   if (error) return { error: error.message }
 
-  await createAdminClient().storage.from(BUCKET).remove([(existing as PromesaDocumento).archivo_path]).catch(() => {})
+  const archivo = (existing as PromesaDocumento).archivo_path
+  const prefijo = `${cuenta}/${empresa}/${proyecto}/${promesa}/`
+  if (archivo.startsWith(prefijo) && !archivo.includes('..') && !archivo.includes('\\')) {
+    await createAdminClient().storage.from(BUCKET).remove([archivo]).catch(() => {})
+  }
 
   const auditUser = await getAuditUser()
   await writeAudit({
