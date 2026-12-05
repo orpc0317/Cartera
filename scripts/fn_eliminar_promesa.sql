@@ -9,10 +9,14 @@
 --   4. Borra plan de otros, plan de pagos, otros, parámetros y documentos.
 --   5. Libera el lote (promesa = 0).
 --   6. Borra el encabezado.
---   7. INSERT t_audit_log del encabezado.
+--   7. INSERT t_audit_log del encabezado. datos_despues guarda el comentario.
 --
 -- La columna de bloqueo es modifico_fecha (timestamptz).
 -- t_audit_log anterior se conserva: es el historial, no un saldo de la promesa.
+
+DROP FUNCTION IF EXISTS cartera.fn_eliminar_promesa(
+  character varying, integer, integer, bigint, timestamp with time zone, uuid
+);
 
 CREATE OR REPLACE FUNCTION cartera.fn_eliminar_promesa(
   p_cuenta character varying,
@@ -20,6 +24,7 @@ CREATE OR REPLACE FUNCTION cartera.fn_eliminar_promesa(
   p_proyecto integer,
   p_numero bigint,
   p_modifico_fecha timestamp with time zone,
+  p_comentario character varying,
   p_usuario uuid
 ) RETURNS jsonb
 LANGUAGE plpgsql
@@ -29,6 +34,7 @@ AS $function$
 declare
   v_promesa_row    cartera.t_promesa%rowtype;
   v_antes          jsonb;
+  v_comentario     character varying;
   v_archivos       jsonb;
   v_usuario_email  text;
   v_usuario_nombre text;
@@ -66,6 +72,14 @@ begin
   if v_promesa_row.modifico_fecha is distinct from p_modifico_fecha then
     return jsonb_build_object('ok', false, 'error',
       'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.');
+  end if;
+
+  v_comentario := btrim(p_comentario);
+  if v_comentario is null or v_comentario = '' then
+    return jsonb_build_object('ok', false, 'error', 'El comentario es obligatorio.');
+  end if;
+  if char_length(v_comentario) > 255 then
+    return jsonb_build_object('ok', false, 'error', 'El comentario no puede tener mas de 255 caracteres.');
   end if;
 
   select count(*) into v_recibos
@@ -162,7 +176,7 @@ begin
       'numero', v_promesa_row.numero
     ),
     v_antes,
-    null,
+    jsonb_build_object('comentario', v_comentario),
     p_usuario,
     v_usuario_email,
     v_usuario_nombre
@@ -177,9 +191,9 @@ end;
 $function$;
 
 REVOKE EXECUTE ON FUNCTION cartera.fn_eliminar_promesa(
-  character varying, integer, integer, bigint, timestamp with time zone, uuid
+  character varying, integer, integer, bigint, timestamp with time zone, character varying, uuid
 ) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION cartera.fn_eliminar_promesa(
-  character varying, integer, integer, bigint, timestamp with time zone, uuid
+  character varying, integer, integer, bigint, timestamp with time zone, character varying, uuid
 ) TO service_role;

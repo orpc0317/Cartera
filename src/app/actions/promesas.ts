@@ -322,6 +322,7 @@ export async function deletePromesa(
   empresa: number,
   proyecto: number,
   numero: number,
+  comentario: string,
   lastModified?: string,
 ): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
@@ -330,6 +331,10 @@ export async function deletePromesa(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
+
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
 
   if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
@@ -343,6 +348,7 @@ export async function deletePromesa(
     p_proyecto: proyecto,
     p_numero: numero,
     p_modifico_fecha: lastModified,
+    p_comentario: motivo,
     p_usuario: auditUser.userId,
   })
   if (error) return { error: error.message }
