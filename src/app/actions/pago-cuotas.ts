@@ -10,49 +10,6 @@ import type {
   PromesaBusqueda, PlanPagoPendiente, CuotaPendiente, RegistrarPagoCuotasPayload,
 } from '@/lib/types/pago-cuotas'
 
-async function getAuditUser() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { userId: null, email: null, nombre: null }
-  const { data } = await supabase
-    .schema('cartera')
-    .from('t_usuario')
-    .select('nombres, apellidos')
-    .eq('userid', user.id)
-    .maybeSingle()
-  const nombre = data
-    ? `${data.nombres ?? ''} ${data.apellidos ?? ''}`.trim() || null
-    : null
-  return { userId: user.id, email: user.email ?? null, nombre }
-}
-
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 // ─── Identificar Promesa ────────────────────────────────────────────────────
 
 /**
@@ -179,11 +136,8 @@ export async function getCuotasPendientes(
 
 /**
  * Registra el pago de cuotas sobre el Plan de Pagos de una Promesa vigente.
- * Delega toda la logica (numero de recibo, tasa de cambio, distribucion del
- * pago, actualizacion de saldos y validacion de concurrencia optimista) al
- * RPC cartera.fn_registrar_pago_cuotas, que ejecuta todo en una sola
- * transaccion atomica (rollback total ante cualquier error, incluyendo un
- * conflicto de fecha_modifico en cualquiera de las cuotas cargadas).
+ * Delega el recibo, los saldos, el lock y el historial a
+ * cartera.fn_registrar_pago_cuotas. Si un paso falla, no queda nada.
  */
 export async function registrarPagoCuotas(
   payload: RegistrarPagoCuotasPayload,
@@ -239,24 +193,7 @@ export async function registrarPagoCuotas(
 
   if (error) return { error: error.message }
 
-  const result = data as { numero_recibo: number; promesa_pagada: boolean } | null
-
-  // fn_registrar_pago_cuotas no devuelve la fila creada (solo numero_recibo) —
-  // se consulta aqui para dejar el mismo rastro de auditoria "INSERT" que tiene
-  // el resto de entidades del sistema (mismo hueco cerrado en createReserva).
-  if (result?.numero_recibo) {
-    const auditUser = await getAuditUser()
-    const { data: nuevoRecibo } = await admin.schema('cartera').from('t_recibo_caja').select('cuenta, empresa, proyecto, serie, numero, fecha, promesa, reserva, cliente, fase, manzana, lote, forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, transaccion_bancaria, cobrador, moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, factura_serie, factura_numero, observaciones, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-      .eq('cuenta', cuenta).eq('empresa', payload.empresa).eq('proyecto', payload.proyecto)
-      .eq('serie', payload.serie).eq('numero', result.numero_recibo).maybeSingle()
-
-    await writeAudit({
-      tabla: 't_recibo_caja', operacion: 'INSERT', cuenta,
-      registroId: { empresa: payload.empresa, proyecto: payload.proyecto, serie: payload.serie, numero: result.numero_recibo },
-      datoAntes: null, datoDespues: nuevoRecibo as Record<string, unknown> | null,
-      ...auditUser,
-    })
-  }
-
+  const result = data as { numero_recibo?: number; promesa_pagada?: boolean; error?: string } | null
+  if (result?.error && !result.numero_recibo) return { error: result.error }
   return { numero_recibo: result?.numero_recibo, promesa_pagada: result?.promesa_pagada }
 }

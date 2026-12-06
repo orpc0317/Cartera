@@ -22,6 +22,7 @@ Archivos: `page.tsx` más `_client.tsx`, acciones en `src/app/actions/<entidad>.
 - Un cambio de pantalla no usa `.update()`. Usa `cartera.fn_actualizar_<entidad>`. El lock y el historial van dentro de esa función.
 - Una baja de pantalla no usa `.delete()`. Usa `cartera.fn_eliminar_<entidad>`. El comentario, el lock y el historial van dentro de esa función.
 - El intento de login no usa `.insert()` ni `.delete()`. Llama `cartera.fn_registrar_intento_login`. El intento, la purga y la alerta van dentro de esa función.
+- El pago de cuotas no inserta el historial desde la acción. Lo graba `cartera.fn_registrar_pago_cuotas` en la misma transacción del recibo.
 
 ## Datos en pantalla
 
