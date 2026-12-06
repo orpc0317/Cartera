@@ -357,6 +357,16 @@ La confirmación de la pantalla pide `Comentario`. El botón Eliminar queda desh
 
 ---
 
+## Inicio de sesión — intento
+
+El login no ejecuta `.insert()` ni `.delete()` sobre `t_login_attempt` ni `t_audit_log`. Después de autenticar, `registrarIntento` llama `cartera.fn_registrar_intento_login` con `createAdminClient()`. El script es `scripts/fn_registrar_intento_login.sql`. Hay que correrlo en el SQL Editor de Supabase: sin la función, el intento no queda registrado.
+
+La función graba el intento, borra los intentos con más de 7 días y, si el intento falló, deja la alerta `SECURITY_ALERT` al llegar a 10, 20, 30… fallos en 60 minutos. Lo hace por correo y, si la IP es válida, también por IP. Esas escrituras van en la misma transacción: si una falla, no queda ninguna. El conteo del bloqueo (5 fallos en 15 minutos) sigue siendo una lectura y ocurre antes de autenticar.
+
+La IP que se guarda la normaliza la acción con `ipDeLockout`. `p_contar_ip` es verdadero solo cuando esa IP es válida. Si el registro falla, el login sigue: la función no decide si la contraseña es correcta.
+
+---
+
 ## Optimistic concurrency control (modifico_fecha)
 
 Every UPDATE guards against concurrent edits using `modifico_fecha` as a version token.
