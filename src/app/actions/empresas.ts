@@ -32,33 +32,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    codigo: number
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: { codigo: opts.codigo },
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 // ─── Lectura ───────────────────────────────────────────────────────────────
 
 export async function getEmpresas(): Promise<(Empresa & NombresVer)[]> {
@@ -133,7 +106,7 @@ export async function createEmpresa(form: EmpresaForm): Promise<{ error?: string
   if (!cuenta) return { error: 'Sesión no válida.' }
   const permCheck = await requirePermiso(PERMISOS.EMP_CAT, 'agregar')
   if (permCheck) return permCheck
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
+  const auditUser = await getAuditUser()
 
   const normalized: EmpresaForm = {
     ...form,
@@ -147,39 +120,23 @@ export async function createEmpresa(form: EmpresaForm): Promise<{ error?: string
     codigo_postal:            toDbString(form.codigo_postal),
   }
 
-  // Validar nombre duplicado dentro de la misma cuenta
-  const { data: existente } = await admin
-    .schema('cartera')
-    .from('t_empresa')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('nombre', normalized.nombre)
-    .maybeSingle()
-  if (existente) return { error: 'Ya existe una empresa con ese nombre.' }
-
-  const now = new Date().toISOString()
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_empresa')
-    .insert({
-      ...normalized,
-      cuenta,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_empresa', operacion: 'INSERT', cuenta,
-    codigo: (data as Empresa).codigo,
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_empresa', {
+    p_cuenta: cuenta,
+    p_nombre: normalized.nombre,
+    p_razon_social: normalized.razon_social,
+    p_identificacion_tributaria: normalized.identificacion_tributaria,
+    p_direccion_pais: normalized.direccion_pais,
+    p_direccion_departamento: normalized.direccion_departamento,
+    p_direccion_municipio: normalized.direccion_municipio,
+    p_direccion: normalized.direccion,
+    p_codigo_postal: normalized.codigo_postal,
+    p_regimen_isr: normalized.regimen_isr,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar la empresa.' }
 
   revalidatePath('/dashboard/proyectos/empresas')
   revalidatePath('/dashboard')
@@ -193,16 +150,10 @@ export async function updateEmpresa(codigo: number, form: Partial<EmpresaForm>, 
   if (permCheck) return permCheck
   const alcance = await exigirEmpresa(codigo)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  // Capturar estado anterior para auditoría
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_empresa')
-    .select('cuenta, codigo, nombre, razon_social, identificacion_tributaria, direccion_pais, direccion_departamento, direccion_municipio, direccion, codigo_postal, regimen_isr, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('codigo', codigo)
-    .single()
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
+  const auditUser = await getAuditUser()
 
   const normalized: Partial<EmpresaForm> = { ...form }
   const strFields = ['nombre', 'razon_social', 'identificacion_tributaria', 'direccion_pais', 'direccion_departamento', 'direccion_municipio', 'direccion', 'codigo_postal'] as const
@@ -212,45 +163,28 @@ export async function updateEmpresa(codigo: number, form: Partial<EmpresaForm>, 
     }
   }
 
-  // Validar nombre duplicado dentro de la misma cuenta (excluyendo el registro actual)
-  if (normalized.nombre) {
-    const { data: existente } = await admin
-      .schema('cartera')
-      .from('t_empresa')
-      .select('codigo')
-      .eq('cuenta', cuenta)
-      .eq('nombre', normalized.nombre)
-      .neq('codigo', codigo)
-      .maybeSingle()
-    if (existente) return { error: 'Ya existe una empresa con ese nombre en esta cuenta.' }
-  }
-
-  const now = new Date().toISOString()
-  let query = admin
-    .schema('cartera')
-    .from('t_empresa')
-    .update({ ...normalized, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta)
-    .eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select()
-
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
-    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
-  }
-
-  await writeAudit({
-    tabla: 't_empresa', operacion: 'UPDATE', cuenta, codigo,
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: data?.[0] as Record<string, unknown> | null,
-    ...auditUser,
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_empresa', {
+    p_cuenta: cuenta,
+    p_codigo: codigo,
+    p_nombre: normalized.nombre ?? '',
+    p_razon_social: normalized.razon_social ?? '',
+    p_identificacion_tributaria: normalized.identificacion_tributaria ?? '',
+    p_direccion_pais: normalized.direccion_pais ?? '',
+    p_direccion_departamento: normalized.direccion_departamento ?? '',
+    p_direccion_municipio: normalized.direccion_municipio ?? '',
+    p_direccion: normalized.direccion ?? '',
+    p_codigo_postal: normalized.codigo_postal ?? '',
+    p_regimen_isr: normalized.regimen_isr ?? 0,
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: Empresa } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo actualizar la empresa.' }
 
   revalidatePath('/dashboard/proyectos/empresas')
-  return { row: data[0] as Empresa }
+  return { row: result.row }
 }
 
 export async function deleteEmpresa(codigo: number, comentario: string, lastModified?: string): Promise<{ error?: string }> {

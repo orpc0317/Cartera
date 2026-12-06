@@ -32,10 +32,6 @@ function secretToNull(value: string | null | undefined): string | null {
   return value
 }
 
-function ilikeLiteral(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
-}
-
 function quitarSecretos<T extends { token?: string | null; certificado_contrasena?: string | null }>(row: T) {
   return {
     ...row,
@@ -44,21 +40,6 @@ function quitarSecretos<T extends { token?: string | null; certificado_contrasen
     token: null,
     certificado_contrasena: null,
   }
-}
-
-function sinSecretoVacio(value: GfaceWrite): Partial<GfaceWrite> {
-  const next: Partial<GfaceWrite> = { ...value }
-  if (!next.token) delete next.token
-  if (!next.certificado_contrasena) delete next.certificado_contrasena
-  return next
-}
-
-function omitSecrets(row: Record<string, unknown> | null): Record<string, unknown> | null {
-  if (!row) return null
-  const copy = { ...row }
-  delete copy.token
-  delete copy.certificado_contrasena
-  return copy
 }
 
 type GfaceWrite = {
@@ -150,33 +131,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 const GFACE_COLUMNS = 'cuenta, empresa, proyecto, codigo, nombre, requestor, entity, user_name, web_service, web_service_documento, certificado_post, certificado_ruta, certificado_nombre, correo_envio, correo_copia, primera_firma, validar_identificacion, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha'
 
 type MarcaSecreto = {
@@ -264,63 +218,32 @@ export async function createGface(form: GfaceForm): Promise<{ error?: string }> 
   if ('error' in parsed) return parsed
   const value = parsed.value
 
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: existente, error: dupError } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .ilike('nombre', ilikeLiteral(value.nombre))
-    .maybeSingle()
-  if (dupError) return { error: dupError.message }
-  if (existente) return { error: 'Ya existe un certificador con ese nombre en este proyecto.' }
-
-  const { data: maxRow, error: maxError } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .order('codigo', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (maxError) return { error: maxError.message }
-
-  const codigo = ((maxRow as { codigo: number } | null)?.codigo ?? 0) + 1
-  const now = new Date().toISOString()
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .insert({
-      ...value,
-      cuenta,
-      empresa: form.empresa,
-      proyecto: form.proyecto,
-      codigo,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select(GFACE_COLUMNS)
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_gface',
-    operacion: 'INSERT',
-    cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, codigo },
-    datoAntes: null,
-    datoDespues: omitSecrets(data as Record<string, unknown>),
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_gface', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_nombre: value.nombre,
+    p_requestor: value.requestor,
+    p_entity: value.entity,
+    p_user_name: value.user_name,
+    p_token: value.token,
+    p_web_service: value.web_service,
+    p_web_service_documento: value.web_service_documento,
+    p_certificado_post: value.certificado_post,
+    p_certificado_ruta: value.certificado_ruta,
+    p_certificado_nombre: value.certificado_nombre,
+    p_certificado_contrasena: value.certificado_contrasena,
+    p_correo_envio: value.correo_envio,
+    p_correo_copia: value.correo_copia,
+    p_primera_firma: value.primera_firma,
+    p_validar_identificacion: value.validar_identificacion,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar el certificador.' }
 
   revalidatePath('/dashboard/generales/gface')
   return {}
@@ -344,69 +267,41 @@ export async function updateGface(
   const parsed = validateForm(form)
   if ('error' in parsed) return parsed
   const value = parsed.value
-
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: oldRow, error: oldError } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .select(GFACE_COLUMNS)
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-    .maybeSingle()
-  if (oldError) return { error: oldError.message }
-  if (!oldRow) return { error: 'El registro no existe.' }
-
-  const { data: existente, error: dupError } = await admin
-    .schema('cartera')
-    .from('t_gface')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .ilike('nombre', ilikeLiteral(value.nombre))
-    .neq('codigo', codigo)
-    .maybeSingle()
-  if (dupError) return { error: dupError.message }
-  if (existente) return { error: 'Ya existe un certificador con ese nombre en este proyecto.' }
-
-  const now = new Date().toISOString()
-
-  let query = admin
-    .schema('cartera')
-    .from('t_gface')
-    .update({
-      ...sinSecretoVacio(value),
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select(GFACE_COLUMNS)
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
 
-  await writeAudit({
-    tabla: 't_gface',
-    operacion: 'UPDATE',
-    cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: omitSecrets(oldRow as Record<string, unknown>),
-    datoDespues: omitSecrets((data?.[0] ?? null) as Record<string, unknown> | null),
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_gface', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_nombre: value.nombre,
+    p_requestor: value.requestor,
+    p_entity: value.entity,
+    p_user_name: value.user_name,
+    p_token: value.token,
+    p_web_service: value.web_service,
+    p_web_service_documento: value.web_service_documento,
+    p_certificado_post: value.certificado_post,
+    p_certificado_ruta: value.certificado_ruta,
+    p_certificado_nombre: value.certificado_nombre,
+    p_certificado_contrasena: value.certificado_contrasena,
+    p_correo_envio: value.correo_envio,
+    p_correo_copia: value.correo_copia,
+    p_primera_firma: value.primera_firma,
+    p_validar_identificacion: value.validar_identificacion,
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: Gface } | null
+  if (!result?.ok || !result.row) return { error: result?.error ?? 'No se pudo actualizar el certificador.' }
 
   revalidatePath('/dashboard/generales/gface')
-  return { row: conMarcas([data[0] as Gface], await marcasSecreto())[0] }
+  return { row: conMarcas([result.row], await marcasSecreto())[0] }
 }
 
 export async function deleteGface(

@@ -27,33 +27,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 export async function getLotes(empresa?: number, proyecto?: number, fase?: number, manzana?: string): Promise<(Lote & NombresVer)[]> {
   const acceso = await leerAcceso()
   if (!acceso) return []
@@ -146,35 +119,31 @@ export async function createLote(form: LoteForm): Promise<{ error?: string }> {
   if (!form.moneda.trim()) return { error: 'Selecciona la moneda.' }
   if (!Number.isFinite(form.valor)) return { error: 'El precio de venta es requerido.' }
   if (!Number.isFinite(form.extension)) return { error: 'La extension es requerida.' }
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-  const now = new Date().toISOString()
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_lote')
-    .insert({
-      ...form,
-      cuenta,
-      promesa: 0,
-      agrego_usuario: auditUser.userId,
-      agrego_fecha: now,
-      modifico_usuario: auditUser.userId,
-      modifico_fecha: now,
-    })
-    .select()
-    .single()
-
-  if (error) {
-    if (error.code === '23505') return { error: 'Ya existe un lote con ese codigo.' }
-    return { error: error.message }
-  }
-
-  await writeAudit({
-    tabla: 't_lote', operacion: 'INSERT', cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, fase: form.fase, manzana: form.manzana, codigo: form.codigo },
-    datoAntes: null, datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_lote', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_fase: form.fase,
+    p_manzana: form.manzana,
+    p_codigo: form.codigo,
+    p_moneda: form.moneda,
+    p_valor: form.valor,
+    p_extension: form.extension,
+    p_finca: form.finca ?? '',
+    p_folio: form.folio ?? '',
+    p_libro: form.libro ?? '',
+    p_norte: form.norte ?? '',
+    p_sur: form.sur ?? '',
+    p_este: form.este ?? '',
+    p_oeste: form.oeste ?? '',
+    p_otro: form.otro ?? '',
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar el lote.' }
 
   revalidatePath('/dashboard/proyectos/lotes')
   revalidatePath('/dashboard')
@@ -195,50 +164,38 @@ export async function updateLote(
   if (form.moneda !== undefined && !form.moneda.trim()) return { error: 'Selecciona la moneda.' }
   if (form.valor !== undefined && !Number.isFinite(form.valor)) return { error: 'El precio de venta es requerido.' }
   if (form.extension !== undefined && !Number.isFinite(form.extension)) return { error: 'La extension es requerida.' }
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_lote')
-    .select('cuenta, empresa, proyecto, fase, manzana, codigo, moneda, valor, extension, finca, folio, libro, norte, sur, este, oeste, otro, promesa, recibo_serie, recibo_numero, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('manzana', manzana)
-    .eq('codigo', codigo)
-    .single()
-
-  const now = new Date().toISOString()
-  let query = admin
-    .schema('cartera')
-    .from('t_lote')
-    .update({ ...form, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('manzana', manzana)
-    .eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
-
-  await writeAudit({
-    tabla: 't_lote', operacion: 'UPDATE', cuenta,
-    registroId: { empresa, proyecto, fase, manzana, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: data?.[0] as Record<string, unknown> | null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_lote', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_fase: fase,
+    p_manzana: manzana,
+    p_codigo: codigo,
+    p_moneda: form.moneda ?? '',
+    p_valor: form.valor,
+    p_extension: form.extension,
+    p_finca: form.finca ?? '',
+    p_folio: form.folio ?? '',
+    p_libro: form.libro ?? '',
+    p_norte: form.norte ?? '',
+    p_sur: form.sur ?? '',
+    p_este: form.este ?? '',
+    p_oeste: form.oeste ?? '',
+    p_otro: form.otro ?? '',
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: Lote } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo actualizar el lote.' }
 
   revalidatePath('/dashboard/proyectos/lotes')
-  return { row: data[0] as Lote }
+  return { row: result.row }
 }
 
 export async function deleteLote(

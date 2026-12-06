@@ -30,32 +30,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: 't_tipo_ingreso',
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 // ─── Lectura ───────────────────────────────────────────────────────────────
 
 export async function getTiposIngresos(): Promise<(TipoIngreso & NombresVer)[]> {
@@ -106,64 +80,29 @@ export async function createTipoIngreso(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(form.empresa, form.proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: max } = await admin
-    .schema('cartera')
-    .from('t_tipo_ingreso')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .order('codigo', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  const codigo = (max?.codigo ?? 0) + 1
-
-  // Verificar duplicado de nombre
-  const { data: dup } = await admin
-    .schema('cartera')
-    .from('t_tipo_ingreso')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', form.empresa)
-    .eq('proyecto', form.proyecto)
-    .eq('nombre', toDbString(form.nombre))
-    .maybeSingle()
-  if (dup) return { error: 'Ya existe un tipo ingreso con ese nombre en este proyecto.' }
-
-  const now = new Date().toISOString()
-  const normalized: TipoIngresoForm & { cuenta: string; fijo: number; agrego_usuario: string | null; agrego_fecha: string; modifico_usuario: string | null; modifico_fecha: string } = {
-    ...form,
-    nombre: toDbString(form.nombre),
-    etiqueta: stripAccents(form.etiqueta),
-    facturacion_item: form.facturacion_item ? toDbString(form.facturacion_item) : '',
-    facturacion_descripcion: form.facturacion_descripcion ? toDbString(form.facturacion_descripcion) : '',
-    cuenta,
-    fijo: 0,
-    agrego_usuario: auditUser.userId,
-    agrego_fecha: now,
-    modifico_usuario: auditUser.userId,
-    modifico_fecha: now,
-  }
-
-  const { data, error } = await admin
-    .schema('cartera')
-    .from('t_tipo_ingreso')
-    .insert({ ...normalized, codigo })
-    .select()
-    .single()
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    operacion: 'INSERT',
-    cuenta,
-    registroId: { empresa: form.empresa, proyecto: form.proyecto, codigo: (data as TipoIngreso).codigo },
-    datoAntes: null,
-    datoDespues: data as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_agregar_tipo_ingreso', {
+    p_cuenta: cuenta,
+    p_empresa: form.empresa,
+    p_proyecto: form.proyecto,
+    p_nombre: toDbString(form.nombre),
+    p_etiqueta: stripAccents(form.etiqueta),
+    p_forma_pago: form.forma_pago,
+    p_moneda: form.moneda,
+    p_monto: form.monto,
+    p_hasta_monto: form.hasta_monto,
+    p_facturacion_item: form.facturacion_item ? toDbString(form.facturacion_item) : '',
+    p_facturacion_descripcion: form.facturacion_descripcion ? toDbString(form.facturacion_descripcion) : '',
+    p_mora: form.mora,
+    p_impuesto: form.impuesto,
+    p_editable: form.editable,
+    p_activo: form.activo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo agregar el tipo de ingreso.' }
 
   return {}
 }
@@ -181,66 +120,36 @@ export async function updateTipoIngreso(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  // Verificar duplicado de nombre excluyendo el registro actual
-  const { data: dup } = await admin
-    .schema('cartera')
-    .from('t_tipo_ingreso')
-    .select('codigo')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('nombre', toDbString(form.nombre))
-    .neq('codigo', codigo)
-    .maybeSingle()
-  if (dup) return { error: 'Ya existe un tipo ingreso con ese nombre en este proyecto.' }
-
-  const now = new Date().toISOString()
-  // empresa y proyecto son readonly tras creación — no se incluyen en el payload
-  const payload: Omit<TipoIngresoForm, 'empresa' | 'proyecto'> & { modifico_usuario: string | null; modifico_fecha: string } = {
-    nombre: toDbString(form.nombre),
-    etiqueta: stripAccents(form.etiqueta),
-    forma_pago: form.forma_pago,
-    moneda: form.moneda,
-    monto: form.monto,
-    hasta_monto: form.hasta_monto,
-    facturacion_item: form.facturacion_item ? toDbString(form.facturacion_item) : '',
-    facturacion_descripcion: form.facturacion_descripcion ? toDbString(form.facturacion_descripcion) : '',
-    mora: form.mora,
-    impuesto: form.impuesto,
-    editable: form.editable,
-    activo: form.activo,
-    modifico_usuario: auditUser.userId,
-    modifico_fecha: now,
-  }
-
-  let query = admin
-    .schema('cartera')
-    .from('t_tipo_ingreso')
-    .update(payload)
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0))
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
-
-  await writeAudit({
-    operacion: 'UPDATE',
-    cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: null,
-    datoDespues: payload as Record<string, unknown>,
-    ...auditUser,
+  }
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_tipo_ingreso', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_nombre: toDbString(form.nombre),
+    p_etiqueta: stripAccents(form.etiqueta),
+    p_forma_pago: form.forma_pago,
+    p_moneda: form.moneda,
+    p_monto: form.monto,
+    p_hasta_monto: form.hasta_monto,
+    p_facturacion_item: form.facturacion_item ? toDbString(form.facturacion_item) : '',
+    p_facturacion_descripcion: form.facturacion_descripcion ? toDbString(form.facturacion_descripcion) : '',
+    p_mora: form.mora,
+    p_impuesto: form.impuesto,
+    p_editable: form.editable,
+    p_activo: form.activo,
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: TipoIngreso } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo actualizar el tipo de ingreso.' }
 
-  return { row: data[0] as TipoIngreso }
+  return { row: result.row }
 }
 
 export async function deleteTipoIngreso(
