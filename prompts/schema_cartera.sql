@@ -522,8 +522,8 @@ CREATE TABLE IF NOT EXISTS cartera.t_parametros_promesa (
   condiciones_mora          smallint      NOT NULL DEFAULT 0,
   version                   integer       NOT NULL DEFAULT 0,
   estado                    smallint      NOT NULL DEFAULT 0,
-  usuario_agrego            uuid          NOT NULL,
-  fecha_agrego              timestamptz   NOT NULL DEFAULT now(),
+  agrego_usuario            uuid          NOT NULL,
+  agrego_fecha              timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (empresa, proyecto, promesa, version)
 );
 
