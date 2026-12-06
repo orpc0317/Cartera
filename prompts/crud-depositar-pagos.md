@@ -60,10 +60,10 @@ TransaccionBancaria {
   valor:                     numeric(18,2) -- calculado: suma de monto de todos los recibos del detalle
   estado:                    smallint      -- hardcoded: 1
   origen:                    smallint      -- hardcoded: 1 (sistema)
-  usuario_agrego:            uuid          -- audit, del usuario autenticado
-  fecha_agrego:              timestamptz   -- audit, now()
-  usuario_modifico:          uuid          -- audit, del usuario autenticado
-  fecha_modifico:            timestamptz   -- audit, now()
+  agrego_usuario:            uuid          -- audit, del usuario autenticado
+  agrego_fecha:              timestamptz   -- audit, now()
+  modifico_usuario:          uuid          -- audit, del usuario autenticado
+  modifico_fecha:            timestamptz   -- audit, now()
   -- Campos no utilizados en esta operación (dejar en default 0 / NULL):
   --   partida, valor_en_letras, tipo_saldo, en_circulacion, a_nombre_de,
   --   comentario, fecha_conciliacion, tasa_cambio, cuenta_transferencia,

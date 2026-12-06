@@ -351,7 +351,7 @@ La acción conserva `requirePermiso` como primera instrucción y `getCuentaActiv
 
 La función es `SECURITY DEFINER`, con `search_path` fijo, `REVOKE` de `PUBLIC` y `GRANT` solo a `service_role`. Devuelve `jsonb` `{ ok, error }`. Un `BEGIN` / `EXCEPTION` envuelve todo el cuerpo: un rechazo anterior a la primera escritura puede hacer `RETURN`; después de escribir, el fallo hace `RAISE` para que el bloque se deshaga. El `INSERT` en `t_audit_log` (`operacion = 'DELETE'`, `datos_antes` = la fila, `datos_despues` = `{ comentario }`) va dentro de ese bloque. La acción no llama `writeAudit` para esa baja.
 
-Lock. La columna no se renombra en este cambio. Catálogos y promesa comparan `modifico_fecha`. En lote el tipo es `timestamp` sin zona horaria. La transacción bancaria compara `fecha_modifico`. La función usa `IS DISTINCT FROM` antes de escribir y repite la columna en el `WHERE` del `DELETE`. Tasa de cambio y documento de promesa no tienen esa columna: el control es `FOR UPDATE` y el rechazo si la fila ya no está.
+Lock. La columna no se renombra en este cambio. Catálogos y promesa comparan `modifico_fecha`. En lote el tipo es `timestamp` sin zona horaria. La transacción bancaria compara `modifico_fecha`. La función usa `IS DISTINCT FROM` antes de escribir y repite la columna en el `WHERE` del `DELETE`. Tasa de cambio y documento de promesa no tienen esa columna: el control es `FOR UPDATE` y el rechazo si la fila ya no está.
 
 La confirmación de la pantalla pide `Comentario`. El botón Eliminar queda deshabilitado mientras está vacío. El texto se guarda en mayúsculas y sin tildes, con tope de 255. El JSX está en `.cursor/skills/crud-screen/references/modal.md` § K.
 

@@ -422,7 +422,7 @@ export function PagoCuotasClient({
         cuotas: planPago.cuotas.map((c) => ({
           tipo_cuota:     c.tipo_cuota,
           cuota:          c.cuota,
-          fecha_modifico: c.fecha_modifico,
+          modifico_fecha: c.modifico_fecha,
         })),
       })
 

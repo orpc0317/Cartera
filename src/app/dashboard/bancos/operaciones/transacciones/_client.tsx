@@ -480,7 +480,7 @@ export function TransaccionesBancariasClient({
         anularTarget.proyecto,
         anularTarget.cuenta_bancaria,
         anularTarget.numero_transaccion,
-        anularTarget.fecha_modifico ?? '',
+        anularTarget.modifico_fecha ?? '',
         anularComentario.trim(),
       )
       if (result.error) {
@@ -505,7 +505,7 @@ export function TransaccionesBancariasClient({
         eliminarTarget.proyecto,
         eliminarTarget.cuenta_bancaria,
         eliminarTarget.numero_transaccion,
-        eliminarTarget.fecha_modifico ?? '',
+        eliminarTarget.modifico_fecha ?? '',
         eliminarComentario,
       )
       if (result.error) {

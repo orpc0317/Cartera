@@ -81,7 +81,7 @@ export async function getTransaccionesBancarias(
   let consulta = admin
     .schema('cartera')
     .from('v_transaccion_bancaria_lista')
-    .select('empresa, proyecto, cuenta_bancaria, numero_transaccion, tipo_transaccion, fecha, numero_documento, valor, estado, origen, a_nombre_de, comentario, partida, tipo_saldo, en_circulacion, fecha_conciliacion, tasa_cambio, cuenta_transferencia, transaccion_transferencia, usuario_agrego, fecha_agrego, usuario_modifico, fecha_modifico, empresa_nombre, proyecto_nombre, cuenta_bancaria_nombre')
+    .select('empresa, proyecto, cuenta_bancaria, numero_transaccion, tipo_transaccion, fecha, numero_documento, valor, estado, origen, a_nombre_de, comentario, partida, tipo_saldo, en_circulacion, fecha_conciliacion, tasa_cambio, cuenta_transferencia, transaccion_transferencia, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha, empresa_nombre, proyecto_nombre, cuenta_bancaria_nombre')
     .eq('cuenta', acceso.cuenta)
     .gte('fecha', desde)
   if (filtros.fechaHasta) consulta = consulta.lte('fecha', filtros.fechaHasta)
@@ -112,7 +112,7 @@ export async function obtenerTransaccionBancaria(
   let consulta = admin
     .schema('cartera')
     .from('t_transaccion_bancaria')
-    .select('empresa, proyecto, cuenta_bancaria, numero_transaccion, tipo_transaccion, fecha, numero_documento, valor, estado, origen, a_nombre_de, comentario, partida, tipo_saldo, en_circulacion, fecha_conciliacion, tasa_cambio, cuenta_transferencia, transaccion_transferencia, usuario_agrego, fecha_agrego, usuario_modifico, fecha_modifico')
+    .select('empresa, proyecto, cuenta_bancaria, numero_transaccion, tipo_transaccion, fecha, numero_documento, valor, estado, origen, a_nombre_de, comentario, partida, tipo_saldo, en_circulacion, fecha_conciliacion, tasa_cambio, cuenta_transferencia, transaccion_transferencia, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
     .eq('cuenta', alcance.cuenta)
     .eq('empresa', empresa)
     .eq('cuenta_bancaria', cuentaBancaria)
