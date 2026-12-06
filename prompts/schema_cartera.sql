@@ -142,7 +142,7 @@ CREATE TABLE IF NOT EXISTS cartera.t_cuenta (
   name                varchar(100)  NOT NULL,
   correo              varchar(100)  NOT NULL,
   activo              smallint      NOT NULL DEFAULT 0,
-  fecha_agrego        timestamptz   NOT NULL DEFAULT '1900-01-01 00:00:00+00',
+  agrego_fecha        timestamptz   NOT NULL DEFAULT '1900-01-01 00:00:00+00',
   PRIMARY KEY (id)
 );
 
@@ -310,10 +310,10 @@ CREATE TABLE IF NOT EXISTS cartera.t_factura (
   anular_gface              smallint      NOT NULL DEFAULT 0,
   anulada_nc                smallint      NOT NULL DEFAULT 0,
   estado                    smallint      NOT NULL DEFAULT 0,
-  usuario_agrego            uuid          NOT NULL,
-  fecha_agrego              timestamptz   NOT NULL DEFAULT now(),
-  usuario_modifico          uuid          NOT NULL,
-  fecha_modifico            timestamptz   NOT NULL DEFAULT now(),
+  agrego_usuario            uuid          NOT NULL,
+  agrego_fecha              timestamptz   NOT NULL DEFAULT now(),
+  modifico_usuario          uuid          NOT NULL,
+  modifico_fecha            timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (empresa, proyecto, serie, factura)
 );
 
@@ -557,6 +557,7 @@ CREATE TABLE IF NOT EXISTS cartera.t_plan_pago (
   mora_pagado         numeric(18,2) NOT NULL DEFAULT 0,
   otros               numeric(18,2) NOT NULL DEFAULT 0,
   estado              smallint      NOT NULL DEFAULT 0,
+  modifico_fecha      timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (empresa, proyecto, promesa, tipo_cuota, cuota)
 );
 
@@ -762,10 +763,10 @@ CREATE TABLE IF NOT EXISTS cartera.t_servicio (
   unidad_medida       varchar(5)    NOT NULL,
   tipo_item           smallint      NOT NULL DEFAULT 0,
   activo              smallint      NOT NULL DEFAULT 0,
-  usuario_agrego      uuid          NOT NULL,
-  fecha_agrego        timestamptz   NOT NULL DEFAULT now(),
-  usuario_modifico    uuid          NOT NULL,
-  fecha_modifico      timestamptz   NOT NULL DEFAULT now(),
+  agrego_usuario      uuid          NOT NULL,
+  agrego_fecha        timestamptz   NOT NULL DEFAULT now(),
+  modifico_usuario    uuid          NOT NULL,
+  modifico_fecha      timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (empresa, proyecto, codigo)
 );
 
@@ -835,10 +836,10 @@ CREATE TABLE IF NOT EXISTS cartera.t_transaccion_bancaria (
   cuenta_transferencia      integer       NOT NULL DEFAULT 0,
   transaccion_transferencia varchar(11)   NULL,
   estado                    smallint      NOT NULL DEFAULT 0,
-  usuario_agrego            uuid          NOT NULL,
-  fecha_agrego              timestamptz   NOT NULL DEFAULT now(),
-  usuario_modifico          uuid          NOT NULL,
-  fecha_modifico            timestamptz   NOT NULL DEFAULT now(),
+  agrego_usuario            uuid          NOT NULL,
+  agrego_fecha              timestamptz   NOT NULL DEFAULT now(),
+  modifico_usuario          uuid          NOT NULL,
+  modifico_fecha            timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (cuenta, empresa, proyecto, cuenta_bancaria, numero_transaccion)
 );
 

@@ -335,8 +335,8 @@ export type TransaccionBancaria = {
   tasa_cambio?: number | null
   cuenta_transferencia?: number | null
   transaccion_transferencia?: string | null
-  usuario_agrego?: string | null
-  fecha_agrego?: string | null
-  usuario_modifico?: string | null
-  fecha_modifico?: string | null
+  agrego_usuario?: string | null
+  agrego_fecha?: string | null
+  modifico_usuario?: string | null
+  modifico_fecha?: string | null
 }

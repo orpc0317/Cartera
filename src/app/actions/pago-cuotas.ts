@@ -125,7 +125,7 @@ export async function getCuotasPendientes(
         otros,
         saldo_mora:  saldoMora,
         saldo_total: saldoCuota + saldoOtrosTotal + saldoMora,
-        fecha_modifico: c.fecha_modifico,
+        modifico_fecha: c.modifico_fecha,
       }
     })
 
