@@ -414,7 +414,7 @@ ver § R. Pantalla de referencia: `promesas/promesas/_client.tsx`.
 
 Mostrar en **todas** las pantallas CRUD. Permite ver el historial completo de INSERT/UPDATE/DELETE de un registro.
 
-> **Requisito del lado del servidor:** el alta graba el historial dentro de `fn_agregar_*` y la baja dentro de `fn_eliminar_*`. El cambio llama a `writeAudit`. El detalle está en `.cursor/rules/server-actions.mdc`.
+> **Requisito del lado del servidor:** el alta graba el historial dentro de `fn_agregar_*`, el cambio dentro de `fn_actualizar_*` y la baja dentro de `fn_eliminar_*`. El detalle está en `.cursor/rules/server-actions.mdc`.
 
 ### Import
 

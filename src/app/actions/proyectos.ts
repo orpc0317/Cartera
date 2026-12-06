@@ -28,33 +28,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 const COLUMNAS_PROYECTO = 'cuenta, empresa, codigo, nombre, direccion_pais, direccion_departamento, direccion_municipio, direccion, codigo_postal, telefono1, telefono2, mora_automatica, fijar_parametros_mora, forma_mora, interes_mora, fijo_mora, mora_enganche, dias_gracia, dias_afectos, inicio_calculo_mora, calcular_mora_antes, minimo_mora, minimo_abono_capital, inicio_abono_capital_estricto, promesa_vencida, promesa_correlativo, visibilidad_ventas, visibilidad_cobros, logo_url, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha'
 
 type FilaProyecto = Omit<Proyecto, 'moneda'>
@@ -220,18 +193,11 @@ export async function updateProyecto(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, codigo)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_proyecto')
-    .select(COLUMNAS_PROYECTO)
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('codigo', codigo)
-    .single()
-
-  const now = new Date().toISOString()
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
+  const auditUser = await getAuditUser()
+  const lectura = await clienteDatos()
 
   const STR_FIELDS = ['nombre', 'direccion_pais', 'direccion_departamento', 'direccion_municipio', 'direccion', 'codigo_postal'] as const
   const normalized: Partial<ProyectoForm> = { ...form }
@@ -241,50 +207,49 @@ export async function updateProyecto(
     }
   }
 
-  // Validar nombre duplicado dentro de la misma empresa (excluyendo el registro actual)
-  if (normalized.nombre) {
-    const { data: existente } = await admin
-      .schema('cartera')
-      .from('t_proyecto')
-      .select('codigo')
-      .eq('cuenta', cuenta)
-      .eq('empresa', empresa)
-      .eq('nombre', normalized.nombre)
-      .neq('codigo', codigo)
-      .maybeSingle()
-    if (existente) return { error: 'Ya existe un proyecto con ese nombre en esta empresa.' }
-  }
-
-  const { moneda: _moneda, ...proyectoPayload } = normalized
-  const predeterminada = await monedaPredeterminada(admin, cuenta, empresa, codigo)
+  const predeterminada = await monedaPredeterminada(lectura, cuenta, empresa, codigo)
   if (predeterminada.error) return { error: predeterminada.error }
 
-  let query = admin
-    .schema('cartera')
-    .from('t_proyecto')
-    .update({ ...proyectoPayload, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
-    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
-  }
-
-  await writeAudit({
-    tabla: 't_proyecto', operacion: 'UPDATE', cuenta,
-    registroId: { empresa, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: data?.[0] as Record<string, unknown> | null,
-    ...auditUser,
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_proyecto', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_codigo: codigo,
+    p_nombre: normalized.nombre ?? '',
+    p_direccion_pais: normalized.direccion_pais ?? '',
+    p_direccion_departamento: normalized.direccion_departamento ?? '',
+    p_direccion_municipio: normalized.direccion_municipio ?? '',
+    p_direccion: normalized.direccion ?? '',
+    p_codigo_postal: normalized.codigo_postal ?? '',
+    p_telefono1: normalized.telefono1 ?? '',
+    p_telefono2: normalized.telefono2 ?? '',
+    p_mora_automatica: normalized.mora_automatica ?? 0,
+    p_fijar_parametros_mora: normalized.fijar_parametros_mora ?? 0,
+    p_forma_mora: normalized.forma_mora ?? 0,
+    p_interes_mora: normalized.interes_mora ?? 0,
+    p_fijo_mora: normalized.fijo_mora ?? 0,
+    p_mora_enganche: normalized.mora_enganche ?? 0,
+    p_dias_gracia: normalized.dias_gracia ?? 0,
+    p_dias_afectos: normalized.dias_afectos ?? 0,
+    p_inicio_calculo_mora: normalized.inicio_calculo_mora || null,
+    p_calcular_mora_antes: normalized.calcular_mora_antes ?? 0,
+    p_minimo_mora: normalized.minimo_mora ?? 0,
+    p_minimo_abono_capital: normalized.minimo_abono_capital ?? 0,
+    p_inicio_abono_capital_estricto: normalized.inicio_abono_capital_estricto || null,
+    p_promesa_vencida: normalized.promesa_vencida ?? 0,
+    p_promesa_correlativo: normalized.promesa_correlativo ?? 0,
+    p_visibilidad_ventas: normalized.visibilidad_ventas ?? 0,
+    p_visibilidad_cobros: normalized.visibilidad_cobros ?? 0,
+    p_logo_url: normalized.logo_url ?? '',
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: FilaProyecto } | null
+  if (!result?.ok || !result.row) return { error: result?.error ?? 'No se pudo actualizar el proyecto.' }
 
   revalidatePath('/dashboard/proyectos/proyectos')
-  return { row: conMoneda(data[0] as FilaProyecto, predeterminada.moneda ?? '') }
+  return { row: conMoneda(result.row, predeterminada.moneda ?? '') }
 }
 
 export async function deleteProyecto(
@@ -473,40 +438,19 @@ export async function toggleProyectoMonedaActivo(
   if (alcance) return alcance
   const cuenta = await getCuentaActiva()
   if (!cuenta) return { error: 'Sesión no válida.' }
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: row } = await admin
-    .schema('cartera')
-    .from('t_proyecto_moneda')
-    .select('cuenta, empresa, proyecto, moneda, predeterminado, activo, agrego_usuario, agrego_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('moneda', moneda)
-    .maybeSingle()
-
-  if (!row) return { error: 'Moneda no encontrada en el proyecto.' }
-  if (nuevoActivo === 0 && row.predeterminado === 1)
-    return { error: 'No se puede desactivar la moneda predeterminada del proyecto.' }
-
-  const { error } = await admin
-    .schema('cartera')
-    .from('t_proyecto_moneda')
-    .update({ activo: nuevoActivo })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('moneda', moneda)
-
-  if (error) return { error: error.message }
-
-  await writeAudit({
-    tabla: 't_proyecto_moneda', operacion: 'UPDATE', cuenta,
-    registroId: { empresa, proyecto, moneda },
-    datoAntes: row as Record<string, unknown>,
-    datoDespues: { ...row, activo: nuevoActivo } as Record<string, unknown>,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_proyecto_moneda', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_moneda: moneda,
+    p_activo: nuevoActivo,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo actualizar la moneda.' }
 
   revalidatePath('/dashboard/proyectos/proyectos')
   return {}

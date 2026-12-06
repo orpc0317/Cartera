@@ -27,33 +27,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 // ─── Lectura ───────────────────────────────────────────────────────────────
 
 export async function getVendedores(empresa?: number, proyecto?: number): Promise<(Vendedor & NombresVer)[]> {
@@ -93,11 +66,6 @@ export async function obtenerVendedor(
 }
 
 // ─── Crear ─────────────────────────────────────────────────────────────────
-
-function coordinadorEnCero<T extends { coordinador?: number | null }>(form: T): T {
-  if (form.coordinador === null) return { ...form, coordinador: 0 }
-  return form
-}
 
 export async function createVendedor(form: VendedorForm): Promise<{ error?: string }> {
   const cuenta = await getCuentaActiva()
@@ -141,62 +109,28 @@ export async function updateVendedor(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_vendedor')
-    .select('cuenta, empresa, proyecto, codigo, nombre, coordinador, userid, activo, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-    .single()
-
-  const now = new Date().toISOString()
-
-  // Validar nombre duplicado dentro del mismo proyecto (excluyendo el registro actual)
-  if (form.nombre) {
-    const { data: existente } = await admin
-      .schema('cartera')
-      .from('t_vendedor')
-      .select('codigo')
-      .eq('cuenta', cuenta)
-      .eq('empresa', empresa)
-      .eq('proyecto', proyecto)
-      .ilike('nombre', (form.nombre as string).trim())
-      .neq('codigo', codigo)
-      .maybeSingle()
-    if (existente) return { error: 'Ya existe un vendedor con ese nombre en este proyecto.' }
-  }
-
-  let query = admin
-    .schema('cartera')
-    .from('t_vendedor')
-    .update({ ...coordinadorEnCero(form), modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
-
-  await writeAudit({
-    tabla: 't_vendedor', operacion: 'UPDATE', cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: data?.[0] as Record<string, unknown> | null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_vendedor', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_nombre: form.nombre ?? '',
+    p_coordinador: form.coordinador ?? 0,
+    p_activo: form.activo ?? 0,
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: Vendedor } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo actualizar el vendedor.' }
 
   revalidatePath('/dashboard/promesas/vendedores')
-  return { row: data[0] as Vendedor }
+  return { row: result.row }
 }
 
 // ─── Eliminar ──────────────────────────────────────────────────────────────

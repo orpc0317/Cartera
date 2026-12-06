@@ -34,33 +34,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 // ─── Lectura ───────────────────────────────────────────────────────────────
 
 export async function getClientes(empresa?: number, proyecto?: number): Promise<(Cliente & NombresVer)[]> {
@@ -161,62 +134,38 @@ export async function updateCliente(
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
   if (!form.correo || !isValidEmail(form.correo)) return { error: form.correo ? 'El correo electrónico no tiene un formato válido.' : 'El correo electrónico es requerido.' }
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_cliente')
-    .select('cuenta, empresa, proyecto, codigo, nombre, direccion, direccion_pais, direccion_departamento, direccion_municipio, codigo_postal, telefono1, telefono2, correo, nombre_factura, identificacion_tributaria, tipo_identificacion, regimen_iva, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-    .single()
-
-  const now = new Date().toISOString()
-
-  // Validar nombre duplicado dentro del mismo proyecto (excluyendo el registro actual)
-  if (form.nombre) {
-    const { data: existente } = await admin
-      .schema('cartera')
-      .from('t_cliente')
-      .select('codigo')
-      .eq('cuenta', cuenta)
-      .eq('empresa', empresa)
-      .eq('proyecto', proyecto)
-      .ilike('nombre', (form.nombre as string).trim())
-      .neq('codigo', codigo)
-      .maybeSingle()
-    if (existente) return { error: 'Ya existe un cliente con ese nombre en este proyecto.' }
-  }
-
-  let query = admin
-    .schema('cartera')
-    .from('t_cliente')
-    .update({ ...form, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
-
-  await writeAudit({
-    tabla: 't_cliente', operacion: 'UPDATE', cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: data?.[0] as Record<string, unknown> | null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_cliente', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_nombre: form.nombre ?? '',
+    p_direccion: form.direccion ?? '',
+    p_direccion_pais: form.direccion_pais ?? '',
+    p_direccion_departamento: form.direccion_departamento ?? '',
+    p_direccion_municipio: form.direccion_municipio ?? '',
+    p_codigo_postal: form.codigo_postal ?? '',
+    p_telefono1: form.telefono1 ?? '',
+    p_telefono2: form.telefono2 ?? '',
+    p_correo: form.correo,
+    p_nombre_factura: form.nombre_factura ?? '',
+    p_identificacion_tributaria: form.identificacion_tributaria ?? '',
+    p_tipo_identificacion: form.tipo_identificacion ?? 0,
+    p_regimen_iva: form.regimen_iva ?? 0,
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: Cliente } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo actualizar el cliente.' }
 
   revalidatePath('/dashboard/promesas/clientes')
-  return { row: data[0] as Cliente }
+  return { row: result.row }
 }
 
 // ─── Eliminar ──────────────────────────────────────────────────────────────

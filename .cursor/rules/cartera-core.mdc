@@ -19,6 +19,7 @@ Archivos: `page.tsx` más `_client.tsx`, acciones en `src/app/actions/<entidad>.
 - Cliente de usuario por defecto. `admin.ts` solo cuando el uso esté justificado en el cambio.
 - Una función nueva `SECURITY DEFINER` en `cartera` fija `search_path` y revoca `EXECUTE` de `PUBLIC`. El snippet está en `.cursor/rules/server-actions.mdc`.
 - Una alta de pantalla no usa `.insert()`. Usa `cartera.fn_agregar_<entidad>`. El historial va dentro de esa función.
+- Un cambio de pantalla no usa `.update()`. Usa `cartera.fn_actualizar_<entidad>`. El lock y el historial van dentro de esa función.
 - Una baja de pantalla no usa `.delete()`. Usa `cartera.fn_eliminar_<entidad>`. El comentario, el lock y el historial van dentro de esa función.
 
 ## Datos en pantalla
@@ -39,7 +40,7 @@ Si el pedido es un CRUD de catálogo (`prompts/crud-*.md`, lista, modal, alta, c
 
 1. `npx tsc --noEmit` si se tocó TypeScript o TSX.
 2. `npx eslint` en los archivos tocados.
-3. En escrituras: `getCuentaActiva` importada desde `@/app/actions/permisos`, `requirePermiso` primero. Una alta llama `fn_agregar_*`: el historial queda dentro de la función. Un cambio llama `writeAudit` tras el éxito. Una baja llama `fn_eliminar_*`: el historial y el lock de `modifico_fecha` o `fecha_modifico` quedan dentro de la función. El detalle está en `.cursor/rules/server-actions.mdc`.
+3. En escrituras: `getCuentaActiva` importada desde `@/app/actions/permisos`, `requirePermiso` primero. Una alta llama `fn_agregar_*`: el historial queda dentro de la función. Un cambio llama `fn_actualizar_*`: el historial y el lock de `modifico_fecha` quedan dentro de la función. Una baja llama `fn_eliminar_*`: el historial y el lock de `modifico_fecha` o `fecha_modifico` quedan dentro de la función. El detalle está en `.cursor/rules/server-actions.mdc`.
 4. Comentarios JSX cerrados. Labels sin preposición ni artículo (`de`, `del`, `por`, `la`, `el`, `en`, `a`, `y`, `o`), como dice `.cursor/rules/ui-conventions.mdc`.
 5. Si el cambio se ve, recorrer el flujo en el navegador.
 6. Catálogo nuevo: `useCampoInvalido` como dice `.cursor/rules/crud-screens.mdc`, y `npx playwright test --project=definidas test/definidas/<entidad>.spec.ts` en verde.

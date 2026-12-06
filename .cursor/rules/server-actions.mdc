@@ -251,9 +251,11 @@ GRANT EXECUTE ON FUNCTION cartera.fn_nombre_funcion(...) TO service_role;
 
 ## writeAudit — historial del cambio
 
-Un cambio (`update*`) deja rastro en `cartera.t_audit_log` llamando a `writeAudit` **inmediatamente después** de que la mutación se confirme. **No existe ningún trigger de base de datos que haga esto automáticamente.** Sin esa llamada, el botón "Historial" (`.cursor/skills/crud-screen/references/modal.md § AF`) queda vacío para ese cambio.
+**No existe ningún trigger de base de datos que grabe el historial.** Sin la fila en `t_audit_log`, el botón "Historial" (`.cursor/skills/crud-screen/references/modal.md § AF`) queda vacío para esa operación.
 
-Un alta no usa `writeAudit`. La función `fn_agregar_*` graba la fila y el historial en la misma transacción. Una baja no usa `writeAudit`: lo graba `fn_eliminar_*`.
+Un alta no usa `writeAudit`. La función `fn_agregar_*` graba la fila y el historial en la misma transacción. Un cambio de catálogo no usa `writeAudit`: lo graba `fn_actualizar_*`. Una baja no usa `writeAudit`: lo graba `fn_eliminar_*`.
+
+`writeAudit` queda para un cambio que todavía no tiene función propia.
 
 ### Snippet (copiar en cada archivo de actions que no lo tenga ya — se duplica por archivo, no se comparte)
 
@@ -311,10 +313,10 @@ async function writeAudit(
   `src/lib/audit-codigos.ts` en el mismo cambio. El procedimiento está en
   `.cursor/skills/crud-screen/references/modal.md` § AF, "Nombres de los códigos".
 
-Un cambio que se delega a una función Postgres sigue llamando `writeAudit` desde la Server Action, salvo que esa función ya grabe `t_audit_log` en la misma transacción. `fn_crear_promesa` y `fn_crear_reserva` ya lo hacen: la acción no vuelve a escribir esa fila. Nunca pasar `datoDespues: null` para un cambio que sí ocurrió.
+Un cambio que se delega a una función Postgres no vuelve a llamar `writeAudit` si esa función ya graba `t_audit_log` en la misma transacción. `fn_actualizar_*`, `fn_crear_promesa` y `fn_crear_reserva` ya lo hacen. Nunca pasar `datoDespues: null` para un cambio que sí ocurrió.
 
 - `INSERT` de un alta: `datoAntes` null y `datoDespues` la fila creada. Lo escribe `fn_agregar_*`, no la acción.
-- `UPDATE`: `datoAntes` la fila anterior y `datoDespues` la fila nueva. Lo escribe `writeAudit`.
+- `UPDATE` de un catálogo: `datoAntes` la fila anterior y `datoDespues` la fila nueva. Lo escribe `fn_actualizar_*`, no la acción.
 - `DELETE` de una baja: `datoAntes` la fila y `datoDespues` `{ comentario }`. Lo escribe `fn_eliminar_*`.
 
 ---
@@ -326,6 +328,18 @@ Una alta de pantalla no ejecuta `.insert()` desde la Server Action. Llama `carte
 La acción conserva `requirePermiso` como primera instrucción y `getCuentaActiva`. La validación de formato (correo, campos requeridos, `toDbString`) se queda en la acción. El código automático, el duplicado y las filas que nacen juntas (proyecto, su moneda y su tasa inicial) van dentro de la función.
 
 La función es `SECURITY DEFINER`, con `search_path` fijo, `REVOKE` de `PUBLIC` y `GRANT` solo a `service_role`. Devuelve `jsonb` `{ ok, error }`. Un rechazo anterior a la primera escritura puede hacer `RETURN`. Después de escribir, el fallo cae en `EXCEPTION` y no se graba nada: ni la fila ni el historial. El `INSERT` en `t_audit_log` (`operacion = 'INSERT'`, `datos_antes` null, `datos_despues` la fila) va dentro de ese bloque. `registro_id` usa la misma llave que el Historial de la pantalla. La acción no llama `writeAudit` para esa alta.
+
+---
+
+## Actualizar — función e historial
+
+Un cambio de catálogo no ejecuta `.update()` desde la Server Action. Llama `cartera.fn_actualizar_<entidad>` con `createAdminClient()` (`service_role`). El script es `scripts/fn_actualizar_registros.sql`. Hay que correrlo en el SQL Editor de Supabase: sin la función, el cambio falla.
+
+La acción conserva `requirePermiso` como primera instrucción y `getCuentaActiva`. La validación de formato (correo, campos requeridos, `toDbString`) se queda en la acción. El duplicado, el lock de `modifico_fecha` y las filas que cambian juntas (una serie predeterminada apaga las demás del proyecto) van dentro de la función.
+
+La función es `SECURITY DEFINER`, con `search_path` fijo, `REVOKE` de `PUBLIC` y `GRANT` solo a `service_role`. Devuelve `jsonb` `{ ok, error, row }`. `row` es la fila nueva: la acción la devuelve en `{ row }` y el modal vuelve a Ver. Un rechazo anterior a la primera escritura puede hacer `RETURN`. Después de escribir, el fallo cae en `EXCEPTION` y no se graba nada: ni la fila ni el historial. El `INSERT` en `t_audit_log` (`operacion = 'UPDATE'`, `datos_antes` la fila anterior, `datos_despues` la fila nueva) va dentro de ese bloque. `registro_id` usa la misma llave que el Historial de la pantalla. La acción no llama `writeAudit` para ese cambio.
+
+Lock. La acción exige la fecha que la pantalla cargó. Si no llega, devuelve `Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.` y no llama la función. La función compara `modifico_fecha` con `IS DISTINCT FROM` antes de escribir y repite la columna en el `WHERE` del `UPDATE`. En lote el tipo es `timestamp` sin zona horaria. Un secreto vacío de GFACE (`token`, `certificado_contrasena`) conserva el valor guardado, y el historial no los incluye.
 
 ---
 
@@ -353,19 +367,19 @@ Every UPDATE guards against concurrent edits using `modifico_fecha` as a version
 export async function updateEntity(
   ..., form: EntityForm, lastModified?: string
 ): Promise<{ error?: string; row?: Entity }> {
-  const now = new Date().toISOString()
-  let query = admin.schema('cartera').from('t_entity')
-    .update({ ...form, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta).eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0))
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
-  // writeAudit...
-  return { row: data[0] as Entity }
+  }
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_entity', {
+    p_cuenta: cuenta,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
+  })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: Entity } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo actualizar el registro.' }
+  return { row: result.row }
 }
 ```
 

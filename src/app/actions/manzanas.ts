@@ -27,33 +27,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 export async function getManzanas(empresa?: number, proyecto?: number, fase?: number): Promise<(Manzana & NombresVer)[]> {
   const acceso = await leerAcceso()
   if (!acceso) return []
@@ -120,7 +93,7 @@ export async function createManzana(form: ManzanaForm): Promise<{ error?: string
 
 export async function updateManzana(
   empresa: number, proyecto: number, fase: number, codigo: string,
-  form: Partial<ManzanaForm>,
+  _form: Partial<ManzanaForm>,
   lastModified?: string,
 ): Promise<{ error?: string; row?: Manzana }> {
   const cuenta = await getCuentaActiva()
@@ -129,48 +102,26 @@ export async function updateManzana(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_manzana')
-    .select('cuenta, empresa, proyecto, fase, codigo, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('codigo', codigo)
-    .single()
-
-  const now = new Date().toISOString()
-  let query = admin
-    .schema('cartera')
-    .from('t_manzana')
-    .update({ ...form, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('fase', fase)
-    .eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
-
-  await writeAudit({
-    tabla: 't_manzana', operacion: 'UPDATE', cuenta,
-    registroId: { empresa, proyecto, fase, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: data?.[0] as Record<string, unknown> | null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_manzana', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_fase: fase,
+    p_codigo: codigo,
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: Manzana } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo actualizar la manzana.' }
 
   revalidatePath('/dashboard/proyectos/manzanas')
-  return { row: data[0] as Manzana }
+  return { row: result.row }
 }
 
 export async function deleteManzana(

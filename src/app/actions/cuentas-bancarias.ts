@@ -30,33 +30,6 @@ async function getAuditUser() {
   return { userId: user.id, email: user.email ?? null, nombre }
 }
 
-async function writeAudit(
-  opts: {
-    tabla: string
-    operacion: 'INSERT' | 'UPDATE' | 'DELETE'
-    cuenta: string
-    registroId: Record<string, unknown>
-    datoAntes: Record<string, unknown> | null
-    datoDespues: Record<string, unknown> | null
-    userId: string | null
-    email: string | null
-    nombre: string | null
-  },
-) {
-  const admin = createAdminClient()
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: opts.tabla,
-    operacion: opts.operacion,
-    cuenta: opts.cuenta,
-    registro_id: opts.registroId,
-    datos_antes: opts.datoAntes,
-    datos_despues: opts.datoDespues,
-    usuario_id: opts.userId,
-    usuario_email: opts.email,
-    usuario_nombre: opts.nombre,
-  })
-}
-
 // ─── Lectura ───────────────────────────────────────────────────────────────
 
 export async function getCuentasBancarias(
@@ -143,72 +116,30 @@ export async function updateCuentaBancaria(
   if (permCheck) return permCheck
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
-  const [auditUser, admin] = [await getAuditUser(), await clienteDatos()]
-
-  const { data: oldRow } = await admin
-    .schema('cartera')
-    .from('t_cuenta_bancaria')
-    .select('cuenta, empresa, proyecto, codigo, numero, nombre, banco, moneda, activo, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-    .single()
-
-  const now = new Date().toISOString()
-  const normalized = {
-    ...form,
-    numero: form.numero ? toDbString(form.numero) : undefined,
-    nombre: form.nombre ? toDbString(form.nombre) : undefined,
-  }
-
-  // Validar que la combinación banco + número de cuenta no se repita en el mismo proyecto (excluyendo el registro actual)
-  if (form.banco !== undefined || normalized.numero) {
-    const bancoVal = form.banco ?? oldRow?.banco
-    const numeroVal = normalized.numero ?? oldRow?.numero
-    if (bancoVal && numeroVal) {
-      const { data: existente } = await admin
-        .schema('cartera')
-        .from('t_cuenta_bancaria')
-        .select('codigo')
-        .eq('cuenta', cuenta)
-        .eq('empresa', empresa)
-        .eq('proyecto', proyecto)
-        .eq('banco', bancoVal)
-        .eq('numero', numeroVal)
-        .neq('codigo', codigo)
-        .maybeSingle()
-      if (existente) return { error: 'Ya existe una cuenta bancaria con ese banco y número en este proyecto.' }
-    }
-  }
-
-  let query = admin
-    .schema('cartera')
-    .from('t_cuenta_bancaria')
-    .update({ ...normalized, modifico_usuario: auditUser.userId, modifico_fecha: now })
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .eq('codigo', codigo)
-
-  if (lastModified) query = query.eq('modifico_fecha', lastModified)
-
-  const { error, data } = await query.select()
-  if (error) return { error: error.message }
-  if (lastModified && (!data || data.length === 0)) {
+  if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
-
-  await writeAudit({
-    tabla: 't_cuenta_bancaria', operacion: 'UPDATE', cuenta,
-    registroId: { empresa, proyecto, codigo },
-    datoAntes: oldRow as Record<string, unknown> | null,
-    datoDespues: data?.[0] as Record<string, unknown> | null,
-    ...auditUser,
+  const auditUser = await getAuditUser()
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_cuenta_bancaria', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_codigo: codigo,
+    p_banco: form.banco ?? 0,
+    p_numero: toDbString(form.numero ?? ''),
+    p_nombre: toDbString(form.nombre ?? ''),
+    p_moneda: form.moneda ?? '',
+    p_activo: form.activo ?? 0,
+    p_modifico_fecha: lastModified,
+    p_usuario: auditUser.userId,
   })
+  if (error) return { error: error.message }
+  const result = data as { ok: boolean; error?: string; row?: CuentaBancaria } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo actualizar la cuenta bancaria.' }
 
   revalidatePath('/dashboard/bancos/cuentas-bancarias')
-  return { row: data[0] as CuentaBancaria }
+  return { row: result.row }
 }
 
 export async function deleteCuentaBancaria(
