@@ -975,14 +975,17 @@ export function RenegociacionesClient({
                     </Button>
                   </div>
                 </SegmentCard>
-                {cargandoSaldo && (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Calculando saldos...
-                  </div>
-                )}
-                {saldo?.bloqueo && (
-                  <p className="text-sm text-destructive">{saldo.bloqueo}</p>
-                )}
+                <div className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground">
+                  {cargandoSaldo && (
+                    <>
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                      Calculando saldos...
+                    </>
+                  )}
+                  {!cargandoSaldo && saldo?.bloqueo && (
+                    <p className="text-destructive">{saldo.bloqueo}</p>
+                  )}
+                </div>
                 </div>
 
                 <div className="w-px self-stretch bg-primary/30" />
@@ -1013,8 +1016,7 @@ export function RenegociacionesClient({
                               return (
                                 <TableRow
                                   key={row.numero}
-                                  className={`cursor-pointer ${activa ? 'bg-sky-50 dark:bg-sky-950/30' : 'hover:bg-muted/40'}`}
-                                  onClick={() => elegirPromesa(row)}
+                                  className={activa ? 'bg-sky-50 dark:bg-sky-950/30' : undefined}
                                 >
                                   <TableCell className="font-mono text-xs">{row.numero}</TableCell>
                                   <TableCell>{row.cliente} - {row.cliente_nombre}</TableCell>
