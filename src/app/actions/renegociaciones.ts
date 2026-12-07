@@ -62,7 +62,8 @@ export async function buscarPromesasVigentes(
     .eq('empresa', empresa)
     .eq('proyecto', proyecto)
     .eq('estado', 1)
-    .order('numero')
+    .order('cliente_nombre', { ascending: true })
+    .order('numero', { ascending: true })
     .limit(50)
   if (numero != null) query = query.eq('numero', numero)
   if (texto) {
