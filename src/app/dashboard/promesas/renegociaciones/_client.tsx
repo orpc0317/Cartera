@@ -210,11 +210,12 @@ function grupoDe(saldos: RenegociacionLista['saldos'], clave: 'enganche' | 'fina
   }
 }
 
-function SaldoTabla({ enganche, financiamiento, total, moneda }: {
+function SaldoTabla({ enganche, financiamiento, total, moneda, marco = true }: {
   enganche: GrupoSaldo
   financiamiento: GrupoSaldo
   total: GrupoSaldo
   moneda: string
+  marco?: boolean
 }) {
   const filas: { label: string; grupo: GrupoSaldo; fuerte?: boolean }[] = [
     { label: 'Enganche', grupo: enganche },
@@ -222,7 +223,7 @@ function SaldoTabla({ enganche, financiamiento, total, moneda }: {
     { label: 'Total', grupo: total, fuerte: true },
   ]
   return (
-    <div className="overflow-x-auto rounded-xl border border-border/60">
+    <div className={marco ? 'overflow-x-auto rounded-xl border border-border/60' : 'overflow-x-auto'}>
       <Table>
         <TableHeader>
           <TableRow className="bg-muted/30 hover:bg-muted/30">
@@ -656,10 +657,10 @@ export function RenegociacionesClient({
   const labelCls = etiquetaCampo()
   const labelStyle = { fontSize: 'var(--ui-form-label)' }
 
-  function condicionesVigentes(c: SaldoRenegociacion['condiciones']) {
+  function condicionesActuales(c: SaldoRenegociacion['condiciones']) {
     const fijo = Number(c.fijo_mora) > 0
     return (
-      <SegmentCard label="CONDICIONES VIGENTES">
+      <SegmentCard label="CONDICIONES ACTUALES" icon={SlidersHorizontal}>
         <ViewField label="Forma Calculo" value={FORMAS_CALCULO[c.forma_financiamiento] ?? String(c.forma_financiamiento)} />
         <ViewField label="Interes Anual (%)" value={fmt(Number(c.interes_anual))} />
         <ViewField label="Plazo" value={String(c.plazo_financiamiento)} />
@@ -1139,16 +1140,26 @@ export function RenegociacionesClient({
                     )}
                     {saldo && (
                   <>
-                    <SaldoTabla
-                      moneda={moneda}
-                      enganche={saldo.enganche}
-                      financiamiento={saldo.financiamiento}
-                      total={saldo.total}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      El interes y la mora son los ya devengados. El interes de cuotas posteriores al corte queda fuera.
-                    </p>
-                    {condicionesVigentes(saldo.condiciones)}
+                    <div className="flex items-start gap-6">
+                      <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                        <SegmentCard label="SALDOS" icon={Receipt} bodyClassName="block overflow-hidden p-0">
+                          <SaldoTabla
+                            marco={false}
+                            moneda={moneda}
+                            enganche={saldo.enganche}
+                            financiamiento={saldo.financiamiento}
+                            total={saldo.total}
+                          />
+                          <p className="px-3 py-2 text-xs text-muted-foreground">
+                            El interes y la mora son los ya devengados. El interes de cuotas posteriores al corte queda fuera.
+                          </p>
+                        </SegmentCard>
+                      </div>
+                      <div className="w-px self-stretch bg-primary/30" />
+                      <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                        {condicionesActuales(saldo.condiciones)}
+                      </div>
+                    </div>
 
                     <SegmentCard label="NUEVO CAPITAL" bodyClassName="grid-cols-1">
                       <label className="flex items-center gap-2">
