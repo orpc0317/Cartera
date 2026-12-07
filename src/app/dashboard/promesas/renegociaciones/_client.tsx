@@ -862,12 +862,13 @@ export function RenegociacionesClient({
                 onValueChange={irAPaso}
                 maxIndice={activeTab === 'promesa' && !promesaIdentificada() ? 0 : wizard.maxIndice}
                 className="min-h-0 flex-1"
-                contenidoClassName="space-y-4"
+                navClassName={`-mx-4 border-b px-4 py-2 ${FRANJA_BLANCA}`}
+                contenidoClassName="space-y-4 pt-3"
               >
                 {activeTab === 'promesa' && (
                 <>
-                <div className="grid gap-3">
-                  <div className="grid gap-1">
+                <SegmentCard label="PROMESA" icon={Search} bodyClassName="grid-cols-6">
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="empresa" className={labelCls} style={labelStyle}>Empresa <RequiredMark /></Label>
                     <Select value={String(form.empresa || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
@@ -890,7 +891,7 @@ export function RenegociacionesClient({
                     </Select>
                     <MensajeCampo id="empresa" campo={campoInvalido} />
                   </div>
-                  <div className="grid gap-1">
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="proyecto" className={labelCls} style={labelStyle}>Proyecto <RequiredMark /></Label>
                     <Select value={String(form.proyecto || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
@@ -912,7 +913,24 @@ export function RenegociacionesClient({
                     </Select>
                     <MensajeCampo id="proyecto" campo={campoInvalido} />
                   </div>
-                  <div className="grid gap-1">
+                  <div className="col-span-2 grid gap-1">
+                    <Label htmlFor="filtro_cliente" className={labelCls} style={labelStyle}>Cliente</Label>
+                    <Input
+                      id="filtro_cliente"
+                      variant="l-border"
+                      value={filtroCliente}
+                      placeholder="Nombre o codigo de cliente"
+                      onChange={(e) => {
+                        limpiarCampoInvalido()
+                        setFiltroCliente(e.target.value)
+                        setResultados([])
+                        setBusquedaHecha(false)
+                        if (elegida) limpiarEleccion()
+                      }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
+                    />
+                  </div>
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="filtro_promesa" className={labelCls} style={labelStyle}>Promesa</Label>
                     <Input
                       id="filtro_promesa"
@@ -932,30 +950,7 @@ export function RenegociacionesClient({
                     />
                     <MensajeCampo id="filtro_promesa" campo={campoInvalido} />
                   </div>
-                  <div className="grid gap-1">
-                    <Label htmlFor="filtro_cliente" className={labelCls} style={labelStyle}>Cliente</Label>
-                    <Input
-                      id="filtro_cliente"
-                      variant="l-border"
-                      value={filtroCliente}
-                      placeholder="Nombre o codigo de cliente"
-                      onChange={(e) => {
-                        limpiarCampoInvalido()
-                        setFiltroCliente(e.target.value)
-                        setResultados([])
-                        setBusquedaHecha(false)
-                        if (elegida) limpiarEleccion()
-                      }}
-                      onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
-                    />
-                  </div>
-                  <div>
-                    <Button type="button" variant="outline" className="gap-1.5" onClick={() => void buscarVigentes()} disabled={buscando || form.proyecto === 0}>
-                      {buscando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-                      Buscar
-                    </Button>
-                  </div>
-                  <div className="grid max-w-xs gap-1">
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="fecha" className={labelCls} style={labelStyle}>Fecha <RequiredMark /></Label>
                     <Input
                       id="fecha"
@@ -977,13 +972,19 @@ export function RenegociacionesClient({
                     />
                     <MensajeCampo id="fecha" campo={campoInvalido} />
                   </div>
-                </div>
+                  <div className="col-span-2 flex items-end pb-1">
+                    <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => void buscarVigentes()} disabled={buscando || form.proyecto === 0}>
+                      {buscando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Search className="mr-1.5 h-3.5 w-3.5" />}
+                      Buscar
+                    </Button>
+                  </div>
+                </SegmentCard>
 
                 {busquedaHecha && resultados.length === 0 && (
                   <p className="text-sm text-muted-foreground">No hay promesas vigentes con esos criterios.</p>
                 )}
                 {resultados.length > 0 && (
-                  <div className="overflow-x-auto rounded-lg border border-border/60">
+                  <div className="overflow-x-auto rounded-lg border border-border/60 bg-popover">
                     <Table>
                       <TableHeader>
                         <TableRow className="bg-muted/30">
