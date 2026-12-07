@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
-  ChevronDown, ChevronUp, Download, Eye, History, List, Loader2, Plus, Receipt, Repeat, Search, Settings2, SlidersHorizontal, X,
+  ChevronDown, ChevronUp, Download, Eye, FileText, History, List, Loader2, Plus, Receipt, Repeat, Search, Settings2, SlidersHorizontal, User, X,
 } from 'lucide-react'
 import { buscarPromesasVigentes, createRenegociacion, getRenegociaciones, obtenerSaldoRenegociacion } from '@/app/actions/renegociaciones'
 import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
@@ -465,15 +465,6 @@ export function RenegociacionesClient({
     setBuscando(false)
     setResultados([])
     setBusquedaHecha(false)
-  }
-
-  function cambiarPromesa() {
-    setFiltroPromesa('')
-    setFiltroReferencia('')
-    setFiltroCliente('')
-    abandonarBusqueda()
-    limpiarEleccion()
-    wizard.reiniciar()
   }
 
   async function buscarVigentes() {
@@ -1090,22 +1081,50 @@ export function RenegociacionesClient({
                 </div>
                 )}
 
-                {activeTab !== 'promesa' && elegida && (
-                  <div className="flex items-start justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3">
-                    <div className="grid flex-1 gap-3 sm:grid-cols-4">
-                      <ViewField label="Promesa" value={String(elegida.numero)} />
-                      <ViewField label="Cliente" value={elegida.cliente ? `${elegida.cliente} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
-                      <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) || ''} />
-                      <ViewField label="Fecha" value={fmtDate(form.fecha)} />
-                    </div>
-                    <Button type="button" variant="outline" size="sm" onClick={cambiarPromesa} disabled={saving}>
-                      Cambiar Promesa
-                    </Button>
+                {activeTab === 'condiciones' && elegida && (
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <ViewField label="Promesa" value={String(elegida.numero)} />
+                    <ViewField label="Cliente" value={elegida.cliente ? `${elegida.cliente} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
+                    <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) || ''} />
+                    <ViewField label="Fecha" value={fmtDate(form.fecha)} />
                   </div>
                 )}
 
                 {activeTab === 'saldos' && (
                   <>
+                    {elegida && (
+                      <div className="flex items-start gap-6">
+                        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                          <SegmentCard label="PROMESA" icon={FileText}>
+                            <div className="col-span-2">
+                              <ViewField label="Empresa" value={empresaMap.get(form.empresa) ?? ''} />
+                            </div>
+                            <div className="col-span-2">
+                              <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? ''} />
+                            </div>
+                            <ViewField label="Promesa" value={String(elegida.numero)} />
+                            <ViewField label="Fecha" value={fmtDate(form.fecha)} />
+                          </SegmentCard>
+                        </div>
+                        <div className="w-px self-stretch bg-primary/30" />
+                        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                          <SegmentCard label="CLIENTE / LOTE" icon={User} bodyClassName="grid-cols-6">
+                            <div className="col-span-6">
+                              <ViewField label="Cliente" value={elegida.cliente ? `${elegida.cliente} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
+                            </div>
+                            <div className="col-span-2">
+                              <ViewField label="Fase" value={elegida.fase_nombre} />
+                            </div>
+                            <div className="col-span-2">
+                              <ViewField label="Manzana" value={elegida.manzana} />
+                            </div>
+                            <div className="col-span-2">
+                              <ViewField label="Lote" value={elegida.lote} />
+                            </div>
+                          </SegmentCard>
+                        </div>
+                      </div>
+                    )}
                     {cargandoSaldo && (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="h-4 w-4 animate-spin" /> Calculando saldos...
