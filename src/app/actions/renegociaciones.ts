@@ -212,6 +212,7 @@ export async function createRenegociacion(
   if (input.plazo < 1) return { error: 'El plazo debe ser mayor que cero.' }
   if (input.interesAnual < 0) return { error: 'El interes anual debe ser mayor o igual a cero.' }
   if (input.formaFinanciamiento !== 1) return { error: 'La forma de calculo no esta disponible.' }
+  if (!Number.isFinite(input.otros) || input.otros < 0) return { error: 'Otros debe ser mayor o igual a cero.' }
   if (input.fijoMora < 0 || input.fijoMora > 32767 || (input.fijoMora > 0 && !Number.isInteger(input.fijoMora))) {
     return { error: 'El monto de mora debe ser un numero entero.' }
   }
@@ -231,6 +232,7 @@ export async function createRenegociacion(
     p_incluye_capital: input.incluyeCapital ? 1 : 0,
     p_incluye_interes: input.incluyeInteres ? 1 : 0,
     p_incluye_mora: input.incluyeMora ? 1 : 0,
+    p_otros: input.otros,
     p_forma_financiamiento: input.formaFinanciamiento,
     p_interes_anual: input.interesAnual,
     p_plazo: input.plazo,

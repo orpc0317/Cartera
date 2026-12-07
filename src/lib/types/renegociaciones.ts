@@ -41,6 +41,7 @@ export type RenegociacionLista = {
     enganche?: GrupoSaldo
     financiamiento?: GrupoSaldo
     total?: GrupoSaldo
+    otros?: number
   } | null
   moneda: string
   manzana: string
@@ -100,6 +101,7 @@ export type RenegociacionInput = {
   incluyeCapital: boolean
   incluyeInteres: boolean
   incluyeMora: boolean
+  otros: number
   formaFinanciamiento: number
   interesAnual: number
   plazo: number

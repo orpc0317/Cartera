@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
-  ChevronDown, ChevronUp, Download, Eye, FileText, History, List, Loader2, Plus, Receipt, Repeat, Search, Settings2, SlidersHorizontal, User, X,
+  Banknote, ChevronDown, ChevronUp, Download, Eye, FileText, History, List, Loader2, Plus, Receipt, Repeat, Search, Settings2, SlidersHorizontal, User, X,
 } from 'lucide-react'
 import { buscarPromesasVigentes, createRenegociacion, getRenegociaciones, obtenerSaldoRenegociacion } from '@/app/actions/renegociaciones'
 import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
@@ -123,6 +123,7 @@ type FormState = {
   incluyeCapital: boolean
   incluyeInteres: boolean
   incluyeMora: boolean
+  otros: number
   formaFinanciamiento: number
   interesAnual: number
   plazo: number
@@ -142,6 +143,7 @@ const EMPTY_FORM: FormState = {
   incluyeCapital: true,
   incluyeInteres: true,
   incluyeMora: true,
+  otros: 0,
   formaFinanciamiento: 1,
   interesAnual: 0,
   plazo: 0,
@@ -256,12 +258,6 @@ function etiquetaCampo(className = '') {
   return `font-semibold tracking-wider text-muted-foreground ${className}`
 }
 
-function moraAplicable(next: SaldoRenegociacion) {
-  const fijo = Number(next.moraProyecto.fijo_mora)
-  if (next.moraEditable || !(fijo > 0 && !Number.isInteger(fijo))) return next.moraProyecto
-  return next.condiciones
-}
-
 export function RenegociacionesClient({
   iniciales, initialLimitReached, proyectos, empresas, puedeAgregar, userId,
 }: {
@@ -348,7 +344,7 @@ export function RenegociacionesClient({
   }
 
   const montoNuevo = saldo
-    ? nuevoSaldoCapital(saldo, form.incluyeCapital, form.incluyeInteres, form.incluyeMora)
+    ? nuevoSaldoCapital(saldo, form.incluyeCapital, form.incluyeInteres, form.incluyeMora, form.otros)
     : 0
   const preview = montoNuevo > 0 && form.plazo > 0 && form.fechaPago
     ? cuotaNivelada(montoNuevo, form.plazo, form.interesAnual, form.fechaPago)
@@ -361,7 +357,7 @@ export function RenegociacionesClient({
   function aplicarPrefill(next: SaldoRenegociacion) {
     if (prefillRef.current === next.condiciones.numero) return
     prefillRef.current = next.condiciones.numero
-    const mora = next.moraEditable ? next.condiciones : moraAplicable(next)
+    const mora = next.condiciones
     const fechaPromesaPago = fechaIso(next.condiciones.fecha_financiamiento)
     setForm((prev) => ({
       ...prev,
@@ -377,6 +373,7 @@ export function RenegociacionesClient({
       incluyeCapital: true,
       incluyeInteres: true,
       incluyeMora: true,
+      otros: 0,
     }))
   }
 
@@ -532,10 +529,6 @@ export function RenegociacionesClient({
       return
     }
     if (!promesaIdentificada()) return
-    if (id === 'condiciones' && montoNuevo <= 0) {
-      rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.', 'saldos')
-      return
-    }
     setActiveTab(id)
   }
 
@@ -551,10 +544,6 @@ export function RenegociacionesClient({
       wizard.siguiente()
       return
     }
-    if (montoNuevo <= 0) {
-      rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.', 'saldos')
-      return
-    }
     wizard.siguiente()
   }
 
@@ -564,22 +553,15 @@ export function RenegociacionesClient({
     if (!form.promesa) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
     if (!form.fecha) { rechazar('fecha', 'La fecha es requerida.', 'promesa'); return }
     if (saldo?.bloqueo) { rechazar('fecha', saldo.bloqueo, 'promesa'); return }
-    if (montoNuevo <= 0) { rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.', 'saldos'); return }
+    if (form.otros < 0) { rechazar('otros', 'Otros debe ser mayor o igual a cero.', 'condiciones'); return }
+    if (montoNuevo <= 0) { rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.', 'condiciones'); return }
     if (!form.fechaPago) { rechazar('fecha_pago', 'La fecha de pago es requerida.', 'condiciones'); return }
     if (form.fechaPago < form.fecha) { rechazar('fecha_pago', 'La fecha de pago no puede ser anterior a la renegociacion.', 'condiciones'); return }
     if (form.interesAnual < 0) { rechazar('interes_anual', 'El interes anual debe ser mayor o igual a cero.', 'condiciones'); return }
     if (!form.plazo || form.plazo < 1) { rechazar('plazo', 'El plazo debe ser mayor que cero.', 'condiciones'); return }
     if (!saldo?.condiciones.modifico_fecha) { toast.error('Recarga el saldo antes de guardar.'); return }
 
-    const origen = saldo.moraEditable ? null : moraAplicable(saldo)
-    const mora = origen ? {
-      ...form,
-      formaMora: origen.forma_mora,
-      interesMora: Number(origen.fijo_mora) > 0 ? 0 : Number(origen.interes_mora),
-      fijoMora: Number(origen.fijo_mora) > 0 ? Number(origen.fijo_mora) : 0,
-      diasGracia: origen.dias_gracia,
-      diasAfectos: origen.dias_afectos,
-    } : form
+    const mora = form
     if (mora.fijoMora > 0 && !Number.isInteger(mora.fijoMora)) {
       rechazar('fijo_mora', 'El monto de mora debe ser un numero entero.', 'condiciones')
       return
@@ -595,6 +577,7 @@ export function RenegociacionesClient({
       incluyeCapital: form.incluyeCapital,
       incluyeInteres: form.incluyeInteres,
       incluyeMora: form.incluyeMora,
+      otros: form.otros,
       formaFinanciamiento: form.formaFinanciamiento,
       interesAnual: form.interesAnual,
       plazo: form.plazo,
@@ -698,6 +681,97 @@ export function RenegociacionesClient({
           </SegmentCard>
         </div>
       </div>
+    )
+  }
+
+  function listaNuevoSaldo() {
+    if (!saldo) return null
+    const filas: { id: string; label: string; monto: number; marcado: boolean; onChange: (marcado: boolean) => void }[] = [
+      {
+        id: 'incluye_capital',
+        label: 'Saldo Capital',
+        monto: saldo.total.capital,
+        marcado: form.incluyeCapital,
+        onChange: (marcado) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, incluyeCapital: marcado })) },
+      },
+      {
+        id: 'incluye_interes',
+        label: 'Interes Devengado',
+        monto: saldo.total.interes,
+        marcado: form.incluyeInteres,
+        onChange: (marcado) => setForm((prev) => ({ ...prev, incluyeInteres: marcado })),
+      },
+      {
+        id: 'incluye_mora',
+        label: 'Mora Devengada',
+        monto: saldo.total.mora,
+        marcado: form.incluyeMora,
+        onChange: (marcado) => setForm((prev) => ({ ...prev, incluyeMora: marcado })),
+      },
+    ]
+    return (
+      <SegmentCard label="NUEVO SALDO" icon={Banknote} bodyClassName="block overflow-hidden p-0">
+        <Table scrollable={false}>
+          <TableHeader>
+            <TableRow className="bg-muted/30 hover:bg-muted/30">
+              <TableHead>Rubro</TableHead>
+              <TableHead className="text-right">Saldo</TableHead>
+              <TableHead className="text-center">Seleccionar</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filas.map((fila) => (
+              <TableRow key={fila.id}>
+                <TableCell>{fila.label}</TableCell>
+                <TableCell className="text-right tabular-nums">{fmt(fila.monto)}</TableCell>
+                <TableCell>
+                  <div className="flex justify-center">
+                    <Checkbox
+                      id={fila.id}
+                      checked={fila.marcado}
+                      aria-label={fila.label}
+                      onCheckedChange={(checked) => fila.onChange(checked === true)}
+                    />
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+            <TableRow>
+              <TableCell>Otros</TableCell>
+              <TableCell className="text-right">
+                <Input
+                  id="otros"
+                  variant="l-border"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  className="ml-auto w-28 text-right"
+                  value={form.otros}
+                  aria-invalid={campoInvalido?.id === 'otros' || undefined}
+                  onChange={(e) => {
+                    const texto = e.target.value
+                    const n = texto === '' ? 0 : Number(texto)
+                    const otros = Number.isFinite(n) ? n : 0
+                    setForm((prev) => ({ ...prev, otros }))
+                    if (otros < 0) rechazar('otros', 'Otros debe ser mayor o igual a cero.', 'condiciones')
+                    else if (campoInvalido?.id === 'otros') limpiarCampoInvalido()
+                  }}
+                />
+                <MensajeCampo id="otros" campo={campoInvalido} />
+              </TableCell>
+              <TableCell />
+            </TableRow>
+            <TableRow className="bg-muted/20">
+              <TableCell className="font-semibold">Gran Total</TableCell>
+              <TableCell className="text-right font-semibold tabular-nums">{moneda} {fmt(montoNuevo)}</TableCell>
+              <TableCell />
+            </TableRow>
+          </TableBody>
+        </Table>
+        <div className="px-3 pb-2">
+          <MensajeCampo id="incluye_capital" campo={campoInvalido} />
+        </div>
+      </SegmentCard>
     )
   }
 
@@ -891,6 +965,7 @@ export function RenegociacionesClient({
                   <ViewField label="Saldo Capital" value={viewTarget.incluye_capital === 1 ? fmt(Number(viewTarget.saldo_capital)) : 'No'} />
                   <ViewField label="Interes Devengado" value={viewTarget.incluye_interes === 1 ? fmt(Number(viewTarget.saldo_interes)) : 'No'} />
                   <ViewField label="Mora Devengada" value={viewTarget.incluye_mora === 1 ? fmt(Number(viewTarget.saldo_mora)) : 'No'} />
+                  <ViewField label="Otros" value={fmt(Number(viewTarget.saldos?.otros ?? 0))} />
                   <ViewField label="Nuevo Saldo" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.monto_financiamiento))}`} />
                 </SegmentCard>
                 <SegmentCard label="NUEVAS CONDICIONES">
@@ -1156,26 +1231,6 @@ export function RenegociacionesClient({
                         {condicionesActuales(saldo.condiciones)}
                       </div>
                     </div>
-
-                    <SegmentCard label="NUEVO CAPITAL" bodyClassName="grid-cols-1">
-                      <label className="flex items-center gap-2">
-                        <Checkbox id="incluye_capital" checked={form.incluyeCapital} onCheckedChange={(checked: boolean) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, incluyeCapital: checked === true })) }} />
-                        <span className={labelCls} style={labelStyle}>Saldo Capital</span>
-                        <span className="ml-auto tabular-nums text-sm">{fmt(saldo.total.capital)}</span>
-                      </label>
-                      <MensajeCampo id="incluye_capital" campo={campoInvalido} />
-                      <label className="flex items-center gap-2">
-                        <Checkbox checked={form.incluyeInteres} onCheckedChange={(checked: boolean) => setForm((prev) => ({ ...prev, incluyeInteres: checked === true }))} />
-                        <span className={labelCls} style={labelStyle}>Interes Devengado</span>
-                        <span className="ml-auto tabular-nums text-sm">{fmt(saldo.total.interes)}</span>
-                      </label>
-                      <label className="flex items-center gap-2">
-                        <Checkbox checked={form.incluyeMora} onCheckedChange={(checked: boolean) => setForm((prev) => ({ ...prev, incluyeMora: checked === true }))} />
-                        <span className={labelCls} style={labelStyle}>Mora Devengada</span>
-                        <span className="ml-auto tabular-nums text-sm">{fmt(saldo.total.mora)}</span>
-                      </label>
-                      <ViewField label="Nuevo Saldo" value={`${moneda} ${fmt(montoNuevo)}`} />
-                    </SegmentCard>
                   </>
                     )}
                   </>
@@ -1184,6 +1239,12 @@ export function RenegociacionesClient({
                 {activeTab === 'condiciones' && saldo && (
                   <>
                     {fichaPromesa()}
+                    <div className="flex items-start gap-6">
+                      <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                        {listaNuevoSaldo()}
+                      </div>
+                      <div className="w-px self-stretch bg-primary/30" />
+                      <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
                     <SegmentCard label="NUEVAS CONDICIONES">
                       <div className="grid gap-1">
                         <Label className={labelCls} style={labelStyle}>Forma Calculo</Label>
@@ -1270,8 +1331,10 @@ export function RenegociacionesClient({
                       </div>
                     </SegmentCard>
                     {!moraEditable && (
-                      <p className="text-xs text-muted-foreground">Los parametros de mora salen del proyecto y no se pueden cambiar aqui.</p>
+                      <p className="col-span-2 text-xs text-muted-foreground">Este proyecto no permite cambiar la mora.</p>
                     )}
+                      </div>
+                    </div>
                   </>
                 )}
               </FormWizard>

@@ -38,6 +38,7 @@ CREATE OR REPLACE FUNCTION cartera.fn_renegociar_promesa(
   p_incluye_capital smallint,
   p_incluye_interes smallint,
   p_incluye_mora smallint,
+  p_otros numeric,
   p_forma_financiamiento smallint,
   p_interes_anual numeric,
   p_plazo integer,
@@ -75,6 +76,7 @@ declare
   v_saldo_capital        numeric := 0;
   v_saldo_interes        numeric := 0;
   v_saldo_mora           numeric := 0;
+  v_otros                numeric := 0;
   v_n_eng                integer := 0;
   v_p_eng                integer := 0;
   v_n_fin                integer := 0;
@@ -128,6 +130,10 @@ begin
 
   if p_incluye_capital not in (0, 1) or p_incluye_interes not in (0, 1) or p_incluye_mora not in (0, 1) then
     return jsonb_build_object('ok', false, 'error', 'Indica que saldos entran al nuevo capital.');
+  end if;
+
+  if coalesce(p_otros, 0) < 0 then
+    return jsonb_build_object('ok', false, 'error', 'Otros debe ser mayor o igual a cero.');
   end if;
 
   select * into v_promesa
@@ -249,12 +255,15 @@ begin
       'capital', v_saldo_capital, 'interes', v_saldo_interes, 'mora', v_saldo_mora,
       'total', round(v_saldo_capital + v_saldo_interes + v_saldo_mora, 2),
       'pagadas', v_p_eng + v_p_fin, 'cuotas', v_n_eng + v_n_fin
-    )
+    ),
+    'otros', round(coalesce(p_otros, 0), 2)
   );
+  v_otros := round(coalesce(p_otros, 0), 2);
   v_monto := round(
     case when p_incluye_capital = 1 then v_saldo_capital else 0 end
     + case when p_incluye_interes = 1 then v_saldo_interes else 0 end
     + case when p_incluye_mora = 1 then v_saldo_mora else 0 end
+    + v_otros
   , 2);
 
   if v_monto <= 0 then
@@ -273,19 +282,11 @@ begin
   end if;
 
   if coalesce(v_fijar_mora, 0) = 0 then
-    if coalesce(v_fijo_mora, 0) <> trunc(coalesce(v_fijo_mora, 0)) then
-      v_forma_mora := coalesce(v_promesa.forma_mora, 0);
-      v_interes_mora := coalesce(v_promesa.interes_mora, 0);
-      v_fijo_mora := coalesce(v_promesa.fijo_mora, 0);
-      v_dias_gracia := coalesce(v_promesa.dias_gracia, 0);
-      v_dias_afectos := coalesce(v_promesa.dias_afectos, 0);
-    else
-      v_forma_mora := coalesce(v_forma_mora, 0);
-      v_interes_mora := coalesce(v_interes_mora, 0);
-      v_fijo_mora := coalesce(v_fijo_mora, 0);
-      v_dias_gracia := coalesce(v_dias_gracia, 0);
-      v_dias_afectos := coalesce(v_dias_afectos, 0);
-    end if;
+    v_forma_mora := coalesce(v_promesa.forma_mora, 0);
+    v_interes_mora := coalesce(v_promesa.interes_mora, 0);
+    v_fijo_mora := coalesce(v_promesa.fijo_mora, 0);
+    v_dias_gracia := coalesce(v_promesa.dias_gracia, 0);
+    v_dias_afectos := coalesce(v_promesa.dias_afectos, 0);
   else
     v_forma_mora := coalesce(p_forma_mora, 0);
     v_interes_mora := greatest(coalesce(p_interes_mora, 0), 0);
@@ -577,16 +578,23 @@ exception when others then
 end;
 $function$;
 
-REVOKE EXECUTE ON FUNCTION cartera.fn_renegociar_promesa(
+DROP FUNCTION IF EXISTS cartera.fn_renegociar_promesa(
   character varying, integer, integer, bigint, date, date,
   smallint, smallint, smallint, smallint, numeric, integer,
+  smallint, numeric, numeric, integer, smallint,
+  timestamp with time zone, uuid
+);
+
+REVOKE EXECUTE ON FUNCTION cartera.fn_renegociar_promesa(
+  character varying, integer, integer, bigint, date, date,
+  smallint, smallint, smallint, numeric, smallint, numeric, integer,
   smallint, numeric, numeric, integer, smallint,
   timestamp with time zone, uuid
 ) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION cartera.fn_renegociar_promesa(
   character varying, integer, integer, bigint, date, date,
-  smallint, smallint, smallint, smallint, numeric, integer,
+  smallint, smallint, smallint, numeric, smallint, numeric, integer,
   smallint, numeric, numeric, integer, smallint,
   timestamp with time zone, uuid
 ) TO service_role;

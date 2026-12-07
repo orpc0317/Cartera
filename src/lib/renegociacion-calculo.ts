@@ -147,11 +147,14 @@ export function nuevoSaldoCapital(
   incluyeCapital: boolean,
   incluyeInteres: boolean,
   incluyeMora: boolean,
+  otros: number,
 ): number {
+  const extra = Number.isFinite(otros) && otros > 0 ? otros : 0
   return round2(
     (incluyeCapital ? saldos.total.capital : 0)
     + (incluyeInteres ? saldos.total.interes : 0)
-    + (incluyeMora ? saldos.total.mora : 0),
+    + (incluyeMora ? saldos.total.mora : 0)
+    + extra,
   )
 }
 
