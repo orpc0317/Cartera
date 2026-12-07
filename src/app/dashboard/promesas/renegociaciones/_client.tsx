@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
-  ChevronDown, ChevronUp, Download, Eye, History, Loader2, Plus, Repeat, Save, Search, Settings2, X,
+  ChevronDown, ChevronUp, Download, Eye, History, Loader2, Plus, Receipt, Repeat, Search, Settings2, SlidersHorizontal, X,
 } from 'lucide-react'
 import { createRenegociacion, getRenegociaciones, obtenerSaldoRenegociacion } from '@/app/actions/renegociaciones'
 import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/table'
 import { ViewField } from '@/components/ui/view-field'
 import { useCampoInvalido } from '@/lib/campo-invalido'
+import { FormWizard, useWizardNav, WizardAltaActions, type WizardStep } from '@/components/ui/form-wizard'
 import {
   LIST_BLOCK, LIST_HEAD, LIST_HEAD_BG, LIST_HEAD_LEFT, LIST_HEAD_RIGHT, LIST_SCROLLPORT, LIST_SHELL, LIST_THEAD,
 } from '@/lib/list-table'
@@ -39,6 +40,12 @@ import type { Empresa, Proyecto } from '@/lib/types/proyectos'
 import type { RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
 
 const FORMAS_CALCULO: Record<number, string> = { 1: 'Cuota Nivelada' }
+
+const PASOS_RENEGOCIACION: readonly WizardStep[] = [
+  { id: 'promesa', label: 'Identificar Promesa', icon: Search },
+  { id: 'saldos', label: 'Saldos', icon: Receipt },
+  { id: 'condiciones', label: 'Condiciones', icon: SlidersHorizontal },
+]
 
 const fmt = (n: number) =>
   Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -258,7 +265,7 @@ export function RenegociacionesClient({
   userId: string
 }) {
   const router = useRouter()
-  const { campoInvalido, rechazar, limpiarCampoInvalido } = useCampoInvalido()
+  const { activeTab, setActiveTab, campoInvalido, rechazar, limpiarCampoInvalido } = useCampoInvalido('promesa')
   const [filas, setFilas] = useState(iniciales)
   const [limitReached, setLimitReached] = useState(initialLimitReached)
   const [listaOrigen, setListaOrigen] = useState(iniciales)
@@ -268,6 +275,8 @@ export function RenegociacionesClient({
   const [cursorIdx, setCursorIdx] = useState<number | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [viewTarget, setViewTarget] = useState<RenegociacionLista | null>(null)
+  const esAlta = dialogOpen && !viewTarget
+  const wizard = useWizardNav(PASOS_RENEGOCIACION, activeTab, setActiveTab, esAlta)
   const [auditOpen, setAuditOpen] = useState(false)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [saldo, setSaldo] = useState<SaldoRenegociacion | null>(null)
@@ -294,6 +303,10 @@ export function RenegociacionesClient({
   const empresaMap = useMemo(() => new Map(empresas.map((e) => [e.codigo, e.nombre])), [empresas])
   const proyectoMap = useMemo(() => new Map(proyectos.map((p) => [`${p.empresa}-${p.codigo}`, p.nombre])), [proyectos])
   const proyectosFiltrados = useMemo(() => proyectos.filter((p) => p.empresa === form.empresa), [proyectos, form.empresa])
+  const promesaSeleccionada = useMemo(
+    () => promesas.find((p) => p.empresa === form.empresa && p.proyecto === form.proyecto && p.numero === form.promesa) ?? null,
+    [promesas, form.empresa, form.proyecto, form.promesa],
+  )
   const promesasFiltradas = useMemo(
     () => promesas.filter((p) => p.empresa === form.empresa && p.proyecto === form.proyecto && p.estado === 1),
     [promesas, form.empresa, form.proyecto],
@@ -390,6 +403,7 @@ export function RenegociacionesClient({
     setSaldo(null)
     setCargandoSaldo(false)
     setForm({ ...EMPTY_FORM, empresa, proyecto, fecha, fechaPago: fecha })
+    wizard.reiniciar()
     setDialogOpen(true)
   }
 
@@ -413,17 +427,62 @@ export function RenegociacionesClient({
     return textoFila(row)[key as keyof ReturnType<typeof textoFila>] ?? ''
   }
 
+  function promesaIdentificada() {
+    return Boolean(form.empresa && form.proyecto && form.promesa && form.fecha && saldo && !saldo.bloqueo && !cargandoSaldo)
+  }
+
+  function cambiarPromesa() {
+    prefillRef.current = 0
+    cargaRef.current += 1
+    setSaldo(null)
+    setCargandoSaldo(false)
+    setForm((prev) => ({ ...prev, promesa: 0 }))
+    wizard.reiniciar()
+  }
+
+  function irAPaso(id: string) {
+    if (id === activeTab) return
+    if (id === 'promesa') {
+      setActiveTab('promesa')
+      return
+    }
+    if (!promesaIdentificada()) return
+    if (id === 'condiciones' && montoNuevo <= 0) {
+      rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.', 'saldos')
+      return
+    }
+    setActiveTab(id)
+  }
+
+  function irSiguiente() {
+    if (activeTab === 'promesa') {
+      if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
+      if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
+      if (!form.promesa) { rechazar('promesa', 'Selecciona una promesa.', 'promesa'); return }
+      if (!form.fecha) { rechazar('fecha', 'La fecha es requerida.', 'promesa'); return }
+      if (cargandoSaldo || !saldo) { rechazar('promesa', 'Espera el calculo del saldo.', 'promesa'); return }
+      if (saldo.bloqueo) { rechazar('fecha', saldo.bloqueo, 'promesa'); return }
+      wizard.siguiente()
+      return
+    }
+    if (montoNuevo <= 0) {
+      rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.', 'saldos')
+      return
+    }
+    wizard.siguiente()
+  }
+
   async function handleSave() {
-    if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.'); return }
-    if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.'); return }
-    if (!form.promesa) { rechazar('promesa', 'Selecciona una promesa.'); return }
-    if (!form.fecha) { rechazar('fecha', 'La fecha es requerida.'); return }
-    if (saldo?.bloqueo) { rechazar('fecha', saldo.bloqueo); return }
-    if (!form.fechaPago) { rechazar('fecha_pago', 'La fecha de pago es requerida.'); return }
-    if (form.fechaPago < form.fecha) { rechazar('fecha_pago', 'La fecha de pago no puede ser anterior a la renegociacion.'); return }
-    if (form.interesAnual < 0) { rechazar('interes_anual', 'El interes anual debe ser mayor o igual a cero.'); return }
-    if (!form.plazo || form.plazo < 1) { rechazar('plazo', 'El plazo debe ser mayor que cero.'); return }
-    if (montoNuevo <= 0) { rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.'); return }
+    if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
+    if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
+    if (!form.promesa) { rechazar('promesa', 'Selecciona una promesa.', 'promesa'); return }
+    if (!form.fecha) { rechazar('fecha', 'La fecha es requerida.', 'promesa'); return }
+    if (saldo?.bloqueo) { rechazar('fecha', saldo.bloqueo, 'promesa'); return }
+    if (montoNuevo <= 0) { rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.', 'saldos'); return }
+    if (!form.fechaPago) { rechazar('fecha_pago', 'La fecha de pago es requerida.', 'condiciones'); return }
+    if (form.fechaPago < form.fecha) { rechazar('fecha_pago', 'La fecha de pago no puede ser anterior a la renegociacion.', 'condiciones'); return }
+    if (form.interesAnual < 0) { rechazar('interes_anual', 'El interes anual debe ser mayor o igual a cero.', 'condiciones'); return }
+    if (!form.plazo || form.plazo < 1) { rechazar('plazo', 'El plazo debe ser mayor que cero.', 'condiciones'); return }
     if (!saldo?.condiciones.modifico_fecha) { toast.error('Recarga el saldo antes de guardar.'); return }
 
     const mora = saldo.moraEditable ? form : {
@@ -435,7 +494,7 @@ export function RenegociacionesClient({
       diasAfectos: saldo.moraProyecto.dias_afectos,
     }
     if (mora.fijoMora > 0 && !Number.isInteger(mora.fijoMora)) {
-      rechazar('fijo_mora', 'El monto de mora debe ser un numero entero.')
+      rechazar('fijo_mora', 'El monto de mora debe ser un numero entero.', 'condiciones')
       return
     }
 
@@ -687,13 +746,17 @@ export function RenegociacionesClient({
                 <p className="text-xs text-muted-foreground">
                   {viewTarget
                     ? `Promesa ${viewTarget.promesa} · ${viewTarget.cliente_nombre || ''} · ${fmtDate(viewTarget.apartir_de)}`
-                    : 'Saldo al corte y nuevas condiciones del plan'}
+                    : activeTab === 'promesa'
+                      ? 'Empresa, proyecto, promesa y fecha del corte'
+                      : activeTab === 'saldos'
+                        ? 'Saldo al corte y capital a financiar'
+                        : 'Nuevas condiciones del plan'}
                 </p>
               </div>
             </div>
           </DialogHeader>
 
-          <div className="flex-1 space-y-4 overflow-y-auto py-3 pr-1">
+          <div className={viewTarget ? 'flex-1 space-y-4 overflow-y-auto py-3 pr-1' : 'flex min-h-0 flex-1 flex-col overflow-hidden py-2'}>
             {viewTarget ? (
               <>
                 <SaldoTabla
@@ -723,7 +786,16 @@ export function RenegociacionesClient({
                 </SegmentCard>
               </>
             ) : (
-              <>
+              <FormWizard
+                steps={PASOS_RENEGOCIACION}
+                value={activeTab}
+                onValueChange={irAPaso}
+                maxIndice={activeTab === 'promesa' && !promesaIdentificada() ? 0 : wizard.maxIndice}
+                className="min-h-0 flex-1"
+                contenidoClassName="space-y-4"
+              >
+                {activeTab === 'promesa' && (
+                <>
                 <div className="grid gap-3 sm:grid-cols-4">
                   <div className="grid gap-1">
                     <Label htmlFor="empresa" className={labelCls} style={labelStyle}>Empresa <RequiredMark /></Label>
@@ -813,16 +885,41 @@ export function RenegociacionesClient({
                   />
                   <MensajeCampo id="fecha" campo={campoInvalido} />
                 </div>
+                </>
+                )}
 
-                {cargandoSaldo && (
+                {activeTab === 'promesa' && cargandoSaldo && (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" /> Calculando saldos...
                   </div>
                 )}
+                {activeTab === 'promesa' && saldo?.bloqueo && (
+                  <p className="text-sm text-destructive">{saldo.bloqueo}</p>
+                )}
 
-                {saldo && (
+                {activeTab !== 'promesa' && promesaSeleccionada && (
+                  <div className="flex items-start justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3">
+                    <div className="grid flex-1 gap-3 sm:grid-cols-4">
+                      <ViewField label="Promesa" value={String(promesaSeleccionada.numero)} />
+                      <ViewField label="Cliente" value={promesaSeleccionada.cliente_nombre || ''} />
+                      <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) || ''} />
+                      <ViewField label="Fecha" value={fmtDate(form.fecha)} />
+                    </div>
+                    <Button type="button" variant="outline" size="sm" onClick={cambiarPromesa} disabled={saving}>
+                      Cambiar Promesa
+                    </Button>
+                  </div>
+                )}
+
+                {activeTab === 'saldos' && (
                   <>
-                    {saldo.bloqueo && <p className="text-sm text-destructive">{saldo.bloqueo}</p>}
+                    {cargandoSaldo && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Calculando saldos...
+                      </div>
+                    )}
+                    {saldo && (
+                  <>
                     <SaldoTabla
                       moneda={moneda}
                       enganche={saldo.enganche}
@@ -853,7 +950,13 @@ export function RenegociacionesClient({
                       </label>
                       <ViewField label="Nuevo Saldo" value={`${moneda} ${fmt(montoNuevo)}`} />
                     </SegmentCard>
+                  </>
+                    )}
+                  </>
+                )}
 
+                {activeTab === 'condiciones' && saldo && (
+                  <>
                     <SegmentCard label="NUEVAS CONDICIONES">
                       <div className="grid gap-1">
                         <Label className={labelCls} style={labelStyle}>Forma Calculo</Label>
@@ -884,7 +987,7 @@ export function RenegociacionesClient({
                       <ViewField label="Monto Cuota" value={preview ? fmt(preview.pmt) : ''} />
                       <ViewField label="Ultima Cuota" value={ultima ? fmt(ultima.capital + ultima.interes) : ''} />
                       <div className="grid gap-1">
-                        <Label className={etiquetaCampo(!moraEditable ? '' : '')} style={labelStyle}>Forma Mora</Label>
+                        <Label className={labelCls} style={labelStyle}>Forma Mora</Label>
                         <Select value={String(form.formaMora)} disabled={!moraEditable} onValueChange={(v) => setForm((prev) => ({ ...prev, formaMora: Number(v) }))}>
                           <SelectTrigger variant="l-border" className="w-full">
                             <SelectValue>{(v: string) => v === '1' ? 'Diario' : 'Mensual'}</SelectValue>
@@ -944,23 +1047,42 @@ export function RenegociacionesClient({
                     )}
                   </>
                 )}
-              </>
+              </FormWizard>
             )}
           </div>
 
           <DialogFooter className={`${FRANJA_BLANCA} -mx-4 -mb-4 border-t border-border/60 px-4 py-3`}>
-            {viewTarget && (
-              <Button type="button" variant="ghost" size="sm" className={`mr-auto ${CLASE_BOTON_MODAL}`} onClick={() => setAuditOpen(true)}>
-                <History className="h-4 w-4" /> Historial
-              </Button>
-            )}
-            <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setDialogOpen(false)} disabled={saving}>
-              <X className="h-4 w-4" /> {viewTarget ? 'Cerrar' : 'Cancelar'}
-            </Button>
-            {!viewTarget && (
-              <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={handleSave} disabled={saving || cargandoSaldo}>
-                <Save className="h-4 w-4" /> {saving ? 'Guardando...' : 'Guardar'}
-              </Button>
+            {viewTarget ? (
+              <>
+                <Button type="button" variant="ghost" size="sm" className={`mr-auto ${CLASE_BOTON_MODAL}`} onClick={() => setAuditOpen(true)}>
+                  <History className="h-4 w-4" /> Historial
+                </Button>
+                <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setDialogOpen(false)}>
+                  <X className="h-4 w-4" /> Cerrar
+                </Button>
+              </>
+            ) : (
+              <WizardAltaActions
+                nav={{ esPrimero: wizard.esPrimero, esUltimo: wizard.esUltimo, anterior: wizard.anterior, siguiente: irSiguiente }}
+                onSave={handleSave}
+                pending={saving}
+                pendingLabel="Guardando..."
+                className={CLASE_BOTON_MODAL}
+                siguienteDeshabilitado={(activeTab === 'promesa' && !promesaIdentificada()) || cargandoSaldo}
+                leading={
+                  <>
+                    {activeTab === 'condiciones' && (
+                      <div className="mr-auto text-right">
+                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Nuevo Saldo</span>
+                        <span className="font-mono text-sm font-semibold">{moneda} {fmt(montoNuevo)}</span>
+                      </div>
+                    )}
+                    <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setDialogOpen(false)} disabled={saving}>
+                      <X className="h-4 w-4" /> Cancelar
+                    </Button>
+                  </>
+                }
+              />
             )}
           </DialogFooter>
         </DialogContent>
