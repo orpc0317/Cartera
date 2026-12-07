@@ -57,7 +57,7 @@ export async function obtenerSaldoRenegociacion(
     db.schema('cartera').from('v_promesa_lista').select(COLUMNAS_PROMESA)
       .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto).eq('numero', promesa).maybeSingle(),
     db.schema('cartera').from('t_plan_pago')
-      .select('tipo_cuota, cuota, fecha, capital, capital_pagado, interes, interes_pagado, mora, mora_pagado')
+      .select('tipo_cuota, cuota, fecha, capital, capital_pagado, interes, interes_pagado, mora, mora_pagado, renegociada')
       .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto).eq('promesa', promesa),
     db.schema('cartera').from('t_recibo_caja').select('fecha')
       .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto).eq('promesa', promesa).neq('estado', 99)
@@ -67,14 +67,23 @@ export async function obtenerSaldoRenegociacion(
       .eq('cuenta', cuenta).eq('empresa', empresa).eq('codigo', proyecto).maybeSingle(),
   ])
   if (promesaRes.error) return { error: promesaRes.error.message }
-  if (planRes.error) return { error: planRes.error.message }
   if (reciboRes.error) return { error: reciboRes.error.message }
   if (proyectoRes.error) return { error: proyectoRes.error.message }
   if (!promesaRes.data) return { error: 'Promesa no encontrada.' }
   if (!proyectoRes.data) return { error: 'Proyecto no encontrado.' }
 
+  let cuotas = (planRes.data ?? []) as CuotaSaldo[]
+  if (planRes.error?.message.includes('renegociada')) {
+    const sinMarca = await db.schema('cartera').from('t_plan_pago')
+      .select('tipo_cuota, cuota, fecha, capital, capital_pagado, interes, interes_pagado, mora, mora_pagado')
+      .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto).eq('promesa', promesa)
+    if (sinMarca.error) return { error: sinMarca.error.message }
+    cuotas = (sinMarca.data ?? []) as CuotaSaldo[]
+  } else if (planRes.error) {
+    return { error: planRes.error.message }
+  }
+
   const row = promesaRes.data as Promesa & NombresVer
-  const cuotas = (planRes.data ?? []) as CuotaSaldo[]
   const fechaRecibo = (reciboRes.data?.[0]?.fecha as string | undefined) ?? null
   const saldos = calcularSaldos(cuotas, corte, row.fecha, fechaRecibo)
   const bloqueo = row.estado !== 1

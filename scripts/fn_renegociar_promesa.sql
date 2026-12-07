@@ -7,10 +7,16 @@
 -- El capital abierto de todo el plan entra si el usuario lo incluye.
 -- El interés y la mora entran solo en cuotas con fecha igual o anterior al corte.
 -- El interés de cuotas futuras no es deuda.
--- Una cuota pagada por completo (capital, interés y mora) no puede tener
--- fecha igual o posterior al corte. Un recibo de la promesa tampoco.
+-- Una cuota pagada por completo (capital, interes y mora) no puede tener
+-- fecha igual o posterior al corte. Un abono que esta renegociacion
+-- reduce al monto ya cobrado no cuenta como esa cuota: queda marcado
+-- en t_plan_pago.renegociada. Un recibo de la promesa tampoco.
 -- Lo ya cobrado se conserva. El saldo abierto pasa al nuevo financiamiento
 -- y el plan nuevo se numera a continuación, con cuota nivelada.
+-- La primera cuota nueva queda corriente y las siguientes pendientes.
+
+ALTER TABLE cartera.t_plan_pago
+  ADD COLUMN IF NOT EXISTS renegociada smallint NOT NULL DEFAULT 0;
 
 ALTER TABLE cartera.t_promesa_parametros
   ADD COLUMN IF NOT EXISTS incluye_capital smallint NOT NULL DEFAULT 0,
@@ -149,12 +155,24 @@ begin
     return jsonb_build_object('ok', false, 'error', 'La fecha debe ser posterior a la fecha de la promesa.');
   end if;
 
+  -- El pago de cuotas mueve capital_pagado sin tocar modifico_fecha.
+  -- Estas filas quedan bloqueadas antes de leer el saldo y el piso.
+  perform 1
+  from cartera.t_plan_pago
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and proyecto = p_proyecto
+    and promesa = p_promesa
+  order by fecha, tipo_cuota, cuota
+  for update;
+
   select max(fecha) into v_piso_plan
   from cartera.t_plan_pago
   where cuenta = p_cuenta
     and empresa = p_empresa
     and proyecto = p_proyecto
     and promesa = p_promesa
+    and renegociada = 0
     and capital_pagado >= capital
     and interes_pagado >= interes
     and mora_pagado >= mora;
@@ -268,7 +286,11 @@ begin
     v_dias_afectos := case when coalesce(p_dias_afectos, 0) = 1 then 1 else 0 end;
   end if;
 
-  if v_fijo_mora > 0 then
+  v_fijo_mora := round(greatest(coalesce(v_fijo_mora, 0), 0));
+  if v_fijo_mora > 32767 then
+    return jsonb_build_object('ok', false, 'error', 'El monto de mora no cabe en la promesa.');
+  end if;
+  if v_fijo_mora >= 1 then
     v_interes_mora := 0;
   else
     v_fijo_mora := 0;
@@ -412,6 +434,7 @@ begin
       set capital = capital_pagado,
           interes = interes_pagado,
           mora = mora_pagado,
+          renegociada = 1,
           estado = case when exists (
             select 1
             from cartera.t_plan_otros o
@@ -487,7 +510,7 @@ begin
       capital, capital_pagado, interes, interes_pagado, mora, mora_pagado, otros, estado, modifico_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 2, v_cuota,
-      v_capital, 0, v_interes, 0, 0, 0, 0, 3, now()
+      v_capital, 0, v_interes, 0, 0, 0, 0, case when v_i = 1 then 0 else 3 end, now()
     );
 
     v_saldo := round(v_saldo - v_capital, 2);

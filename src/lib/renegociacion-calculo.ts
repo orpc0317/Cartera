@@ -13,6 +13,7 @@ export type CuotaSaldo = {
   interes_pagado: number
   mora: number
   mora_pagado: number
+  renegociada?: number
 }
 
 export type GrupoSaldo = {
@@ -112,7 +113,7 @@ export function calcularSaldos(
     grupo.cuotas += 1
     if (cuotaSaldada(c)) {
       grupo.pagadas += 1
-      if (!pisoPlan || c.fecha > pisoPlan) pisoPlan = c.fecha
+      if (Number(c.renegociada ?? 0) !== 1 && (!pisoPlan || c.fecha > pisoPlan)) pisoPlan = c.fecha
     }
     grupo.capital = round2(grupo.capital + abierto(c.capital, c.capital_pagado))
     if (c.fecha <= corte) {
