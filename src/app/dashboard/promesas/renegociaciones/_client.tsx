@@ -290,6 +290,7 @@ export function RenegociacionesClient({
   const [cargandoSaldo, setCargandoSaldo] = useState(false)
   const [saving, setSaving] = useState(false)
   const [filtroPromesa, setFiltroPromesa] = useState('')
+  const [filtroReferencia, setFiltroReferencia] = useState('')
   const [filtroCliente, setFiltroCliente] = useState('')
   const [resultados, setResultados] = useState<PromesaVigente[]>([])
   const [busquedaHecha, setBusquedaHecha] = useState(false)
@@ -411,6 +412,7 @@ export function RenegociacionesClient({
     setCargandoSaldo(false)
     busquedaRef.current += 1
     setFiltroPromesa('')
+    setFiltroReferencia('')
     setFiltroCliente('')
     setResultados([])
     setBusquedaHecha(false)
@@ -467,6 +469,7 @@ export function RenegociacionesClient({
 
   function cambiarPromesa() {
     setFiltroPromesa('')
+    setFiltroReferencia('')
     setFiltroCliente('')
     abandonarBusqueda()
     limpiarEleccion()
@@ -479,8 +482,9 @@ export function RenegociacionesClient({
     if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
     const numeroTexto = filtroPromesa.trim()
     const cliente = filtroCliente.trim()
-    if (!numeroTexto && !cliente) {
-      rechazar('filtro_promesa', 'Indica el numero de promesa o el cliente.', 'promesa')
+    const referencia = filtroReferencia.trim()
+    if (!numeroTexto && !cliente && !referencia) {
+      rechazar('filtro_criterio', 'Indica el cliente, la promesa o la referencia.', 'promesa')
       return
     }
     const numero = numeroTexto ? Number(numeroTexto) : null
@@ -492,7 +496,7 @@ export function RenegociacionesClient({
     const proyecto = form.proyecto
     const ticket = ++busquedaRef.current
     setBuscando(true)
-    const res = await buscarPromesasVigentes(empresa, proyecto, numero, cliente)
+    const res = await buscarPromesasVigentes(empresa, proyecto, numero, cliente, referencia)
     if (ticket !== busquedaRef.current) return
     setBuscando(false)
     setBusquedaHecha(true)
@@ -826,7 +830,7 @@ export function RenegociacionesClient({
         if (!open && auditOpen) return
         setDialogOpen(open)
       }}>
-        <DialogContent className={`flex max-h-[90vh] flex-col overflow-hidden sm:max-w-5xl ${FONDO_MODAL}`}>
+        <DialogContent className={`flex max-h-[90vh] w-[92vw] flex-col overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
           <DialogHeader className="-mx-4 -mt-4 shrink-0 border-b border-border/50 bg-gradient-to-br from-sky-50/70 to-transparent px-5 pb-2 pt-4">
             <div className="flex items-center gap-3 pr-8">
               <div className="shrink-0 rounded-xl bg-sky-100 p-2 text-sky-700"><Repeat className="h-5 w-5" /></div>
@@ -879,9 +883,9 @@ export function RenegociacionesClient({
               >
                 {activeTab === 'promesa' && (
                 <div className="flex items-stretch gap-6">
-                <div className="flex w-[22rem] shrink-0 flex-col gap-3">
-                <SegmentCard label="PROMESA" icon={Search}>
-                  <div className="col-span-2 grid gap-1">
+                <div className="flex w-[32rem] shrink-0 flex-col gap-3">
+                <SegmentCard label="PROMESA" icon={Search} bodyClassName="grid-cols-6">
+                  <div className="col-span-6 grid gap-1">
                     <Label htmlFor="empresa" className={labelCls} style={labelStyle}>Empresa <RequiredMark /></Label>
                     <Select value={String(form.empresa || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
@@ -904,7 +908,7 @@ export function RenegociacionesClient({
                     </Select>
                     <MensajeCampo id="empresa" campo={campoInvalido} />
                   </div>
-                  <div className="col-span-2 grid gap-1">
+                  <div className="col-span-6 grid gap-1">
                     <Label htmlFor="proyecto" className={labelCls} style={labelStyle}>Proyecto <RequiredMark /></Label>
                     <Select value={String(form.proyecto || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
@@ -926,12 +930,13 @@ export function RenegociacionesClient({
                     </Select>
                     <MensajeCampo id="proyecto" campo={campoInvalido} />
                   </div>
-                  <div className="col-span-2 grid gap-1">
+                  <div className="col-span-6 grid gap-1">
                     <Label htmlFor="filtro_cliente" className={labelCls} style={labelStyle}>Cliente</Label>
                     <Input
                       id="filtro_cliente"
                       variant="l-border"
                       value={filtroCliente}
+                      aria-invalid={campoInvalido?.id === 'filtro_criterio' || undefined}
                       placeholder="Nombre o codigo de cliente"
                       onChange={(e) => {
                         limpiarCampoInvalido()
@@ -943,14 +948,14 @@ export function RenegociacionesClient({
                       onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
                     />
                   </div>
-                  <div className="grid gap-1">
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="filtro_promesa" className={labelCls} style={labelStyle}>Promesa</Label>
                     <Input
                       id="filtro_promesa"
                       variant="l-border"
                       inputMode="numeric"
                       value={filtroPromesa}
-                      aria-invalid={campoInvalido?.id === 'filtro_promesa' || undefined}
+                      aria-invalid={campoInvalido?.id === 'filtro_promesa' || campoInvalido?.id === 'filtro_criterio' || undefined}
                       placeholder="Numero de promesa"
                       onChange={(e) => {
                         limpiarCampoInvalido()
@@ -963,7 +968,25 @@ export function RenegociacionesClient({
                     />
                     <MensajeCampo id="filtro_promesa" campo={campoInvalido} />
                   </div>
-                  <div className="grid gap-1">
+                  <div className="col-span-2 grid gap-1">
+                    <Label htmlFor="filtro_referencia" className={labelCls} style={labelStyle}>Referencia</Label>
+                    <Input
+                      id="filtro_referencia"
+                      variant="l-border"
+                      value={filtroReferencia}
+                      aria-invalid={campoInvalido?.id === 'filtro_criterio' || undefined}
+                      placeholder="Referencia"
+                      onChange={(e) => {
+                        limpiarCampoInvalido()
+                        setFiltroReferencia(textoCampo(e.target.value))
+                        setResultados([])
+                        setBusquedaHecha(false)
+                        if (elegida) limpiarEleccion()
+                      }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
+                    />
+                  </div>
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="fecha" className={labelCls} style={labelStyle}>Fecha <RequiredMark /></Label>
                     <Input
                       id="fecha"
@@ -985,7 +1008,10 @@ export function RenegociacionesClient({
                     />
                     <MensajeCampo id="fecha" campo={campoInvalido} />
                   </div>
-                  <div className="col-span-2 flex items-end pb-1">
+                  <div className="col-span-6 min-h-5">
+                    <MensajeCampo id="filtro_criterio" campo={campoInvalido} />
+                  </div>
+                  <div className="col-span-6 flex items-end pb-1">
                     <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => void buscarVigentes()} disabled={buscando || form.proyecto === 0}>
                       {buscando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Search className="mr-1.5 h-3.5 w-3.5" />}
                       Buscar
@@ -1022,9 +1048,10 @@ export function RenegociacionesClient({
                               <TableHead>Cliente</TableHead>
                               <TableHead>Referencia</TableHead>
                               <TableHead>Fecha</TableHead>
+                              <TableHead>Fase</TableHead>
                               <TableHead>Manzana</TableHead>
                               <TableHead>Lote</TableHead>
-                              <TableHead className="w-10" />
+                              <TableHead className="text-center">Seleccionar</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -1039,14 +1066,17 @@ export function RenegociacionesClient({
                                   <TableCell>{row.cliente} - {row.cliente_nombre}</TableCell>
                                   <TableCell>{row.referencia}</TableCell>
                                   <TableCell>{fmtDate(row.fecha)}</TableCell>
+                                  <TableCell>{row.fase_nombre}</TableCell>
                                   <TableCell>{row.manzana}</TableCell>
                                   <TableCell>{row.lote}</TableCell>
                                   <TableCell>
-                                    <Checkbox
-                                      checked={activa}
-                                      aria-label={`Promesa ${row.numero}`}
-                                      onCheckedChange={(checked) => marcarPromesa(row, checked === true)}
-                                    />
+                                    <div className="flex justify-center">
+                                      <Checkbox
+                                        checked={activa}
+                                        aria-label={`Promesa ${row.numero}`}
+                                        onCheckedChange={(checked) => marcarPromesa(row, checked === true)}
+                                      />
+                                    </div>
                                   </TableCell>
                                 </TableRow>
                               )

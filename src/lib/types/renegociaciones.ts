@@ -8,6 +8,7 @@ export type PromesaVigente = {
   fecha: string
   cliente: number
   cliente_nombre: string
+  fase_nombre: string
   manzana: string
   lote: string
 }

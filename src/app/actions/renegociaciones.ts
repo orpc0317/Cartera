@@ -42,6 +42,7 @@ export async function buscarPromesasVigentes(
   proyecto: number,
   numero: number | null,
   cliente: string,
+  referencia: string,
 ): Promise<{ data: PromesaVigente[]; error?: string }> {
   const guard = await requirePermiso(PERMISOS.REN_OPE, 'consultar')
   if (guard) return { data: [], error: guard.error }
@@ -50,14 +51,15 @@ export async function buscarPromesasVigentes(
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return { data: [], error: alcance.error }
   const texto = cliente.trim().replace(/[%_]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
-  if (numero == null && !texto) return { data: [], error: 'Indica el numero de promesa o el cliente.' }
+  const ref = referencia.trim().replace(/[%_]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  if (numero == null && !texto && !ref) return { data: [], error: 'Indica el cliente, la promesa o la referencia.' }
   if (numero != null && (!Number.isInteger(numero) || numero <= 0)) {
     return { data: [], error: 'El numero de promesa debe ser entero.' }
   }
 
   const db = await clienteDatos()
   let query = db.schema('cartera').from('v_promesa_lista')
-    .select('empresa, proyecto, numero, referencia, fecha, cliente, manzana, lote, cliente_nombre')
+    .select('empresa, proyecto, numero, referencia, fecha, cliente, manzana, lote, cliente_nombre, fase_nombre')
     .eq('cuenta', cuenta)
     .eq('empresa', empresa)
     .eq('proyecto', proyecto)
@@ -66,6 +68,7 @@ export async function buscarPromesasVigentes(
     .order('numero', { ascending: true })
     .limit(50)
   if (numero != null) query = query.eq('numero', numero)
+  if (ref) query = query.ilike('referencia', `%${ref}%`)
   if (texto) {
     query = /^\d+$/.test(texto)
       ? query.or(`cliente.eq.${Number(texto)},cliente_nombre.ilike.%${texto}%`)
@@ -82,6 +85,7 @@ export async function buscarPromesasVigentes(
       fecha: row.fecha as string,
       cliente: row.cliente as number,
       cliente_nombre: (row.cliente_nombre as string) ?? '',
+      fase_nombre: (row.fase_nombre as string) ?? '',
       manzana: (row.manzana as string) ?? '',
       lote: (row.lote as string) ?? '',
     })),
