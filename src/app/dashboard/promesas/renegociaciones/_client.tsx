@@ -810,22 +810,13 @@ export function RenegociacionesClient({
         setDialogOpen(open)
       }}>
         <DialogContent className={`flex max-h-[90vh] flex-col overflow-hidden sm:max-w-5xl ${FONDO_MODAL}`}>
-          <DialogHeader className="-mx-4 -mt-4 border-b border-border/50 bg-gradient-to-br from-sky-50/70 to-transparent px-5 pb-3 pt-4">
+          <DialogHeader className="-mx-4 -mt-4 shrink-0 border-b border-border/50 bg-gradient-to-br from-sky-50/70 to-transparent px-5 pb-2 pt-4">
             <div className="flex items-center gap-3 pr-8">
-              <div className="rounded-xl bg-sky-100 p-2 text-sky-700"><Repeat className="h-5 w-5" /></div>
-              <div>
-                <DialogTitle className="text-base font-semibold">
-                  {viewTarget ? 'Renegociacion' : 'Nueva Renegociacion'}
+              <div className="shrink-0 rounded-xl bg-sky-100 p-2 text-sky-700"><Repeat className="h-5 w-5" /></div>
+              <div className="min-w-0 flex-1">
+                <DialogTitle className="truncate text-base font-semibold leading-tight">
+                  Renegociaciones
                 </DialogTitle>
-                <p className="text-xs text-muted-foreground">
-                  {viewTarget
-                    ? `Promesa ${viewTarget.promesa} · ${viewTarget.cliente_nombre || ''} · ${fmtDate(viewTarget.apartir_de)}`
-                    : activeTab === 'promesa'
-                      ? 'Empresa, proyecto y promesa o cliente'
-                      : activeTab === 'saldos'
-                        ? 'Saldo al corte y capital a financiar'
-                        : 'Nuevas condiciones del plan'}
-                </p>
               </div>
             </div>
           </DialogHeader>
