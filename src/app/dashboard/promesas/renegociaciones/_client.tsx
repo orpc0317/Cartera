@@ -434,6 +434,10 @@ export function RenegociacionesClient({
       diasGracia: saldo.moraProyecto.dias_gracia,
       diasAfectos: saldo.moraProyecto.dias_afectos,
     }
+    if (mora.fijoMora > 0 && !Number.isInteger(mora.fijoMora)) {
+      rechazar('fijo_mora', 'El monto de mora debe ser un numero entero.')
+      return
+    }
 
     setSaving(true)
     const result = await createRenegociacion({
@@ -913,8 +917,9 @@ export function RenegociacionesClient({
                         </div>
                       ) : (
                         <div className="grid gap-1">
-                          <Label className={labelCls} style={labelStyle}>Monto</Label>
-                          <Input variant="l-border" type="number" min={0} step="0.01" disabled={!moraEditable} value={form.fijoMora} onChange={(e) => setForm((prev) => ({ ...prev, fijoMora: Number(e.target.value) || 0 }))} />
+                          <Label htmlFor="fijo_mora" className={labelCls} style={labelStyle}>Monto</Label>
+                          <Input id="fijo_mora" variant="l-border" type="number" min={0} step={1} disabled={!moraEditable} value={form.fijoMora} aria-invalid={campoInvalido?.id === 'fijo_mora' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, fijoMora: Number(e.target.value) || 0 })) }} />
+                          <MensajeCampo id="fijo_mora" campo={campoInvalido} />
                         </div>
                       )}
                       <div className="grid gap-1">

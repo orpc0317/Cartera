@@ -286,7 +286,10 @@ begin
     v_dias_afectos := case when coalesce(p_dias_afectos, 0) = 1 then 1 else 0 end;
   end if;
 
-  v_fijo_mora := round(greatest(coalesce(v_fijo_mora, 0), 0));
+  v_fijo_mora := greatest(coalesce(v_fijo_mora, 0), 0);
+  if v_fijo_mora <> trunc(v_fijo_mora) then
+    return jsonb_build_object('ok', false, 'error', 'El monto de mora debe ser un numero entero.');
+  end if;
   if v_fijo_mora > 32767 then
     return jsonb_build_object('ok', false, 'error', 'El monto de mora no cabe en la promesa.');
   end if;

@@ -148,6 +148,9 @@ export async function createRenegociacion(
   if (input.plazo < 1) return { error: 'El plazo debe ser mayor que cero.' }
   if (input.interesAnual < 0) return { error: 'El interes anual debe ser mayor o igual a cero.' }
   if (input.formaFinanciamiento !== 1) return { error: 'La forma de calculo no esta disponible.' }
+  if (input.fijoMora < 0 || input.fijoMora > 32767 || (input.fijoMora > 0 && !Number.isInteger(input.fijoMora))) {
+    return { error: 'El monto de mora debe ser un numero entero.' }
+  }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
