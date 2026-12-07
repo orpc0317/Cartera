@@ -251,6 +251,12 @@ function etiquetaCampo(className = '') {
   return `font-semibold tracking-wider text-muted-foreground ${className}`
 }
 
+function moraAplicable(next: SaldoRenegociacion) {
+  const fijo = Number(next.moraProyecto.fijo_mora)
+  if (next.moraEditable || !(fijo > 0 && !Number.isInteger(fijo))) return next.moraProyecto
+  return next.condiciones
+}
+
 export function RenegociacionesClient({
   iniciales, initialLimitReached, proyectos, empresas, puedeAgregar, userId,
 }: {
@@ -289,6 +295,7 @@ export function RenegociacionesClient({
   const colPrefs = useSyncExternalStore(suscribirPrefs, () => leerPrefs(storageKey), () => DEFAULT_PREFS)
   const cargaRef = useRef(0)
   const prefillRef = useRef(0)
+  const busquedaRef = useRef(0)
 
   if (iniciales !== listaOrigen || initialLimitReached !== limiteOrigen) {
     setListaOrigen(iniciales)
@@ -348,7 +355,7 @@ export function RenegociacionesClient({
   function aplicarPrefill(next: SaldoRenegociacion) {
     if (prefillRef.current === next.condiciones.numero) return
     prefillRef.current = next.condiciones.numero
-    const mora = next.moraEditable ? next.condiciones : next.moraProyecto
+    const mora = next.moraEditable ? next.condiciones : moraAplicable(next)
     const fechaPromesaPago = fechaIso(next.condiciones.fecha_financiamiento)
     setForm((prev) => ({
       ...prev,
@@ -397,6 +404,7 @@ export function RenegociacionesClient({
     setViewTarget(null)
     setSaldo(null)
     setCargandoSaldo(false)
+    busquedaRef.current += 1
     setFiltroPromesa('')
     setFiltroCliente('')
     setResultados([])
@@ -441,11 +449,17 @@ export function RenegociacionesClient({
     setForm((prev) => ({ ...prev, promesa: 0 }))
   }
 
+  function abandonarBusqueda() {
+    busquedaRef.current += 1
+    setBuscando(false)
+    setResultados([])
+    setBusquedaHecha(false)
+  }
+
   function cambiarPromesa() {
     setFiltroPromesa('')
     setFiltroCliente('')
-    setResultados([])
-    setBusquedaHecha(false)
+    abandonarBusqueda()
     limpiarEleccion()
     wizard.reiniciar()
   }
@@ -465,8 +479,12 @@ export function RenegociacionesClient({
       rechazar('filtro_promesa', 'El numero de promesa debe ser entero.', 'promesa')
       return
     }
+    const empresa = form.empresa
+    const proyecto = form.proyecto
+    const ticket = ++busquedaRef.current
     setBuscando(true)
-    const res = await buscarPromesasVigentes(form.empresa, form.proyecto, numero, cliente)
+    const res = await buscarPromesasVigentes(empresa, proyecto, numero, cliente)
+    if (ticket !== busquedaRef.current) return
     setBuscando(false)
     setBusquedaHecha(true)
     if (res.error) {
@@ -476,15 +494,19 @@ export function RenegociacionesClient({
       return
     }
     setResultados(res.data)
-    if (!elegida || !res.data.some((row) => row.numero === elegida.numero)) limpiarEleccion()
+    const sigue = elegida
+      && elegida.empresa === empresa
+      && elegida.proyecto === proyecto
+      && res.data.some((row) => row.numero === elegida.numero)
+    if (!sigue) limpiarEleccion()
   }
 
   function elegirPromesa(row: PromesaVigente) {
     limpiarCampoInvalido()
     prefillRef.current = 0
     setElegida(row)
-    setForm((prev) => ({ ...prev, promesa: row.numero }))
-    void cargarSaldo(form.empresa, form.proyecto, row.numero, form.fecha)
+    setForm((prev) => ({ ...prev, empresa: row.empresa, proyecto: row.proyecto, promesa: row.numero }))
+    void cargarSaldo(row.empresa, row.proyecto, row.numero, form.fecha)
   }
 
   function irAPaso(id: string) {
@@ -532,14 +554,15 @@ export function RenegociacionesClient({
     if (!form.plazo || form.plazo < 1) { rechazar('plazo', 'El plazo debe ser mayor que cero.', 'condiciones'); return }
     if (!saldo?.condiciones.modifico_fecha) { toast.error('Recarga el saldo antes de guardar.'); return }
 
-    const mora = saldo.moraEditable ? form : {
+    const origen = saldo.moraEditable ? null : moraAplicable(saldo)
+    const mora = origen ? {
       ...form,
-      formaMora: saldo.moraProyecto.forma_mora,
-      interesMora: Number(saldo.moraProyecto.fijo_mora) > 0 ? 0 : Number(saldo.moraProyecto.interes_mora),
-      fijoMora: Number(saldo.moraProyecto.fijo_mora) > 0 ? Number(saldo.moraProyecto.fijo_mora) : 0,
-      diasGracia: saldo.moraProyecto.dias_gracia,
-      diasAfectos: saldo.moraProyecto.dias_afectos,
-    }
+      formaMora: origen.forma_mora,
+      interesMora: Number(origen.fijo_mora) > 0 ? 0 : Number(origen.interes_mora),
+      fijoMora: Number(origen.fijo_mora) > 0 ? Number(origen.fijo_mora) : 0,
+      diasGracia: origen.dias_gracia,
+      diasAfectos: origen.dias_afectos,
+    } : form
     if (mora.fijoMora > 0 && !Number.isInteger(mora.fijoMora)) {
       rechazar('fijo_mora', 'El monto de mora debe ser un numero entero.', 'condiciones')
       return
@@ -850,8 +873,7 @@ export function RenegociacionesClient({
                       limpiarCampoInvalido()
                       const empresa = Number(v)
                       const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
-                      setResultados([])
-                      setBusquedaHecha(false)
+                      abandonarBusqueda()
                       prefillRef.current = 0
                       cargaRef.current += 1
                       setElegida(null)
@@ -873,8 +895,7 @@ export function RenegociacionesClient({
                     <Select value={String(form.proyecto || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
                       const proyecto = Number(v)
-                      setResultados([])
-                      setBusquedaHecha(false)
+                      abandonarBusqueda()
                       prefillRef.current = 0
                       cargaRef.current += 1
                       setElegida(null)
@@ -909,6 +930,7 @@ export function RenegociacionesClient({
                       }}
                       onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
                     />
+                    <MensajeCampo id="filtro_promesa" campo={campoInvalido} />
                   </div>
                   <div className="grid gap-1">
                     <Label htmlFor="filtro_cliente" className={labelCls} style={labelStyle}>Cliente</Label>
@@ -926,7 +948,6 @@ export function RenegociacionesClient({
                       }}
                       onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
                     />
-                    <MensajeCampo id="filtro_promesa" campo={campoInvalido} />
                   </div>
                   <div>
                     <Button type="button" variant="outline" className="gap-1.5" onClick={() => void buscarVigentes()} disabled={buscando || form.proyecto === 0}>
@@ -977,7 +998,7 @@ export function RenegociacionesClient({
                       </TableHeader>
                       <TableBody>
                         {resultados.map((row) => {
-                          const activa = elegida?.numero === row.numero
+                          const activa = elegida?.empresa === row.empresa && elegida?.proyecto === row.proyecto && elegida?.numero === row.numero
                           return (
                             <TableRow
                               key={row.numero}

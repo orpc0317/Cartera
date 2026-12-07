@@ -273,11 +273,19 @@ begin
   end if;
 
   if coalesce(v_fijar_mora, 0) = 0 then
-    v_forma_mora := coalesce(v_forma_mora, 0);
-    v_interes_mora := coalesce(v_interes_mora, 0);
-    v_fijo_mora := coalesce(v_fijo_mora, 0);
-    v_dias_gracia := coalesce(v_dias_gracia, 0);
-    v_dias_afectos := coalesce(v_dias_afectos, 0);
+    if coalesce(v_fijo_mora, 0) <> trunc(coalesce(v_fijo_mora, 0)) then
+      v_forma_mora := coalesce(v_promesa.forma_mora, 0);
+      v_interes_mora := coalesce(v_promesa.interes_mora, 0);
+      v_fijo_mora := coalesce(v_promesa.fijo_mora, 0);
+      v_dias_gracia := coalesce(v_promesa.dias_gracia, 0);
+      v_dias_afectos := coalesce(v_promesa.dias_afectos, 0);
+    else
+      v_forma_mora := coalesce(v_forma_mora, 0);
+      v_interes_mora := coalesce(v_interes_mora, 0);
+      v_fijo_mora := coalesce(v_fijo_mora, 0);
+      v_dias_gracia := coalesce(v_dias_gracia, 0);
+      v_dias_afectos := coalesce(v_dias_afectos, 0);
+    end if;
   else
     v_forma_mora := coalesce(p_forma_mora, 0);
     v_interes_mora := greatest(coalesce(p_interes_mora, 0), 0);
