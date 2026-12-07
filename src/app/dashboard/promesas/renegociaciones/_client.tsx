@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
-  ChevronDown, ChevronUp, Download, Eye, History, Loader2, Plus, Receipt, Repeat, Search, Settings2, SlidersHorizontal, X,
+  ChevronDown, ChevronUp, Download, Eye, History, List, Loader2, Plus, Receipt, Repeat, Search, Settings2, SlidersHorizontal, X,
 } from 'lucide-react'
 import { buscarPromesasVigentes, createRenegociacion, getRenegociaciones, obtenerSaldoRenegociacion } from '@/app/actions/renegociaciones'
 import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
@@ -984,11 +984,11 @@ export function RenegociacionesClient({
                   </div>
                 </SegmentCard>
 
-                {busquedaHecha && resultados.length === 0 && (
-                  <p className="text-sm text-muted-foreground">No hay promesas vigentes con esos criterios.</p>
-                )}
-                {resultados.length > 0 && (
-                  <div className="overflow-x-auto rounded-lg border border-border/60 bg-popover">
+                {busquedaHecha && (
+                <SegmentCard label="PROMESAS VIGENTES" icon={List} bodyClassName="block overflow-x-auto p-0">
+                {resultados.length === 0 ? (
+                  <p className="p-3 text-sm text-muted-foreground">No hay promesas vigentes con esos criterios.</p>
+                ) : (
                     <Table>
                       <TableHeader>
                         <TableRow className="bg-muted/30">
@@ -1026,7 +1026,8 @@ export function RenegociacionesClient({
                         })}
                       </TableBody>
                     </Table>
-                  </div>
+                )}
+                </SegmentCard>
                 )}
                 </>
                 )}
