@@ -17,6 +17,7 @@ export const PERMISOS = {
   COO_CAT:   'COO.CAT',
   RES_OPE:   'RES.OPE',
   PRE_OPE:   'PRE.OPE',
+  REN_OPE:   'REN.OPE',
   SER_REC:   'SER.REC',
   SER_FAC:   'SER.FAC',
   TIN_CAT:   'TIN.CAT',

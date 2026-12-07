@@ -1,0 +1,99 @@
+import type { GrupoSaldo } from '@/lib/renegociacion-calculo'
+
+export type RenegociacionLista = {
+  cuenta: string
+  empresa: number
+  proyecto: number
+  promesa: number
+  apartir_de: string
+  forma_financiamiento: number
+  monto_financiamiento: number
+  plazo_financiamiento: number
+  interes_anual: number
+  forma_mora: number
+  interes_mora: number
+  fijo_mora: number
+  dias_afectos: number
+  dias_gracia: number
+  version: number
+  estado: number
+  incluye_capital: number
+  incluye_interes: number
+  incluye_mora: number
+  saldo_capital: number
+  saldo_interes: number
+  saldo_mora: number
+  fecha_primera_cuota: string | null
+  saldos: {
+    enganche?: GrupoSaldo
+    financiamiento?: GrupoSaldo
+    total?: GrupoSaldo
+  } | null
+  moneda: string
+  manzana: string
+  lote: string
+  empresa_nombre: string
+  proyecto_nombre: string
+  cliente_nombre: string
+}
+
+export type CondicionesVigentes = {
+  forma_financiamiento: number
+  interes_anual: number
+  plazo_financiamiento: number
+  fecha_financiamiento: string | null
+  monto_financiamiento: number
+  forma_mora: number
+  interes_mora: number
+  fijo_mora: number
+  dias_gracia: number
+  dias_afectos: number
+  mora_enganche: number
+  moneda: string
+  fecha: string
+  modifico_fecha: string
+  estado: number
+  numero: number
+  cliente_nombre: string
+  manzana: string
+  lote: string
+}
+
+export type SaldoRenegociacion = {
+  condiciones: CondicionesVigentes
+  enganche: GrupoSaldo
+  financiamiento: GrupoSaldo
+  total: GrupoSaldo
+  pisoPlan: string | null
+  pisoRecibo: string | null
+  fechaMinima: string
+  bloqueo: string | null
+  moraEditable: boolean
+  moraProyecto: {
+    forma_mora: number
+    interes_mora: number
+    fijo_mora: number
+    dias_gracia: number
+    dias_afectos: number
+  }
+}
+
+export type RenegociacionInput = {
+  empresa: number
+  proyecto: number
+  promesa: number
+  fecha: string
+  fechaPago: string
+  incluyeCapital: boolean
+  incluyeInteres: boolean
+  incluyeMora: boolean
+  formaFinanciamiento: number
+  interesAnual: number
+  plazo: number
+  formaMora: number
+  interesMora: number
+  fijoMora: number
+  diasGracia: number
+  diasAfectos: number
+  modificoFecha: string
+}

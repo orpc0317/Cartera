@@ -1,0 +1,173 @@
+'use server'
+
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { clienteDatos } from '@/lib/supabase/datos'
+import { getCuentaActiva, exigirProyecto, leerAcceso, requirePermiso } from '@/app/actions/permisos'
+import { PERMISOS } from '@/lib/permisos'
+import { restringirProyecto } from '@/lib/acceso-proyecto'
+import { calcularSaldos, fechaIso, mensajeFecha, type CuotaSaldo } from '@/lib/renegociacion-calculo'
+import type { Promesa } from '@/lib/types/promesas'
+import type { NombresVer } from '@/lib/registro-ver'
+import type { RenegociacionInput, RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
+
+const LIMITE = 500
+
+const COLUMNAS_LISTA = 'cuenta, empresa, proyecto, promesa, apartir_de, forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual, forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia, version, estado, incluye_capital, incluye_interes, incluye_mora, saldo_capital, saldo_interes, saldo_mora, fecha_primera_cuota, saldos, moneda, manzana, lote, empresa_nombre, proyecto_nombre, cliente_nombre'
+
+const COLUMNAS_PROMESA = 'cuenta, empresa, proyecto, numero, fecha, cliente, manzana, lote, moneda, interes_anual, forma_mora, interes_mora, fijo_mora, mora_enganche, dias_gracia, dias_afectos, forma_financiamiento, fecha_financiamiento, monto_financiamiento, plazo_financiamiento, estado, modifico_fecha, cliente_nombre'
+
+export async function getRenegociaciones(): Promise<{ data: RenegociacionLista[]; limitReached: boolean }> {
+  const acceso = await leerAcceso()
+  if (!acceso) return { data: [], limitReached: false }
+  const query = (await clienteDatos())
+    .schema('cartera')
+    .from('v_renegociacion_lista')
+    .select(COLUMNAS_LISTA)
+    .eq('cuenta', acceso.cuenta)
+    .order('apartir_de', { ascending: false })
+    .order('promesa', { ascending: false })
+    .limit(LIMITE + 1)
+  const acotada = restringirProyecto(query, acceso, {})
+  if (!acotada) return { data: [], limitReached: false }
+  const { data, error } = await acotada
+  if (error) throw new Error(error.message)
+  const rows = (data ?? []) as RenegociacionLista[]
+  const limitReached = rows.length > LIMITE
+  return { data: limitReached ? rows.slice(0, LIMITE) : rows, limitReached }
+}
+
+export async function obtenerSaldoRenegociacion(
+  empresa: number,
+  proyecto: number,
+  promesa: number,
+  fecha: string,
+): Promise<{ saldo?: SaldoRenegociacion; error?: string }> {
+  const guard = await requirePermiso(PERMISOS.REN_OPE, 'consultar')
+  if (guard) return guard
+  const cuenta = await getCuentaActiva()
+  if (!cuenta) return { error: 'Sesión no válida.' }
+  const alcance = await exigirProyecto(empresa, proyecto)
+  if (alcance) return alcance
+  const corte = fechaIso(fecha)
+  if (!corte) return { error: 'La fecha es requerida.' }
+
+  const db = await clienteDatos()
+  const [promesaRes, planRes, reciboRes, proyectoRes] = await Promise.all([
+    db.schema('cartera').from('v_promesa_lista').select(COLUMNAS_PROMESA)
+      .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto).eq('numero', promesa).maybeSingle(),
+    db.schema('cartera').from('t_plan_pago')
+      .select('tipo_cuota, cuota, fecha, capital, capital_pagado, interes, interes_pagado, mora, mora_pagado')
+      .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto).eq('promesa', promesa),
+    db.schema('cartera').from('t_recibo_caja').select('fecha')
+      .eq('cuenta', cuenta).eq('empresa', empresa).eq('proyecto', proyecto).eq('promesa', promesa).neq('estado', 99)
+      .order('fecha', { ascending: false }).limit(1),
+    db.schema('cartera').from('t_proyecto')
+      .select('fijar_parametros_mora, forma_mora, interes_mora, fijo_mora, dias_gracia, dias_afectos')
+      .eq('cuenta', cuenta).eq('empresa', empresa).eq('codigo', proyecto).maybeSingle(),
+  ])
+  if (promesaRes.error) return { error: promesaRes.error.message }
+  if (planRes.error) return { error: planRes.error.message }
+  if (reciboRes.error) return { error: reciboRes.error.message }
+  if (proyectoRes.error) return { error: proyectoRes.error.message }
+  if (!promesaRes.data) return { error: 'Promesa no encontrada.' }
+  if (!proyectoRes.data) return { error: 'Proyecto no encontrado.' }
+
+  const row = promesaRes.data as Promesa & NombresVer
+  const cuotas = (planRes.data ?? []) as CuotaSaldo[]
+  const fechaRecibo = (reciboRes.data?.[0]?.fecha as string | undefined) ?? null
+  const saldos = calcularSaldos(cuotas, corte, row.fecha, fechaRecibo)
+  const bloqueo = row.estado !== 1
+    ? 'Solo se puede renegociar una promesa vigente.'
+    : mensajeFecha(corte, saldos)
+
+  return {
+    saldo: {
+      condiciones: {
+        forma_financiamiento: row.forma_financiamiento,
+        interes_anual: Number(row.interes_anual),
+        plazo_financiamiento: row.plazo_financiamiento,
+        fecha_financiamiento: row.fecha_financiamiento,
+        monto_financiamiento: Number(row.monto_financiamiento),
+        forma_mora: row.forma_mora,
+        interes_mora: Number(row.interes_mora),
+        fijo_mora: Number(row.fijo_mora),
+        dias_gracia: row.dias_gracia,
+        dias_afectos: row.dias_afectos,
+        mora_enganche: row.mora_enganche,
+        moneda: row.moneda,
+        fecha: fechaIso(row.fecha),
+        modifico_fecha: row.modifico_fecha ?? '',
+        estado: row.estado,
+        numero: row.numero,
+        cliente_nombre: row.cliente_nombre ?? '',
+        manzana: row.manzana,
+        lote: row.lote,
+      },
+      enganche: saldos.enganche,
+      financiamiento: saldos.financiamiento,
+      total: saldos.total,
+      pisoPlan: saldos.pisoPlan,
+      pisoRecibo: saldos.pisoRecibo,
+      fechaMinima: saldos.fechaMinima,
+      bloqueo,
+      moraEditable: proyectoRes.data.fijar_parametros_mora === 1,
+      moraProyecto: {
+        forma_mora: proyectoRes.data.forma_mora,
+        interes_mora: Number(proyectoRes.data.interes_mora),
+        fijo_mora: Number(proyectoRes.data.fijo_mora),
+        dias_gracia: proyectoRes.data.dias_gracia,
+        dias_afectos: proyectoRes.data.dias_afectos,
+      },
+    },
+  }
+}
+
+export async function createRenegociacion(
+  input: RenegociacionInput,
+): Promise<{ error?: string; monto?: number; cuota?: number; plazo?: number }> {
+  const guard = await requirePermiso(PERMISOS.REN_OPE, 'agregar')
+  if (guard) return guard
+  const cuenta = await getCuentaActiva()
+  if (!cuenta) return { error: 'Sesión no válida.' }
+  const alcance = await exigirProyecto(input.empresa, input.proyecto)
+  if (alcance) return alcance
+  if (!input.modificoFecha) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
+  if (!input.promesa) return { error: 'Selecciona una promesa.' }
+  if (input.plazo < 1) return { error: 'El plazo debe ser mayor que cero.' }
+  if (input.interesAnual < 0) return { error: 'El interes anual debe ser mayor o igual a cero.' }
+  if (input.formaFinanciamiento !== 1) return { error: 'La forma de calculo no esta disponible.' }
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'Sesión no válida.' }
+
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_renegociar_promesa', {
+    p_cuenta: cuenta,
+    p_empresa: input.empresa,
+    p_proyecto: input.proyecto,
+    p_promesa: input.promesa,
+    p_fecha: fechaIso(input.fecha),
+    p_fecha_pago: fechaIso(input.fechaPago),
+    p_incluye_capital: input.incluyeCapital ? 1 : 0,
+    p_incluye_interes: input.incluyeInteres ? 1 : 0,
+    p_incluye_mora: input.incluyeMora ? 1 : 0,
+    p_forma_financiamiento: input.formaFinanciamiento,
+    p_interes_anual: input.interesAnual,
+    p_plazo: input.plazo,
+    p_forma_mora: input.formaMora,
+    p_interes_mora: input.interesMora,
+    p_fijo_mora: input.fijoMora,
+    p_dias_gracia: input.diasGracia,
+    p_dias_afectos: input.diasAfectos,
+    p_modifico_fecha: input.modificoFecha,
+    p_usuario: user.id,
+  })
+  if (error) return { error: error.message }
+  const result = data as { ok?: boolean; error?: string; monto?: number; cuota?: number; plazo?: number } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo registrar la renegociacion.' }
+  return { monto: Number(result.monto), cuota: Number(result.cuota), plazo: Number(result.plazo) }
+}

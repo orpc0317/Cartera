@@ -1,0 +1,981 @@
+'use client'
+
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import {
+  ChevronDown, ChevronUp, Download, Eye, History, Loader2, Plus, Repeat, Save, Search, Settings2, X,
+} from 'lucide-react'
+import { createRenegociacion, getRenegociaciones, obtenerSaldoRenegociacion } from '@/app/actions/renegociaciones'
+import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { MensajeCampo } from '@/components/ui/mensaje-campo'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { RequiredMark } from '@/components/ui/required-mark'
+import { SegmentCard } from '@/components/ui/segment-card'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui/table'
+import { ViewField } from '@/components/ui/view-field'
+import { useCampoInvalido } from '@/lib/campo-invalido'
+import {
+  LIST_BLOCK, LIST_HEAD, LIST_HEAD_BG, LIST_HEAD_LEFT, LIST_HEAD_RIGHT, LIST_SCROLLPORT, LIST_SHELL, LIST_THEAD,
+} from '@/lib/list-table'
+import { CLASE_BOTON_MODAL, FONDO_MODAL, FRANJA_BLANCA } from '@/lib/modal-look'
+import { cuotaNivelada, fechaIso, nuevoSaldoCapital } from '@/lib/renegociacion-calculo'
+import type { GrupoSaldo } from '@/lib/renegociacion-calculo'
+import type { NombresVer } from '@/lib/registro-ver'
+import type { Promesa } from '@/lib/types/promesas'
+import type { Empresa, Proyecto } from '@/lib/types/proyectos'
+import type { RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
+
+const FORMAS_CALCULO: Record<number, string> = { 1: 'Cuota Nivelada' }
+
+const fmt = (n: number) =>
+  Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+const fmtDate = (d: string | null | undefined) => {
+  const iso = fechaIso(d)
+  if (!iso) return ''
+  const [y, m, day] = iso.split('-')
+  return `${day}/${m}/${y}`
+}
+
+const hoy = () => new Date().toISOString().slice(0, 10)
+
+type ColDef = { key: string; label: string; defaultVisible: boolean }
+type ColPref = { key: string; visible: boolean }
+type ColFilters = Record<string, Set<string>>
+
+const ALL_COLUMNS: ColDef[] = [
+  { key: 'promesa', label: 'Promesa', defaultVisible: true },
+  { key: 'cliente', label: 'Cliente', defaultVisible: true },
+  { key: 'proyecto', label: 'Proyecto', defaultVisible: true },
+  { key: 'monto', label: 'Monto', defaultVisible: true },
+  { key: 'plazo', label: 'Plazo', defaultVisible: true },
+  { key: 'tasa', label: 'Tasa', defaultVisible: true },
+  { key: 'empresa', label: 'Empresa', defaultVisible: false },
+]
+
+const DEFAULT_PREFS: ColPref[] = ALL_COLUMNS.map((c) => ({ key: c.key, visible: c.defaultVisible }))
+const PREFS_EVENT = 'renegociaciones-cols'
+const prefsCache = new Map<string, ColPref[]>()
+
+function normalizarPrefs(parsed: ColPref[]): ColPref[] {
+  const known = new Set(ALL_COLUMNS.map((c) => c.key))
+  const merged = parsed.filter((p) => known.has(p.key))
+  for (const col of ALL_COLUMNS) {
+    if (!merged.some((p) => p.key === col.key)) merged.push({ key: col.key, visible: col.defaultVisible })
+  }
+  return merged
+}
+
+function leerPrefs(key: string): ColPref[] {
+  const cached = prefsCache.get(key)
+  if (cached) return cached
+  try {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) as ColPref[] : null
+    const merged = Array.isArray(parsed) ? normalizarPrefs(parsed) : DEFAULT_PREFS
+    prefsCache.set(key, merged)
+    return merged
+  } catch {
+    prefsCache.set(key, DEFAULT_PREFS)
+    return DEFAULT_PREFS
+  }
+}
+
+function guardarPrefs(key: string, prefs: ColPref[]) {
+  prefsCache.set(key, prefs)
+  localStorage.setItem(key, JSON.stringify(prefs))
+  window.dispatchEvent(new Event(PREFS_EVENT))
+}
+
+function suscribirPrefs(onStoreChange: () => void) {
+  window.addEventListener(PREFS_EVENT, onStoreChange)
+  return () => window.removeEventListener(PREFS_EVENT, onStoreChange)
+}
+
+type FormState = {
+  empresa: number
+  proyecto: number
+  promesa: number
+  fecha: string
+  fechaPago: string
+  incluyeCapital: boolean
+  incluyeInteres: boolean
+  incluyeMora: boolean
+  formaFinanciamiento: number
+  interesAnual: number
+  plazo: number
+  formaMora: number
+  interesMora: number
+  fijoMora: number
+  diasGracia: number
+  diasAfectos: number
+}
+
+const EMPTY_FORM: FormState = {
+  empresa: 0,
+  proyecto: 0,
+  promesa: 0,
+  fecha: '',
+  fechaPago: '',
+  incluyeCapital: true,
+  incluyeInteres: true,
+  incluyeMora: true,
+  formaFinanciamiento: 1,
+  interesAnual: 0,
+  plazo: 0,
+  formaMora: 0,
+  interesMora: 0,
+  fijoMora: 0,
+  diasGracia: 0,
+  diasAfectos: 0,
+}
+
+function ColumnFilter({ label, values, active, onChange }: {
+  label: string
+  values: string[]
+  active: Set<string>
+  onChange: (next: Set<string>) => void
+}) {
+  const isFiltered = active.size > 0
+  return (
+    <Popover>
+      <PopoverTrigger render={
+        <button type="button" className={`inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs font-medium transition-colors hover:bg-accent ${isFiltered ? 'text-primary' : 'text-muted-foreground'}`}>
+          {label}
+          <ChevronDown className="h-3 w-3" />
+          {isFiltered && <span className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] text-primary-foreground">{active.size}</span>}
+        </button>
+      } />
+      <PopoverContent className="w-52 p-2" align="start">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-xs font-semibold text-foreground">{label}</span>
+          {isFiltered && (
+            <button type="button" onClick={() => onChange(new Set())} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <X className="h-3 w-3" /> Limpiar
+            </button>
+          )}
+        </div>
+        <div className="max-h-48 overflow-y-auto space-y-1">
+          {values.map((v) => (
+            <label key={v} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-accent">
+              <Checkbox
+                checked={active.has(v)}
+                onCheckedChange={(checked: boolean) => {
+                  const next = new Set(active)
+                  if (checked) next.add(v)
+                  else next.delete(v)
+                  onChange(next)
+                }}
+              />
+              <span className="truncate">{v || '(vacio)'}</span>
+            </label>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function grupoDe(saldos: RenegociacionLista['saldos'], clave: 'enganche' | 'financiamiento' | 'total'): GrupoSaldo {
+  const g = saldos?.[clave]
+  return {
+    capital: Number(g?.capital ?? 0),
+    interes: Number(g?.interes ?? 0),
+    mora: Number(g?.mora ?? 0),
+    total: Number(g?.total ?? 0),
+    pagadas: Number(g?.pagadas ?? 0),
+    cuotas: Number(g?.cuotas ?? 0),
+  }
+}
+
+function SaldoTabla({ enganche, financiamiento, total, moneda }: {
+  enganche: GrupoSaldo
+  financiamiento: GrupoSaldo
+  total: GrupoSaldo
+  moneda: string
+}) {
+  const filas: { label: string; grupo: GrupoSaldo; fuerte?: boolean }[] = [
+    { label: 'Enganche', grupo: enganche },
+    { label: 'Financiamiento', grupo: financiamiento },
+    { label: 'Total', grupo: total, fuerte: true },
+  ]
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border/60">
+      <Table>
+        <TableHeader>
+          <TableRow className="bg-muted/30 hover:bg-muted/30">
+            <TableHead />
+            <TableHead className="text-right">Capital</TableHead>
+            <TableHead className="text-right">Interes</TableHead>
+            <TableHead className="text-right">Mora</TableHead>
+            <TableHead className="text-right">Total</TableHead>
+            <TableHead className="text-right">Cuotas</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {filas.map((fila) => (
+            <TableRow key={fila.label} className={fila.fuerte ? 'bg-muted/20' : undefined}>
+              <TableCell className="font-medium">{fila.label}</TableCell>
+              <TableCell className="text-right tabular-nums">{moneda} {fmt(fila.grupo.capital)}</TableCell>
+              <TableCell className="text-right tabular-nums">{fmt(fila.grupo.interes)}</TableCell>
+              <TableCell className="text-right tabular-nums">{fmt(fila.grupo.mora)}</TableCell>
+              <TableCell className={`text-right tabular-nums ${fila.fuerte ? 'font-semibold' : ''}`}>{moneda} {fmt(fila.grupo.total)}</TableCell>
+              <TableCell className="text-right tabular-nums">{fila.grupo.pagadas} / {fila.grupo.cuotas}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
+
+function etiquetaCampo(className = '') {
+  return `font-semibold tracking-wider text-muted-foreground ${className}`
+}
+
+export function RenegociacionesClient({
+  iniciales, initialLimitReached, promesas, proyectos, empresas, puedeAgregar, userId,
+}: {
+  iniciales: RenegociacionLista[]
+  initialLimitReached: boolean
+  promesas: (Promesa & NombresVer)[]
+  proyectos: Proyecto[]
+  empresas: Empresa[]
+  puedeAgregar: boolean
+  userId: string
+}) {
+  const router = useRouter()
+  const { campoInvalido, rechazar, limpiarCampoInvalido } = useCampoInvalido()
+  const [filas, setFilas] = useState(iniciales)
+  const [limitReached, setLimitReached] = useState(initialLimitReached)
+  const [listaOrigen, setListaOrigen] = useState(iniciales)
+  const [limiteOrigen, setLimiteOrigen] = useState(initialLimitReached)
+  const [search, setSearch] = useState('')
+  const [colFilters, setColFilters] = useState<ColFilters>({})
+  const [cursorIdx, setCursorIdx] = useState<number | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [viewTarget, setViewTarget] = useState<RenegociacionLista | null>(null)
+  const [auditOpen, setAuditOpen] = useState(false)
+  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [saldo, setSaldo] = useState<SaldoRenegociacion | null>(null)
+  const [cargandoSaldo, setCargandoSaldo] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const storageKey = `renegociaciones_cols_v1_${userId}`
+  const colPrefs = useSyncExternalStore(suscribirPrefs, () => leerPrefs(storageKey), () => DEFAULT_PREFS)
+  const cargaRef = useRef(0)
+  const prefillRef = useRef(0)
+
+  if (iniciales !== listaOrigen || initialLimitReached !== limiteOrigen) {
+    setListaOrigen(iniciales)
+    setLimiteOrigen(initialLimitReached)
+    setFilas(iniciales)
+    setLimitReached(initialLimitReached)
+  }
+
+  function setColPrefs(next: ColPref[] | ((prev: ColPref[]) => ColPref[])) {
+    const prev = leerPrefs(storageKey)
+    guardarPrefs(storageKey, typeof next === 'function' ? next(prev) : next)
+  }
+
+  const visibleCols = colPrefs.filter((p) => p.visible)
+  const empresaMap = useMemo(() => new Map(empresas.map((e) => [e.codigo, e.nombre])), [empresas])
+  const proyectoMap = useMemo(() => new Map(proyectos.map((p) => [`${p.empresa}-${p.codigo}`, p.nombre])), [proyectos])
+  const proyectosFiltrados = useMemo(() => proyectos.filter((p) => p.empresa === form.empresa), [proyectos, form.empresa])
+  const promesasFiltradas = useMemo(
+    () => promesas.filter((p) => p.empresa === form.empresa && p.proyecto === form.proyecto && p.estado === 1),
+    [promesas, form.empresa, form.proyecto],
+  )
+
+  const textoFila = useCallback((row: RenegociacionLista) => ({
+    fecha: fmtDate(row.apartir_de),
+    promesa: String(row.promesa),
+    cliente: row.cliente_nombre ?? '',
+    proyecto: row.proyecto_nombre || proyectoMap.get(`${row.empresa}-${row.proyecto}`) || '',
+    monto: fmt(Number(row.monto_financiamiento)),
+    plazo: String(row.plazo_financiamiento),
+    tasa: fmt(Number(row.interes_anual)),
+    empresa: row.empresa_nombre || empresaMap.get(row.empresa) || '',
+  }), [empresaMap, proyectoMap])
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return filas.filter((row) => {
+      const t = textoFila(row)
+      if (q && !Object.values(t).some((v) => v.toLowerCase().includes(q)) && !`${row.manzana} ${row.lote}`.toLowerCase().includes(q)) return false
+      return Object.entries(colFilters).every(([col, vals]) => vals.has(t[col as keyof typeof t] ?? ''))
+    })
+  }, [filas, search, colFilters, textoFila])
+
+  const filtroClave = `${search}|${Object.entries(colFilters).map(([k, v]) => `${k}:${[...v].sort().join(',')}`).sort().join(';')}`
+  const [filtroVisto, setFiltroVisto] = useState(filtroClave)
+  if (filtroClave !== filtroVisto) {
+    setFiltroVisto(filtroClave)
+    setCursorIdx(null)
+  }
+
+  const montoNuevo = saldo
+    ? nuevoSaldoCapital(saldo, form.incluyeCapital, form.incluyeInteres, form.incluyeMora)
+    : 0
+  const preview = montoNuevo > 0 && form.plazo > 0 && form.fechaPago
+    ? cuotaNivelada(montoNuevo, form.plazo, form.interesAnual, form.fechaPago)
+    : null
+  const ultima = preview?.filas[preview.filas.length - 1]
+  const moraEditable = saldo?.moraEditable === true
+  const tipoCalculo = form.fijoMora > 0 ? 1 : 0
+  const moneda = saldo?.condiciones.moneda || viewTarget?.moneda || ''
+
+  function aplicarPrefill(next: SaldoRenegociacion) {
+    if (prefillRef.current === next.condiciones.numero) return
+    prefillRef.current = next.condiciones.numero
+    const mora = next.moraEditable ? next.condiciones : next.moraProyecto
+    const fechaPromesaPago = fechaIso(next.condiciones.fecha_financiamiento)
+    setForm((prev) => ({
+      ...prev,
+      formaFinanciamiento: next.condiciones.forma_financiamiento || 1,
+      interesAnual: Number(next.condiciones.interes_anual),
+      plazo: next.condiciones.plazo_financiamiento,
+      fechaPago: fechaPromesaPago && fechaPromesaPago >= prev.fecha ? fechaPromesaPago : prev.fecha,
+      formaMora: mora.forma_mora,
+      interesMora: Number(mora.fijo_mora) > 0 ? 0 : Number(mora.interes_mora),
+      fijoMora: Number(mora.fijo_mora) > 0 ? Number(mora.fijo_mora) : 0,
+      diasGracia: mora.dias_gracia,
+      diasAfectos: mora.dias_afectos,
+      incluyeCapital: true,
+      incluyeInteres: true,
+      incluyeMora: true,
+    }))
+  }
+
+  async function cargarSaldo(empresa: number, proyecto: number, promesa: number, fecha: string) {
+    const ticket = ++cargaRef.current
+    if (!promesa || !fecha) {
+      setSaldo(null)
+      setCargandoSaldo(false)
+      return
+    }
+    setCargandoSaldo(true)
+    const res = await obtenerSaldoRenegociacion(empresa, proyecto, promesa, fecha)
+    if (ticket !== cargaRef.current) return
+    setCargandoSaldo(false)
+    if (res.error || !res.saldo) {
+      setSaldo(null)
+      toast.error(res.error ?? 'No se pudo calcular el saldo.')
+      return
+    }
+    setSaldo(res.saldo)
+    aplicarPrefill(res.saldo)
+  }
+
+  function openCreate() {
+    const empresa = empresas[0]?.codigo ?? 0
+    const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
+    const fecha = hoy()
+    limpiarCampoInvalido()
+    cargaRef.current += 1
+    prefillRef.current = 0
+    setViewTarget(null)
+    setSaldo(null)
+    setCargandoSaldo(false)
+    setForm({ ...EMPTY_FORM, empresa, proyecto, fecha, fechaPago: fecha })
+    setDialogOpen(true)
+  }
+
+  function openView(row: RenegociacionLista) {
+    limpiarCampoInvalido()
+    setSaldo(null)
+    setViewTarget(row)
+    setDialogOpen(true)
+  }
+
+  function setColFilter(key: string, values: Set<string>) {
+    setColFilters((prev) => {
+      const next = { ...prev }
+      if (values.size === 0) delete next[key]
+      else next[key] = values
+      return next
+    })
+  }
+
+  function celda(row: RenegociacionLista, key: string) {
+    return textoFila(row)[key as keyof ReturnType<typeof textoFila>] ?? ''
+  }
+
+  async function handleSave() {
+    if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.'); return }
+    if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.'); return }
+    if (!form.promesa) { rechazar('promesa', 'Selecciona una promesa.'); return }
+    if (!form.fecha) { rechazar('fecha', 'La fecha es requerida.'); return }
+    if (saldo?.bloqueo) { rechazar('fecha', saldo.bloqueo); return }
+    if (!form.fechaPago) { rechazar('fecha_pago', 'La fecha de pago es requerida.'); return }
+    if (form.fechaPago < form.fecha) { rechazar('fecha_pago', 'La fecha de pago no puede ser anterior a la renegociacion.'); return }
+    if (form.interesAnual < 0) { rechazar('interes_anual', 'El interes anual debe ser mayor o igual a cero.'); return }
+    if (!form.plazo || form.plazo < 1) { rechazar('plazo', 'El plazo debe ser mayor que cero.'); return }
+    if (montoNuevo <= 0) { rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.'); return }
+    if (!saldo?.condiciones.modifico_fecha) { toast.error('Recarga el saldo antes de guardar.'); return }
+
+    const mora = saldo.moraEditable ? form : {
+      ...form,
+      formaMora: saldo.moraProyecto.forma_mora,
+      interesMora: Number(saldo.moraProyecto.fijo_mora) > 0 ? 0 : Number(saldo.moraProyecto.interes_mora),
+      fijoMora: Number(saldo.moraProyecto.fijo_mora) > 0 ? Number(saldo.moraProyecto.fijo_mora) : 0,
+      diasGracia: saldo.moraProyecto.dias_gracia,
+      diasAfectos: saldo.moraProyecto.dias_afectos,
+    }
+
+    setSaving(true)
+    const result = await createRenegociacion({
+      empresa: form.empresa,
+      proyecto: form.proyecto,
+      promesa: form.promesa,
+      fecha: form.fecha,
+      fechaPago: form.fechaPago,
+      incluyeCapital: form.incluyeCapital,
+      incluyeInteres: form.incluyeInteres,
+      incluyeMora: form.incluyeMora,
+      formaFinanciamiento: form.formaFinanciamiento,
+      interesAnual: form.interesAnual,
+      plazo: form.plazo,
+      formaMora: mora.formaMora,
+      interesMora: mora.interesMora,
+      fijoMora: mora.fijoMora,
+      diasGracia: mora.diasGracia,
+      diasAfectos: mora.diasAfectos,
+      modificoFecha: saldo.condiciones.modifico_fecha,
+    })
+    setSaving(false)
+    if (result.error) {
+      toast.error(result.error)
+      if (result.error.includes('modificado')) router.refresh()
+      return
+    }
+    toast.success(`Renegociacion registrada. Cuota ${fmt(result.cuota ?? 0)}.`)
+    setDialogOpen(false)
+    const lista = await getRenegociaciones().catch(() => null)
+    if (lista) {
+      setFilas(lista.data)
+      setLimitReached(lista.limitReached)
+    }
+    router.refresh()
+  }
+
+  function exportCsv() {
+    const headers = ['Fecha', ...visibleCols.map((c) => ALL_COLUMNS.find((col) => col.key === c.key)!.label)]
+    const lines = filtered.map((row) => {
+      const t = textoFila(row)
+      return [t.fecha, ...visibleCols.map((c) => t[c.key as keyof typeof t] ?? '')]
+        .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+        .join(',')
+    })
+    const blob = new Blob([[headers.join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `renegociaciones-${hoy()}.csv`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
+  function handleTableKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (filtered.length === 0) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setCursorIdx((prev) => (prev === null ? 0 : Math.min(prev + 1, filtered.length - 1)))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setCursorIdx((prev) => (prev === null ? 0 : Math.max(prev - 1, 0)))
+    } else if (e.key === 'Enter' && cursorIdx !== null) {
+      e.preventDefault()
+      openView(filtered[cursorIdx])
+    } else if (e.key === 'Escape') {
+      setCursorIdx(null)
+    }
+  }
+
+  const hasActiveFilters = Object.keys(colFilters).length > 0
+  const labelCls = etiquetaCampo()
+  const labelStyle = { fontSize: 'var(--ui-form-label)' }
+
+  function condicionesVigentes(c: SaldoRenegociacion['condiciones']) {
+    const fijo = Number(c.fijo_mora) > 0
+    return (
+      <SegmentCard label="CONDICIONES VIGENTES">
+        <ViewField label="Forma Calculo" value={FORMAS_CALCULO[c.forma_financiamiento] ?? String(c.forma_financiamiento)} />
+        <ViewField label="Interes Anual (%)" value={fmt(Number(c.interes_anual))} />
+        <ViewField label="Plazo" value={String(c.plazo_financiamiento)} />
+        <ViewField label="Fecha Pago" value={fmtDate(c.fecha_financiamiento)} />
+        <ViewField label="Monto Financiamiento" value={`${c.moneda} ${fmt(Number(c.monto_financiamiento))}`} />
+        <ViewField label="Forma Mora" value={c.forma_mora === 1 ? 'Diario' : 'Mensual'} />
+        <ViewField label="Tipo Calculo" value={fijo ? 'Valor Fijo' : 'Tasa'} />
+        {fijo
+          ? <ViewField label="Monto" value={fmt(Number(c.fijo_mora))} />
+          : <ViewField label="Tasa (%)" value={fmt(Number(c.interes_mora))} />}
+        <ViewField label="Dias Gracia" value={String(c.dias_gracia)} />
+        <ViewField label="Dias Afectos" value={c.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
+      </SegmentCard>
+    )
+  }
+
+  return (
+    <div className={LIST_SHELL}>
+      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-sky-100 p-2.5">
+            <Repeat className="h-5 w-5 text-sky-700" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-foreground">Renegociaciones</h1>
+            <p className="text-sm text-muted-foreground">Nuevas condiciones de una promesa y su plan de pagos</p>
+          </div>
+        </div>
+        {puedeAgregar && (
+          <Button onClick={openCreate} className="gap-2 bg-sky-700 text-white hover:bg-sky-800">
+            <Plus className="h-4 w-4" />
+            Nueva Renegociacion
+          </Button>
+        )}
+      </div>
+
+      <div className={`${LIST_BLOCK} flex items-center gap-2`}>
+        <div className="relative max-w-sm">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input variant="l-border" placeholder="Buscar renegociaciones..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8 h-8 text-sm" />
+        </div>
+        {hasActiveFilters && (
+          <Button variant="ghost" size="sm" onClick={() => setColFilters({})} className="gap-1.5 text-muted-foreground">
+            <X className="h-3.5 w-3.5" /> Limpiar filtros
+          </Button>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={exportCsv} className="gap-1.5">
+            <Download className="h-3.5 w-3.5" /> Exportar CSV
+          </Button>
+          <Popover>
+            <PopoverTrigger render={<Button variant="outline" size="sm" className="gap-1.5"><Settings2 className="h-3.5 w-3.5" />Columnas</Button>} />
+            <PopoverContent className="w-56 p-3" align="end">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold">Columnas visibles</span>
+                <button type="button" onClick={() => setColPrefs(DEFAULT_PREFS)} className="text-xs text-muted-foreground hover:text-foreground">Restablecer</button>
+              </div>
+              <div className="space-y-0.5">
+                {colPrefs.map((pref, i) => {
+                  const col = ALL_COLUMNS.find((c) => c.key === pref.key)!
+                  return (
+                    <div key={pref.key} className="flex items-center gap-1.5 rounded px-1 py-1 hover:bg-accent">
+                      <Checkbox checked={pref.visible} onCheckedChange={() => setColPrefs((prev) => prev.map((p) => p.key === pref.key ? { ...p, visible: !p.visible } : p))} />
+                      <span className="flex-1 text-sm">{col.label}</span>
+                      <button type="button" disabled={i === 0} onClick={() => setColPrefs((prev) => {
+                        const next = [...prev]
+                        const j = next.findIndex((p) => p.key === pref.key)
+                        if (j <= 0) return prev
+                        ;[next[j - 1], next[j]] = [next[j], next[j - 1]]
+                        return next
+                      })} className="text-muted-foreground disabled:opacity-25"><ChevronUp className="h-3.5 w-3.5" /></button>
+                      <button type="button" disabled={i === colPrefs.length - 1} onClick={() => setColPrefs((prev) => {
+                        const next = [...prev]
+                        const j = next.findIndex((p) => p.key === pref.key)
+                        if (j < 0 || j >= next.length - 1) return prev
+                        ;[next[j + 1], next[j]] = [next[j], next[j + 1]]
+                        return next
+                      })} className="text-muted-foreground disabled:opacity-25"><ChevronDown className="h-3.5 w-3.5" /></button>
+                    </div>
+                  )
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+
+      <div
+        className={LIST_SCROLLPORT}
+        tabIndex={0}
+        onKeyDown={handleTableKeyDown}
+        onFocus={() => { if (cursorIdx === null && filtered.length > 0) setCursorIdx(0) }}
+      >
+        <Table scrollable={false}>
+          <TableHeader className={LIST_THEAD}>
+            <TableRow className={LIST_HEAD_BG}>
+              <TableHead className={`${LIST_HEAD_LEFT} w-28`}>
+                <span className="text-xs font-medium text-muted-foreground">Fecha</span>
+              </TableHead>
+              {visibleCols.map((col) => (
+                <TableHead key={col.key} className={LIST_HEAD}>
+                  <ColumnFilter
+                    label={ALL_COLUMNS.find((c) => c.key === col.key)!.label}
+                    values={[...new Set(filas.map((row) => celda(row, col.key)).filter(Boolean))].sort()}
+                    active={colFilters[col.key] ?? new Set()}
+                    onChange={(v) => setColFilter(col.key, v)}
+                  />
+                </TableHead>
+              ))}
+              <TableHead className={`${LIST_HEAD_RIGHT} w-12`} />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filtered.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={visibleCols.length + 2} className="py-16 text-center text-muted-foreground">
+                  {search || hasActiveFilters
+                    ? 'No se encontraron renegociaciones con ese criterio.'
+                    : puedeAgregar
+                      ? 'Todavia no hay renegociaciones. Haz clic en "Nueva Renegociacion" para comenzar.'
+                      : 'No hay renegociaciones.'}
+                </TableCell>
+              </TableRow>
+            ) : filtered.map((row, rowIdx) => {
+              const active = cursorIdx === rowIdx
+              return (
+                <TableRow
+                  key={`${row.empresa}-${row.proyecto}-${row.promesa}-${row.apartir_de}`}
+                  className={`group cursor-pointer transition-colors ${active ? 'bg-sky-50 dark:bg-sky-950/30' : 'hover:bg-muted/40'}`}
+                  onClick={() => setCursorIdx(rowIdx)}
+                  onDoubleClick={() => openView(row)}
+                >
+                  <TableCell className={`sticky left-0 z-10 whitespace-nowrap ${active ? 'border-l-[3px] border-l-sky-700 bg-sky-50 font-semibold text-sky-700 dark:bg-sky-950/30' : 'bg-card text-muted-foreground group-hover:bg-muted/40'}`}>
+                    {fmtDate(row.apartir_de)}
+                  </TableCell>
+                  {visibleCols.map((col) => (
+                    <TableCell key={col.key} className={col.key === 'monto' || col.key === 'tasa' ? 'text-right tabular-nums' : 'text-muted-foreground'}>
+                      {col.key === 'tasa' ? `${celda(row, col.key)}%` : celda(row, col.key)}
+                    </TableCell>
+                  ))}
+                  <TableCell className={`sticky right-0 z-10 ${active ? 'bg-sky-50 dark:bg-sky-950/30' : 'bg-card group-hover:bg-muted/40'}`}>
+                    <button type="button" title="Ver" onClick={() => openView(row)} className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-opacity hover:bg-accent ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+                      <Eye className="h-4 w-4" />
+                    </button>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
+        <p className="text-xs text-muted-foreground">{filtered.length} renegociacion{filtered.length === 1 ? '' : 'es'}</p>
+        {limitReached && <p className="text-xs text-muted-foreground">Se muestran las 500 mas recientes.</p>}
+      </div>
+
+      <Dialog modal={false} open={dialogOpen} onOpenChange={(open) => {
+        if (!open && auditOpen) return
+        setDialogOpen(open)
+      }}>
+        <DialogContent className={`flex max-h-[90vh] flex-col overflow-hidden sm:max-w-5xl ${FONDO_MODAL}`}>
+          <DialogHeader className="-mx-4 -mt-4 border-b border-border/50 bg-gradient-to-br from-sky-50/70 to-transparent px-5 pb-3 pt-4">
+            <div className="flex items-center gap-3 pr-8">
+              <div className="rounded-xl bg-sky-100 p-2 text-sky-700"><Repeat className="h-5 w-5" /></div>
+              <div>
+                <DialogTitle className="text-base font-semibold">
+                  {viewTarget ? 'Renegociacion' : 'Nueva Renegociacion'}
+                </DialogTitle>
+                <p className="text-xs text-muted-foreground">
+                  {viewTarget
+                    ? `Promesa ${viewTarget.promesa} · ${viewTarget.cliente_nombre || ''} · ${fmtDate(viewTarget.apartir_de)}`
+                    : 'Saldo al corte y nuevas condiciones del plan'}
+                </p>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="flex-1 space-y-4 overflow-y-auto py-3 pr-1">
+            {viewTarget ? (
+              <>
+                <SaldoTabla
+                  moneda={viewTarget.moneda}
+                  enganche={grupoDe(viewTarget.saldos, 'enganche')}
+                  financiamiento={grupoDe(viewTarget.saldos, 'financiamiento')}
+                  total={grupoDe(viewTarget.saldos, 'total')}
+                />
+                <SegmentCard label="INCLUIDO">
+                  <ViewField label="Saldo Capital" value={viewTarget.incluye_capital === 1 ? fmt(Number(viewTarget.saldo_capital)) : 'No'} />
+                  <ViewField label="Interes Devengado" value={viewTarget.incluye_interes === 1 ? fmt(Number(viewTarget.saldo_interes)) : 'No'} />
+                  <ViewField label="Mora Devengada" value={viewTarget.incluye_mora === 1 ? fmt(Number(viewTarget.saldo_mora)) : 'No'} />
+                  <ViewField label="Nuevo Saldo" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.monto_financiamiento))}`} />
+                </SegmentCard>
+                <SegmentCard label="NUEVAS CONDICIONES">
+                  <ViewField label="Forma Calculo" value={FORMAS_CALCULO[viewTarget.forma_financiamiento] ?? String(viewTarget.forma_financiamiento)} />
+                  <ViewField label="Interes Anual (%)" value={fmt(Number(viewTarget.interes_anual))} />
+                  <ViewField label="Plazo" value={String(viewTarget.plazo_financiamiento)} />
+                  <ViewField label="Fecha Pago" value={fmtDate(viewTarget.fecha_primera_cuota)} />
+                  <ViewField label="Forma Mora" value={viewTarget.forma_mora === 1 ? 'Diario' : 'Mensual'} />
+                  <ViewField label="Tipo Calculo" value={Number(viewTarget.fijo_mora) > 0 ? 'Valor Fijo' : 'Tasa'} />
+                  {Number(viewTarget.fijo_mora) > 0
+                    ? <ViewField label="Monto" value={fmt(Number(viewTarget.fijo_mora))} />
+                    : <ViewField label="Tasa (%)" value={fmt(Number(viewTarget.interes_mora))} />}
+                  <ViewField label="Dias Gracia" value={String(viewTarget.dias_gracia)} />
+                  <ViewField label="Dias Afectos" value={viewTarget.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
+                </SegmentCard>
+              </>
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <div className="grid gap-1">
+                    <Label htmlFor="empresa" className={labelCls} style={labelStyle}>Empresa <RequiredMark /></Label>
+                    <Select value={String(form.empresa || '')} onValueChange={(v) => {
+                      limpiarCampoInvalido()
+                      const empresa = Number(v)
+                      const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
+                      prefillRef.current = 0
+                      setForm((prev) => ({ ...prev, empresa, proyecto, promesa: 0 }))
+                      void cargarSaldo(empresa, proyecto, 0, form.fecha)
+                    }}>
+                      <SelectTrigger id="empresa" variant="l-border" className="w-full" aria-invalid={campoInvalido?.id === 'empresa' || undefined}>
+                        <SelectValue placeholder="Selecciona empresa">{(v: string) => v ? (empresaMap.get(Number(v)) ?? v) : null}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {empresas.map((e) => <SelectItem key={e.codigo} value={String(e.codigo)}>{e.nombre}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <MensajeCampo id="empresa" campo={campoInvalido} />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="proyecto" className={labelCls} style={labelStyle}>Proyecto <RequiredMark /></Label>
+                    <Select value={String(form.proyecto || '')} onValueChange={(v) => {
+                      limpiarCampoInvalido()
+                      const proyecto = Number(v)
+                      prefillRef.current = 0
+                      setForm((prev) => ({ ...prev, proyecto, promesa: 0 }))
+                      void cargarSaldo(form.empresa, proyecto, 0, form.fecha)
+                    }}>
+                      <SelectTrigger id="proyecto" variant="l-border" className="w-full" aria-invalid={campoInvalido?.id === 'proyecto' || undefined}>
+                        <SelectValue placeholder="Selecciona proyecto">{(v: string) => v ? (proyectoMap.get(`${form.empresa}-${Number(v)}`) ?? v) : null}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {proyectosFiltrados.map((p) => <SelectItem key={p.codigo} value={String(p.codigo)}>{p.nombre}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <MensajeCampo id="proyecto" campo={campoInvalido} />
+                  </div>
+                  <div className="grid gap-1 sm:col-span-2">
+                    <Label htmlFor="promesa" className={labelCls} style={labelStyle}>Promesa <RequiredMark /></Label>
+                    <Select value={String(form.promesa || '')} onValueChange={(v) => {
+                      limpiarCampoInvalido()
+                      const promesa = Number(v)
+                      prefillRef.current = 0
+                      setForm((prev) => ({ ...prev, promesa }))
+                      void cargarSaldo(form.empresa, form.proyecto, promesa, form.fecha)
+                    }}>
+                      <SelectTrigger id="promesa" variant="l-border" className="w-full" aria-invalid={campoInvalido?.id === 'promesa' || undefined}>
+                        <SelectValue placeholder="Selecciona promesa">
+                          {(v: string) => {
+                            const row = promesasFiltradas.find((p) => p.numero === Number(v))
+                            return row ? `${row.numero} · ${row.cliente_nombre || ''} · Mnz ${row.manzana} Lote ${row.lote}` : null
+                          }}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {promesasFiltradas.map((p) => (
+                          <SelectItem key={p.numero} value={String(p.numero)}>
+                            {p.numero} · {p.cliente_nombre || ''} · Mnz {p.manzana} Lote {p.lote}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <MensajeCampo id="promesa" campo={campoInvalido} />
+                  </div>
+                </div>
+
+                <div className="grid max-w-xs gap-1">
+                  <Label htmlFor="fecha" className={labelCls} style={labelStyle}>Fecha <RequiredMark /></Label>
+                  <Input
+                    id="fecha"
+                    variant="l-border"
+                    type="date"
+                    min={saldo?.fechaMinima}
+                    value={form.fecha}
+                    aria-invalid={campoInvalido?.id === 'fecha' || undefined}
+                    onChange={(e) => {
+                      const fecha = e.target.value
+                      limpiarCampoInvalido()
+                      setForm((prev) => ({
+                        ...prev,
+                        fecha,
+                        fechaPago: prev.fechaPago && prev.fechaPago < fecha ? fecha : prev.fechaPago,
+                      }))
+                      void cargarSaldo(form.empresa, form.proyecto, form.promesa, fecha)
+                    }}
+                  />
+                  <MensajeCampo id="fecha" campo={campoInvalido} />
+                </div>
+
+                {cargandoSaldo && (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Calculando saldos...
+                  </div>
+                )}
+
+                {saldo && (
+                  <>
+                    {saldo.bloqueo && <p className="text-sm text-destructive">{saldo.bloqueo}</p>}
+                    <SaldoTabla
+                      moneda={moneda}
+                      enganche={saldo.enganche}
+                      financiamiento={saldo.financiamiento}
+                      total={saldo.total}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      El interes y la mora son los ya devengados. El interes de cuotas posteriores al corte queda fuera.
+                    </p>
+                    {condicionesVigentes(saldo.condiciones)}
+
+                    <SegmentCard label="NUEVO CAPITAL" bodyClassName="grid-cols-1">
+                      <label className="flex items-center gap-2">
+                        <Checkbox id="incluye_capital" checked={form.incluyeCapital} onCheckedChange={(checked: boolean) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, incluyeCapital: checked === true })) }} />
+                        <span className={labelCls} style={labelStyle}>Saldo Capital</span>
+                        <span className="ml-auto tabular-nums text-sm">{fmt(saldo.total.capital)}</span>
+                      </label>
+                      <MensajeCampo id="incluye_capital" campo={campoInvalido} />
+                      <label className="flex items-center gap-2">
+                        <Checkbox checked={form.incluyeInteres} onCheckedChange={(checked: boolean) => setForm((prev) => ({ ...prev, incluyeInteres: checked === true }))} />
+                        <span className={labelCls} style={labelStyle}>Interes Devengado</span>
+                        <span className="ml-auto tabular-nums text-sm">{fmt(saldo.total.interes)}</span>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <Checkbox checked={form.incluyeMora} onCheckedChange={(checked: boolean) => setForm((prev) => ({ ...prev, incluyeMora: checked === true }))} />
+                        <span className={labelCls} style={labelStyle}>Mora Devengada</span>
+                        <span className="ml-auto tabular-nums text-sm">{fmt(saldo.total.mora)}</span>
+                      </label>
+                      <ViewField label="Nuevo Saldo" value={`${moneda} ${fmt(montoNuevo)}`} />
+                    </SegmentCard>
+
+                    <SegmentCard label="NUEVAS CONDICIONES">
+                      <div className="grid gap-1">
+                        <Label className={labelCls} style={labelStyle}>Forma Calculo</Label>
+                        <Select value={String(form.formaFinanciamiento)} onValueChange={(v) => setForm((prev) => ({ ...prev, formaFinanciamiento: Number(v) }))}>
+                          <SelectTrigger variant="l-border" className="w-full">
+                            <SelectValue>{(v: string) => FORMAS_CALCULO[Number(v)] ?? v}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(FORMAS_CALCULO).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid gap-1">
+                        <Label htmlFor="interes_anual" className={labelCls} style={labelStyle}>Interes Anual (%) <RequiredMark /></Label>
+                        <Input id="interes_anual" variant="l-border" type="number" min={0} step="0.01" value={form.interesAnual} aria-invalid={campoInvalido?.id === 'interes_anual' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, interesAnual: Number(e.target.value) || 0 })) }} />
+                        <MensajeCampo id="interes_anual" campo={campoInvalido} />
+                      </div>
+                      <div className="grid gap-1">
+                        <Label htmlFor="plazo" className={labelCls} style={labelStyle}>Plazo <RequiredMark /></Label>
+                        <Input id="plazo" variant="l-border" type="number" min={1} step={1} value={form.plazo || ''} aria-invalid={campoInvalido?.id === 'plazo' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, plazo: Number(e.target.value) || 0 })) }} />
+                        <MensajeCampo id="plazo" campo={campoInvalido} />
+                      </div>
+                      <div className="grid gap-1">
+                        <Label htmlFor="fecha_pago" className={labelCls} style={labelStyle}>Fecha Pago <RequiredMark /></Label>
+                        <Input id="fecha_pago" variant="l-border" type="date" min={form.fecha} value={form.fechaPago} aria-invalid={campoInvalido?.id === 'fecha_pago' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, fechaPago: e.target.value })) }} />
+                        <MensajeCampo id="fecha_pago" campo={campoInvalido} />
+                      </div>
+                      <ViewField label="Monto Cuota" value={preview ? fmt(preview.pmt) : ''} />
+                      <ViewField label="Ultima Cuota" value={ultima ? fmt(ultima.capital + ultima.interes) : ''} />
+                      <div className="grid gap-1">
+                        <Label className={etiquetaCampo(!moraEditable ? '' : '')} style={labelStyle}>Forma Mora</Label>
+                        <Select value={String(form.formaMora)} disabled={!moraEditable} onValueChange={(v) => setForm((prev) => ({ ...prev, formaMora: Number(v) }))}>
+                          <SelectTrigger variant="l-border" className="w-full">
+                            <SelectValue>{(v: string) => v === '1' ? 'Diario' : 'Mensual'}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="0">Mensual</SelectItem>
+                            <SelectItem value="1">Diario</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid gap-1">
+                        <Label className={labelCls} style={labelStyle}>Tipo Calculo</Label>
+                        <Select value={String(tipoCalculo)} disabled={!moraEditable} onValueChange={(v) => {
+                          const next = Number(v)
+                          setForm((prev) => next === 1 ? { ...prev, interesMora: 0, fijoMora: prev.fijoMora || 0 } : { ...prev, fijoMora: 0 })
+                        }}>
+                          <SelectTrigger variant="l-border" className="w-full">
+                            <SelectValue>{(v: string) => v === '1' ? 'Valor Fijo' : 'Tasa'}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="0">Tasa</SelectItem>
+                            <SelectItem value="1">Valor Fijo</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      {tipoCalculo === 0 ? (
+                        <div className="grid gap-1">
+                          <Label className={labelCls} style={labelStyle}>Tasa (%)</Label>
+                          <Input variant="l-border" type="number" min={0} step="0.01" disabled={!moraEditable} value={form.interesMora} onChange={(e) => setForm((prev) => ({ ...prev, interesMora: Number(e.target.value) || 0 }))} />
+                        </div>
+                      ) : (
+                        <div className="grid gap-1">
+                          <Label className={labelCls} style={labelStyle}>Monto</Label>
+                          <Input variant="l-border" type="number" min={0} step="0.01" disabled={!moraEditable} value={form.fijoMora} onChange={(e) => setForm((prev) => ({ ...prev, fijoMora: Number(e.target.value) || 0 }))} />
+                        </div>
+                      )}
+                      <div className="grid gap-1">
+                        <Label className={labelCls} style={labelStyle}>Dias Gracia</Label>
+                        <Input variant="l-border" type="number" min={0} disabled={!moraEditable} value={form.diasGracia} onChange={(e) => setForm((prev) => ({ ...prev, diasGracia: Number(e.target.value) || 0 }))} />
+                      </div>
+                      <div className="grid gap-1">
+                        <Label className={labelCls} style={labelStyle}>Dias Afectos</Label>
+                        <Select value={String(form.diasAfectos)} disabled={!moraEditable} onValueChange={(v) => setForm((prev) => ({ ...prev, diasAfectos: Number(v) }))}>
+                          <SelectTrigger variant="l-border" className="w-full">
+                            <SelectValue>{(v: string) => v === '1' ? 'Un Mes' : 'Todos Los Dias'}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="0">Todos Los Dias</SelectItem>
+                            <SelectItem value="1">Un Mes</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </SegmentCard>
+                    {!moraEditable && (
+                      <p className="text-xs text-muted-foreground">Los parametros de mora salen del proyecto y no se pueden cambiar aqui.</p>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+
+          <DialogFooter className={`${FRANJA_BLANCA} -mx-4 -mb-4 border-t border-border/60 px-4 py-3`}>
+            {viewTarget && (
+              <Button type="button" variant="ghost" size="sm" className={`mr-auto ${CLASE_BOTON_MODAL}`} onClick={() => setAuditOpen(true)}>
+                <History className="h-4 w-4" /> Historial
+              </Button>
+            )}
+            <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setDialogOpen(false)} disabled={saving}>
+              <X className="h-4 w-4" /> {viewTarget ? 'Cerrar' : 'Cancelar'}
+            </Button>
+            {!viewTarget && (
+              <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={handleSave} disabled={saving || cargandoSaldo}>
+                <Save className="h-4 w-4" /> {saving ? 'Guardando...' : 'Guardar'}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {viewTarget && (
+        <AuditLogDialog
+          open={auditOpen}
+          onOpenChange={setAuditOpen}
+          tabla="t_promesa_parametros"
+          cuenta={viewTarget.cuenta}
+          registroId={{
+            empresa: viewTarget.empresa,
+            proyecto: viewTarget.proyecto,
+            promesa: viewTarget.promesa,
+            apartir_de: fechaIso(viewTarget.apartir_de),
+          }}
+          titulo={`Renegociacion ${fmtDate(viewTarget.apartir_de)}`}
+        />
+      )}
+    </div>
+  )
+}
