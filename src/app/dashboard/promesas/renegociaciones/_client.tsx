@@ -40,7 +40,7 @@ import type { PromesaVigente, RenegociacionLista, SaldoRenegociacion } from '@/l
 const FORMAS_CALCULO: Record<number, string> = { 1: 'Cuota Nivelada' }
 
 const PASOS_RENEGOCIACION: readonly WizardStep[] = [
-  { id: 'promesa', label: 'Promesa', icon: Search },
+  { id: 'promesa', label: 'Seleccionar', icon: Search },
   { id: 'saldos', label: 'Saldos', icon: Receipt },
   { id: 'condiciones', label: 'Condiciones', icon: SlidersHorizontal },
 ]
@@ -868,7 +868,7 @@ export function RenegociacionesClient({
                 {activeTab === 'promesa' && (
                 <>
                 <SegmentCard label="PROMESA" icon={Search} bodyClassName="grid-cols-6">
-                  <div className="col-span-2 grid gap-1">
+                  <div className="col-span-6 grid gap-1">
                     <Label htmlFor="empresa" className={labelCls} style={labelStyle}>Empresa <RequiredMark /></Label>
                     <Select value={String(form.empresa || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
@@ -891,7 +891,7 @@ export function RenegociacionesClient({
                     </Select>
                     <MensajeCampo id="empresa" campo={campoInvalido} />
                   </div>
-                  <div className="col-span-2 grid gap-1">
+                  <div className="col-span-6 grid gap-1">
                     <Label htmlFor="proyecto" className={labelCls} style={labelStyle}>Proyecto <RequiredMark /></Label>
                     <Select value={String(form.proyecto || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
@@ -913,7 +913,7 @@ export function RenegociacionesClient({
                     </Select>
                     <MensajeCampo id="proyecto" campo={campoInvalido} />
                   </div>
-                  <div className="col-span-2 grid gap-1">
+                  <div className="col-span-6 grid gap-1">
                     <Label htmlFor="filtro_cliente" className={labelCls} style={labelStyle}>Cliente</Label>
                     <Input
                       id="filtro_cliente"
