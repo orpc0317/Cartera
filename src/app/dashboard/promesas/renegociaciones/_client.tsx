@@ -383,19 +383,20 @@ export function RenegociacionesClient({
     if (!promesa || !fecha) {
       setSaldo(null)
       setCargandoSaldo(false)
-      return
+      return null
     }
     setCargandoSaldo(true)
     const res = await obtenerSaldoRenegociacion(empresa, proyecto, promesa, fecha)
-    if (ticket !== cargaRef.current) return
+    if (ticket !== cargaRef.current) return null
     setCargandoSaldo(false)
     if (res.error || !res.saldo) {
       setSaldo(null)
       toast.error(res.error ?? 'No se pudo calcular el saldo.')
-      return
+      return null
     }
     setSaldo(res.saldo)
     aplicarPrefill(res.saldo)
+    return res.saldo
   }
 
   function openCreate() {
@@ -440,8 +441,12 @@ export function RenegociacionesClient({
     return textoFila(row)[key as keyof ReturnType<typeof textoFila>] ?? ''
   }
 
+  function promesaMarcada() {
+    return Boolean(form.empresa && form.proyecto && form.promesa && form.fecha && elegida)
+  }
+
   function promesaIdentificada() {
-    return Boolean(form.empresa && form.proyecto && form.promesa && form.fecha && saldo && !saldo.bloqueo && !cargandoSaldo)
+    return promesaMarcada() && Boolean(saldo && !saldo.bloqueo && !cargandoSaldo)
   }
 
   function limpiarEleccion() {
@@ -505,12 +510,23 @@ export function RenegociacionesClient({
     if (!sigue) limpiarEleccion()
   }
 
-  function elegirPromesa(row: PromesaVigente) {
-    limpiarCampoInvalido()
+  function descartarSaldo() {
     prefillRef.current = 0
+    cargaRef.current += 1
+    setSaldo(null)
+    setCargandoSaldo(false)
+  }
+
+  function marcarPromesa(row: PromesaVigente, marcada: boolean) {
+    limpiarCampoInvalido()
+    descartarSaldo()
+    if (!marcada) {
+      setElegida(null)
+      setForm((prev) => ({ ...prev, promesa: 0 }))
+      return
+    }
     setElegida(row)
     setForm((prev) => ({ ...prev, empresa: row.empresa, proyecto: row.proyecto, promesa: row.numero }))
-    void cargarSaldo(row.empresa, row.proyecto, row.numero, form.fecha)
   }
 
   function irAPaso(id: string) {
@@ -527,14 +543,15 @@ export function RenegociacionesClient({
     setActiveTab(id)
   }
 
-  function irSiguiente() {
+  async function irSiguiente() {
     if (activeTab === 'promesa') {
+      if (cargandoSaldo) return
       if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
       if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
       if (!form.promesa) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
       if (!form.fecha) { rechazar('fecha', 'La fecha es requerida.', 'promesa'); return }
-      if (cargandoSaldo || !saldo) { rechazar('promesa', 'Espera el calculo del saldo.', 'promesa'); return }
-      if (saldo.bloqueo) { rechazar('fecha', saldo.bloqueo, 'promesa'); return }
+      const saldoListo = await cargarSaldo(form.empresa, form.proyecto, form.promesa, form.fecha)
+      if (!saldoListo || saldoListo.bloqueo) return
       wizard.siguiente()
       return
     }
@@ -958,12 +975,12 @@ export function RenegociacionesClient({
                       onChange={(e) => {
                         const fecha = e.target.value
                         limpiarCampoInvalido()
+                        descartarSaldo()
                         setForm((prev) => ({
                           ...prev,
                           fecha,
                           fechaPago: prev.fechaPago && prev.fechaPago < fecha ? fecha : prev.fechaPago,
                         }))
-                        void cargarSaldo(form.empresa, form.proyecto, form.promesa, fecha)
                       }}
                     />
                     <MensajeCampo id="fecha" campo={campoInvalido} />
@@ -975,7 +992,7 @@ export function RenegociacionesClient({
                     </Button>
                   </div>
                 </SegmentCard>
-                <div className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground">
+                <div className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
                   {cargandoSaldo && (
                     <>
                       <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
@@ -1007,7 +1024,7 @@ export function RenegociacionesClient({
                               <TableHead>Fecha</TableHead>
                               <TableHead>Manzana</TableHead>
                               <TableHead>Lote</TableHead>
-                              <TableHead className="w-28" />
+                              <TableHead className="w-10" />
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -1025,9 +1042,11 @@ export function RenegociacionesClient({
                                   <TableCell>{row.manzana}</TableCell>
                                   <TableCell>{row.lote}</TableCell>
                                   <TableCell>
-                                    <Button type="button" size="sm" variant="ghost" className="text-sky-700 hover:bg-sky-50 hover:text-sky-800" onClick={() => elegirPromesa(row)}>
-                                      {activa ? 'Seleccionada' : 'Seleccionar'}
-                                    </Button>
+                                    <Checkbox
+                                      checked={activa}
+                                      aria-label={`Promesa ${row.numero}`}
+                                      onCheckedChange={(checked) => marcarPromesa(row, checked === true)}
+                                    />
                                   </TableCell>
                                 </TableRow>
                               )
@@ -1212,7 +1231,7 @@ export function RenegociacionesClient({
                 pending={saving}
                 pendingLabel="Guardando..."
                 className={CLASE_BOTON_MODAL}
-                siguienteDeshabilitado={(activeTab === 'promesa' && !promesaIdentificada()) || cargandoSaldo}
+                siguienteDeshabilitado={(activeTab === 'promesa' && !promesaMarcada()) || cargandoSaldo}
                 leading={
                   <>
                     {activeTab === 'condiciones' && (
