@@ -280,7 +280,6 @@ export function RenegociacionesClient({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [viewTarget, setViewTarget] = useState<RenegociacionLista | null>(null)
   const esAlta = dialogOpen && !viewTarget
-  const wizard = useWizardNav(PASOS_RENEGOCIACION, activeTab, setActiveTab, esAlta)
   const [auditOpen, setAuditOpen] = useState(false)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [otrosTexto, setOtrosTexto] = useState('0')
@@ -297,6 +296,14 @@ export function RenegociacionesClient({
   const storageKey = `renegociaciones_cols_v1_${userId}`
   const colPrefs = useSyncExternalStore(suscribirPrefs, () => leerPrefs(storageKey), () => DEFAULT_PREFS)
   const cargaRef = useRef(0)
+  function cambiarPaso(id: string) {
+    if (id === 'promesa') {
+      cargaRef.current += 1
+      setCargandoSaldo(false)
+    }
+    setActiveTab(id)
+  }
+  const wizard = useWizardNav(PASOS_RENEGOCIACION, activeTab, cambiarPaso, esAlta)
   const prefillRef = useRef(0)
   const busquedaRef = useRef(0)
 
@@ -387,17 +394,20 @@ export function RenegociacionesClient({
       return null
     }
     setCargandoSaldo(true)
-    const res = await obtenerSaldoRenegociacion(empresa, proyecto, promesa, fecha)
-    if (ticket !== cargaRef.current) return null
-    setCargandoSaldo(false)
-    if (res.error || !res.saldo) {
-      setSaldo(null)
-      toast.error(res.error ?? 'No se pudo calcular el saldo.')
-      return null
+    try {
+      const res = await obtenerSaldoRenegociacion(empresa, proyecto, promesa, fecha)
+      if (ticket !== cargaRef.current) return null
+      if (res.error || !res.saldo) {
+        setSaldo(null)
+        toast.error(res.error ?? 'No se pudo calcular el saldo.')
+        return null
+      }
+      setSaldo(res.saldo)
+      aplicarPrefill(res.saldo)
+      return res.saldo
+    } finally {
+      if (ticket === cargaRef.current) setCargandoSaldo(false)
     }
-    setSaldo(res.saldo)
-    aplicarPrefill(res.saldo)
-    return res.saldo
   }
 
   function openCreate() {
@@ -445,7 +455,7 @@ export function RenegociacionesClient({
   }
 
   function promesaMarcada() {
-    return Boolean(form.empresa && form.proyecto && form.promesa && form.fecha && elegida)
+    return Boolean(elegida && form.empresa && form.proyecto && form.fecha)
   }
 
   function promesaIdentificada() {
@@ -528,11 +538,11 @@ export function RenegociacionesClient({
   function irAPaso(id: string) {
     if (id === activeTab) return
     if (id === 'promesa') {
-      setActiveTab('promesa')
+      cambiarPaso('promesa')
       return
     }
     if (!promesaIdentificada()) return
-    setActiveTab(id)
+    cambiarPaso(id)
   }
 
   async function irSiguiente() {
@@ -540,9 +550,12 @@ export function RenegociacionesClient({
       if (cargandoSaldo) return
       if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
       if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
-      if (!form.promesa) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
+      if (!elegida) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
       if (!form.fecha) { rechazar('fecha', 'La fecha es requerida.', 'promesa'); return }
-      const saldoListo = await cargarSaldo(form.empresa, form.proyecto, form.promesa, form.fecha)
+      if (form.promesa !== elegida.numero) {
+        setForm((prev) => ({ ...prev, empresa: elegida.empresa, proyecto: elegida.proyecto, promesa: elegida.numero }))
+      }
+      const saldoListo = await cargarSaldo(elegida.empresa, elegida.proyecto, elegida.numero, form.fecha)
       if (!saldoListo || saldoListo.bloqueo) return
       wizard.siguiente()
       return
