@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import {
   ChevronDown, ChevronUp, Download, Eye, History, Loader2, Plus, Receipt, Repeat, Search, Settings2, SlidersHorizontal, X,
 } from 'lucide-react'
-import { createRenegociacion, getRenegociaciones, obtenerSaldoRenegociacion } from '@/app/actions/renegociaciones'
+import { buscarPromesasVigentes, createRenegociacion, getRenegociaciones, obtenerSaldoRenegociacion } from '@/app/actions/renegociaciones'
 import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -34,15 +34,13 @@ import {
 import { CLASE_BOTON_MODAL, FONDO_MODAL, FRANJA_BLANCA } from '@/lib/modal-look'
 import { cuotaNivelada, fechaIso, nuevoSaldoCapital } from '@/lib/renegociacion-calculo'
 import type { GrupoSaldo } from '@/lib/renegociacion-calculo'
-import type { NombresVer } from '@/lib/registro-ver'
-import type { Promesa } from '@/lib/types/promesas'
 import type { Empresa, Proyecto } from '@/lib/types/proyectos'
-import type { RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
+import type { PromesaVigente, RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
 
 const FORMAS_CALCULO: Record<number, string> = { 1: 'Cuota Nivelada' }
 
 const PASOS_RENEGOCIACION: readonly WizardStep[] = [
-  { id: 'promesa', label: 'Identificar Promesa', icon: Search },
+  { id: 'promesa', label: 'Promesa', icon: Search },
   { id: 'saldos', label: 'Saldos', icon: Receipt },
   { id: 'condiciones', label: 'Condiciones', icon: SlidersHorizontal },
 ]
@@ -254,11 +252,10 @@ function etiquetaCampo(className = '') {
 }
 
 export function RenegociacionesClient({
-  iniciales, initialLimitReached, promesas, proyectos, empresas, puedeAgregar, userId,
+  iniciales, initialLimitReached, proyectos, empresas, puedeAgregar, userId,
 }: {
   iniciales: RenegociacionLista[]
   initialLimitReached: boolean
-  promesas: (Promesa & NombresVer)[]
   proyectos: Proyecto[]
   empresas: Empresa[]
   puedeAgregar: boolean
@@ -282,6 +279,12 @@ export function RenegociacionesClient({
   const [saldo, setSaldo] = useState<SaldoRenegociacion | null>(null)
   const [cargandoSaldo, setCargandoSaldo] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [filtroPromesa, setFiltroPromesa] = useState('')
+  const [filtroCliente, setFiltroCliente] = useState('')
+  const [resultados, setResultados] = useState<PromesaVigente[]>([])
+  const [busquedaHecha, setBusquedaHecha] = useState(false)
+  const [buscando, setBuscando] = useState(false)
+  const [elegida, setElegida] = useState<PromesaVigente | null>(null)
   const storageKey = `renegociaciones_cols_v1_${userId}`
   const colPrefs = useSyncExternalStore(suscribirPrefs, () => leerPrefs(storageKey), () => DEFAULT_PREFS)
   const cargaRef = useRef(0)
@@ -303,14 +306,6 @@ export function RenegociacionesClient({
   const empresaMap = useMemo(() => new Map(empresas.map((e) => [e.codigo, e.nombre])), [empresas])
   const proyectoMap = useMemo(() => new Map(proyectos.map((p) => [`${p.empresa}-${p.codigo}`, p.nombre])), [proyectos])
   const proyectosFiltrados = useMemo(() => proyectos.filter((p) => p.empresa === form.empresa), [proyectos, form.empresa])
-  const promesaSeleccionada = useMemo(
-    () => promesas.find((p) => p.empresa === form.empresa && p.proyecto === form.proyecto && p.numero === form.promesa) ?? null,
-    [promesas, form.empresa, form.proyecto, form.promesa],
-  )
-  const promesasFiltradas = useMemo(
-    () => promesas.filter((p) => p.empresa === form.empresa && p.proyecto === form.proyecto && p.estado === 1),
-    [promesas, form.empresa, form.proyecto],
-  )
 
   const textoFila = useCallback((row: RenegociacionLista) => ({
     fecha: fmtDate(row.apartir_de),
@@ -402,6 +397,12 @@ export function RenegociacionesClient({
     setViewTarget(null)
     setSaldo(null)
     setCargandoSaldo(false)
+    setFiltroPromesa('')
+    setFiltroCliente('')
+    setResultados([])
+    setBusquedaHecha(false)
+    setBuscando(false)
+    setElegida(null)
     setForm({ ...EMPTY_FORM, empresa, proyecto, fecha, fechaPago: fecha })
     wizard.reiniciar()
     setDialogOpen(true)
@@ -431,13 +432,59 @@ export function RenegociacionesClient({
     return Boolean(form.empresa && form.proyecto && form.promesa && form.fecha && saldo && !saldo.bloqueo && !cargandoSaldo)
   }
 
-  function cambiarPromesa() {
+  function limpiarEleccion() {
     prefillRef.current = 0
     cargaRef.current += 1
+    setElegida(null)
     setSaldo(null)
     setCargandoSaldo(false)
     setForm((prev) => ({ ...prev, promesa: 0 }))
+  }
+
+  function cambiarPromesa() {
+    setFiltroPromesa('')
+    setFiltroCliente('')
+    setResultados([])
+    setBusquedaHecha(false)
+    limpiarEleccion()
     wizard.reiniciar()
+  }
+
+  async function buscarVigentes() {
+    limpiarCampoInvalido()
+    if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
+    if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
+    const numeroTexto = filtroPromesa.trim()
+    const cliente = filtroCliente.trim()
+    if (!numeroTexto && !cliente) {
+      rechazar('filtro_promesa', 'Indica el numero de promesa o el cliente.', 'promesa')
+      return
+    }
+    const numero = numeroTexto ? Number(numeroTexto) : null
+    if (numeroTexto && (!Number.isInteger(numero) || (numero ?? 0) <= 0)) {
+      rechazar('filtro_promesa', 'El numero de promesa debe ser entero.', 'promesa')
+      return
+    }
+    setBuscando(true)
+    const res = await buscarPromesasVigentes(form.empresa, form.proyecto, numero, cliente)
+    setBuscando(false)
+    setBusquedaHecha(true)
+    if (res.error) {
+      setResultados([])
+      limpiarEleccion()
+      toast.error(res.error)
+      return
+    }
+    setResultados(res.data)
+    if (!elegida || !res.data.some((row) => row.numero === elegida.numero)) limpiarEleccion()
+  }
+
+  function elegirPromesa(row: PromesaVigente) {
+    limpiarCampoInvalido()
+    prefillRef.current = 0
+    setElegida(row)
+    setForm((prev) => ({ ...prev, promesa: row.numero }))
+    void cargarSaldo(form.empresa, form.proyecto, row.numero, form.fecha)
   }
 
   function irAPaso(id: string) {
@@ -458,7 +505,7 @@ export function RenegociacionesClient({
     if (activeTab === 'promesa') {
       if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
       if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
-      if (!form.promesa) { rechazar('promesa', 'Selecciona una promesa.', 'promesa'); return }
+      if (!form.promesa) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
       if (!form.fecha) { rechazar('fecha', 'La fecha es requerida.', 'promesa'); return }
       if (cargandoSaldo || !saldo) { rechazar('promesa', 'Espera el calculo del saldo.', 'promesa'); return }
       if (saldo.bloqueo) { rechazar('fecha', saldo.bloqueo, 'promesa'); return }
@@ -475,7 +522,7 @@ export function RenegociacionesClient({
   async function handleSave() {
     if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
     if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
-    if (!form.promesa) { rechazar('promesa', 'Selecciona una promesa.', 'promesa'); return }
+    if (!form.promesa) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
     if (!form.fecha) { rechazar('fecha', 'La fecha es requerida.', 'promesa'); return }
     if (saldo?.bloqueo) { rechazar('fecha', saldo.bloqueo, 'promesa'); return }
     if (montoNuevo <= 0) { rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.', 'saldos'); return }
@@ -747,7 +794,7 @@ export function RenegociacionesClient({
                   {viewTarget
                     ? `Promesa ${viewTarget.promesa} · ${viewTarget.cliente_nombre || ''} · ${fmtDate(viewTarget.apartir_de)}`
                     : activeTab === 'promesa'
-                      ? 'Empresa, proyecto, promesa y fecha del corte'
+                      ? 'Empresa, proyecto y promesa o cliente'
                       : activeTab === 'saldos'
                         ? 'Saldo al corte y capital a financiar'
                         : 'Nuevas condiciones del plan'}
@@ -796,16 +843,21 @@ export function RenegociacionesClient({
               >
                 {activeTab === 'promesa' && (
                 <>
-                <div className="grid gap-3 sm:grid-cols-4">
+                <div className="grid gap-3">
                   <div className="grid gap-1">
                     <Label htmlFor="empresa" className={labelCls} style={labelStyle}>Empresa <RequiredMark /></Label>
                     <Select value={String(form.empresa || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
                       const empresa = Number(v)
                       const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
+                      setResultados([])
+                      setBusquedaHecha(false)
                       prefillRef.current = 0
+                      cargaRef.current += 1
+                      setElegida(null)
+                      setSaldo(null)
+                      setCargandoSaldo(false)
                       setForm((prev) => ({ ...prev, empresa, proyecto, promesa: 0 }))
-                      void cargarSaldo(empresa, proyecto, 0, form.fecha)
                     }}>
                       <SelectTrigger id="empresa" variant="l-border" className="w-full" aria-invalid={campoInvalido?.id === 'empresa' || undefined}>
                         <SelectValue placeholder="Selecciona empresa">{(v: string) => v ? (empresaMap.get(Number(v)) ?? v) : null}</SelectValue>
@@ -821,9 +873,14 @@ export function RenegociacionesClient({
                     <Select value={String(form.proyecto || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
                       const proyecto = Number(v)
+                      setResultados([])
+                      setBusquedaHecha(false)
                       prefillRef.current = 0
+                      cargaRef.current += 1
+                      setElegida(null)
+                      setSaldo(null)
+                      setCargandoSaldo(false)
                       setForm((prev) => ({ ...prev, proyecto, promesa: 0 }))
-                      void cargarSaldo(form.empresa, proyecto, 0, form.fecha)
                     }}>
                       <SelectTrigger id="proyecto" variant="l-border" className="w-full" aria-invalid={campoInvalido?.id === 'proyecto' || undefined}>
                         <SelectValue placeholder="Selecciona proyecto">{(v: string) => v ? (proyectoMap.get(`${form.empresa}-${Number(v)}`) ?? v) : null}</SelectValue>
@@ -834,57 +891,117 @@ export function RenegociacionesClient({
                     </Select>
                     <MensajeCampo id="proyecto" campo={campoInvalido} />
                   </div>
-                  <div className="grid gap-1 sm:col-span-2">
-                    <Label htmlFor="promesa" className={labelCls} style={labelStyle}>Promesa <RequiredMark /></Label>
-                    <Select value={String(form.promesa || '')} onValueChange={(v) => {
-                      limpiarCampoInvalido()
-                      const promesa = Number(v)
-                      prefillRef.current = 0
-                      setForm((prev) => ({ ...prev, promesa }))
-                      void cargarSaldo(form.empresa, form.proyecto, promesa, form.fecha)
-                    }}>
-                      <SelectTrigger id="promesa" variant="l-border" className="w-full" aria-invalid={campoInvalido?.id === 'promesa' || undefined}>
-                        <SelectValue placeholder="Selecciona promesa">
-                          {(v: string) => {
-                            const row = promesasFiltradas.find((p) => p.numero === Number(v))
-                            return row ? `${row.numero} · ${row.cliente_nombre || ''} · Mnz ${row.manzana} Lote ${row.lote}` : null
-                          }}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {promesasFiltradas.map((p) => (
-                          <SelectItem key={p.numero} value={String(p.numero)}>
-                            {p.numero} · {p.cliente_nombre || ''} · Mnz {p.manzana} Lote {p.lote}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <MensajeCampo id="promesa" campo={campoInvalido} />
+                  <div className="grid gap-1">
+                    <Label htmlFor="filtro_promesa" className={labelCls} style={labelStyle}>Promesa</Label>
+                    <Input
+                      id="filtro_promesa"
+                      variant="l-border"
+                      inputMode="numeric"
+                      value={filtroPromesa}
+                      aria-invalid={campoInvalido?.id === 'filtro_promesa' || undefined}
+                      placeholder="Numero de promesa"
+                      onChange={(e) => {
+                        limpiarCampoInvalido()
+                        setFiltroPromesa(e.target.value)
+                        setResultados([])
+                        setBusquedaHecha(false)
+                        if (elegida) limpiarEleccion()
+                      }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="filtro_cliente" className={labelCls} style={labelStyle}>Cliente</Label>
+                    <Input
+                      id="filtro_cliente"
+                      variant="l-border"
+                      value={filtroCliente}
+                      placeholder="Nombre o codigo de cliente"
+                      onChange={(e) => {
+                        limpiarCampoInvalido()
+                        setFiltroCliente(e.target.value)
+                        setResultados([])
+                        setBusquedaHecha(false)
+                        if (elegida) limpiarEleccion()
+                      }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
+                    />
+                    <MensajeCampo id="filtro_promesa" campo={campoInvalido} />
+                  </div>
+                  <div>
+                    <Button type="button" variant="outline" className="gap-1.5" onClick={() => void buscarVigentes()} disabled={buscando || form.proyecto === 0}>
+                      {buscando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                      Buscar
+                    </Button>
+                  </div>
+                  <div className="grid max-w-xs gap-1">
+                    <Label htmlFor="fecha" className={labelCls} style={labelStyle}>Fecha <RequiredMark /></Label>
+                    <Input
+                      id="fecha"
+                      variant="l-border"
+                      type="date"
+                      min={saldo?.fechaMinima}
+                      value={form.fecha}
+                      aria-invalid={campoInvalido?.id === 'fecha' || undefined}
+                      onChange={(e) => {
+                        const fecha = e.target.value
+                        limpiarCampoInvalido()
+                        setForm((prev) => ({
+                          ...prev,
+                          fecha,
+                          fechaPago: prev.fechaPago && prev.fechaPago < fecha ? fecha : prev.fechaPago,
+                        }))
+                        void cargarSaldo(form.empresa, form.proyecto, form.promesa, fecha)
+                      }}
+                    />
+                    <MensajeCampo id="fecha" campo={campoInvalido} />
                   </div>
                 </div>
 
-                <div className="grid max-w-xs gap-1">
-                  <Label htmlFor="fecha" className={labelCls} style={labelStyle}>Fecha <RequiredMark /></Label>
-                  <Input
-                    id="fecha"
-                    variant="l-border"
-                    type="date"
-                    min={saldo?.fechaMinima}
-                    value={form.fecha}
-                    aria-invalid={campoInvalido?.id === 'fecha' || undefined}
-                    onChange={(e) => {
-                      const fecha = e.target.value
-                      limpiarCampoInvalido()
-                      setForm((prev) => ({
-                        ...prev,
-                        fecha,
-                        fechaPago: prev.fechaPago && prev.fechaPago < fecha ? fecha : prev.fechaPago,
-                      }))
-                      void cargarSaldo(form.empresa, form.proyecto, form.promesa, fecha)
-                    }}
-                  />
-                  <MensajeCampo id="fecha" campo={campoInvalido} />
-                </div>
+                {busquedaHecha && resultados.length === 0 && (
+                  <p className="text-sm text-muted-foreground">No hay promesas vigentes con esos criterios.</p>
+                )}
+                {resultados.length > 0 && (
+                  <div className="overflow-x-auto rounded-lg border border-border/60">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-muted/30">
+                          <TableHead>Promesa</TableHead>
+                          <TableHead>Cliente</TableHead>
+                          <TableHead>Referencia</TableHead>
+                          <TableHead>Fecha</TableHead>
+                          <TableHead>Manzana</TableHead>
+                          <TableHead>Lote</TableHead>
+                          <TableHead className="w-28" />
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {resultados.map((row) => {
+                          const activa = elegida?.numero === row.numero
+                          return (
+                            <TableRow
+                              key={row.numero}
+                              className={`cursor-pointer ${activa ? 'bg-sky-50 dark:bg-sky-950/30' : 'hover:bg-muted/40'}`}
+                              onClick={() => elegirPromesa(row)}
+                            >
+                              <TableCell className="font-mono text-xs">{row.numero}</TableCell>
+                              <TableCell>{row.cliente} - {row.cliente_nombre}</TableCell>
+                              <TableCell>{row.referencia}</TableCell>
+                              <TableCell>{fmtDate(row.fecha)}</TableCell>
+                              <TableCell>{row.manzana}</TableCell>
+                              <TableCell>{row.lote}</TableCell>
+                              <TableCell>
+                                <Button type="button" size="sm" variant="ghost" className="text-sky-700 hover:bg-sky-50 hover:text-sky-800" onClick={() => elegirPromesa(row)}>
+                                  {activa ? 'Seleccionada' : 'Seleccionar'}
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
                 </>
                 )}
 
@@ -897,11 +1014,11 @@ export function RenegociacionesClient({
                   <p className="text-sm text-destructive">{saldo.bloqueo}</p>
                 )}
 
-                {activeTab !== 'promesa' && promesaSeleccionada && (
+                {activeTab !== 'promesa' && elegida && (
                   <div className="flex items-start justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/50 p-3">
                     <div className="grid flex-1 gap-3 sm:grid-cols-4">
-                      <ViewField label="Promesa" value={String(promesaSeleccionada.numero)} />
-                      <ViewField label="Cliente" value={promesaSeleccionada.cliente_nombre || ''} />
+                      <ViewField label="Promesa" value={String(elegida.numero)} />
+                      <ViewField label="Cliente" value={elegida.cliente ? `${elegida.cliente} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
                       <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) || ''} />
                       <ViewField label="Fecha" value={fmtDate(form.fecha)} />
                     </div>

@@ -1,5 +1,17 @@
 import type { GrupoSaldo } from '@/lib/renegociacion-calculo'
 
+export type PromesaVigente = {
+  empresa: number
+  proyecto: number
+  numero: number
+  referencia: string
+  fecha: string
+  cliente: number
+  cliente_nombre: string
+  manzana: string
+  lote: string
+}
+
 export type RenegociacionLista = {
   cuenta: string
   empresa: number

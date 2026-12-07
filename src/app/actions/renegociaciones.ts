@@ -7,9 +7,9 @@ import { getCuentaActiva, exigirProyecto, leerAcceso, requirePermiso } from '@/a
 import { PERMISOS } from '@/lib/permisos'
 import { restringirProyecto } from '@/lib/acceso-proyecto'
 import { calcularSaldos, fechaIso, mensajeFecha, type CuotaSaldo } from '@/lib/renegociacion-calculo'
-import type { Promesa } from '@/lib/types/promesas'
 import type { NombresVer } from '@/lib/registro-ver'
-import type { RenegociacionInput, RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
+import type { Promesa } from '@/lib/types/promesas'
+import type { PromesaVigente, RenegociacionInput, RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
 
 const LIMITE = 500
 
@@ -35,6 +35,56 @@ export async function getRenegociaciones(): Promise<{ data: RenegociacionLista[]
   const rows = (data ?? []) as RenegociacionLista[]
   const limitReached = rows.length > LIMITE
   return { data: limitReached ? rows.slice(0, LIMITE) : rows, limitReached }
+}
+
+export async function buscarPromesasVigentes(
+  empresa: number,
+  proyecto: number,
+  numero: number | null,
+  cliente: string,
+): Promise<{ data: PromesaVigente[]; error?: string }> {
+  const guard = await requirePermiso(PERMISOS.REN_OPE, 'consultar')
+  if (guard) return { data: [], error: guard.error }
+  const cuenta = await getCuentaActiva()
+  if (!cuenta) return { data: [], error: 'Sesión no válida.' }
+  const alcance = await exigirProyecto(empresa, proyecto)
+  if (alcance) return { data: [], error: alcance.error }
+  const texto = cliente.trim().replace(/[%_]/g, '')
+  if (numero == null && !texto) return { data: [], error: 'Indica el numero de promesa o el cliente.' }
+  if (numero != null && (!Number.isInteger(numero) || numero <= 0)) {
+    return { data: [], error: 'El numero de promesa debe ser entero.' }
+  }
+
+  const db = await clienteDatos()
+  let query = db.schema('cartera').from('v_promesa_lista')
+    .select('empresa, proyecto, numero, referencia, fecha, cliente, manzana, lote, cliente_nombre')
+    .eq('cuenta', cuenta)
+    .eq('empresa', empresa)
+    .eq('proyecto', proyecto)
+    .eq('estado', 1)
+    .order('numero')
+    .limit(50)
+  if (numero != null) query = query.eq('numero', numero)
+  if (texto) {
+    query = /^\d+$/.test(texto)
+      ? query.or(`cliente.eq.${Number(texto)},cliente_nombre.ilike.%${texto}%`)
+      : query.ilike('cliente_nombre', `%${texto}%`)
+  }
+  const { data, error } = await query
+  if (error) return { data: [], error: error.message }
+  return {
+    data: (data ?? []).map((row) => ({
+      empresa: row.empresa as number,
+      proyecto: row.proyecto as number,
+      numero: row.numero as number,
+      referencia: (row.referencia as string) ?? '',
+      fecha: row.fecha as string,
+      cliente: row.cliente as number,
+      cliente_nombre: (row.cliente_nombre as string) ?? '',
+      manzana: (row.manzana as string) ?? '',
+      lote: (row.lote as string) ?? '',
+    })),
+  }
 }
 
 export async function obtenerSaldoRenegociacion(
