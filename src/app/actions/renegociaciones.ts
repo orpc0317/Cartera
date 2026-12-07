@@ -49,7 +49,7 @@ export async function buscarPromesasVigentes(
   if (!cuenta) return { data: [], error: 'Sesión no válida.' }
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return { data: [], error: alcance.error }
-  const texto = cliente.trim().replace(/[%_]/g, '')
+  const texto = cliente.trim().replace(/[%_]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
   if (numero == null && !texto) return { data: [], error: 'Indica el numero de promesa o el cliente.' }
   if (numero != null && (!Number.isInteger(numero) || numero <= 0)) {
     return { data: [], error: 'El numero de promesa debe ser entero.' }

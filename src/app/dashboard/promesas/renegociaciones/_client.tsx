@@ -48,6 +48,10 @@ const PASOS_RENEGOCIACION: readonly WizardStep[] = [
 const fmt = (n: number) =>
   Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+function textoCampo(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+}
+
 const fmtDate = (d: string | null | undefined) => {
   const iso = fechaIso(d)
   if (!iso) return ''
@@ -922,7 +926,7 @@ export function RenegociacionesClient({
                       placeholder="Nombre o codigo de cliente"
                       onChange={(e) => {
                         limpiarCampoInvalido()
-                        setFiltroCliente(e.target.value)
+                        setFiltroCliente(textoCampo(e.target.value))
                         setResultados([])
                         setBusquedaHecha(false)
                         if (elegida) limpiarEleccion()
