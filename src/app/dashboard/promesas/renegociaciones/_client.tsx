@@ -762,7 +762,7 @@ export function RenegociacionesClient({
               <TableCell />
             </TableRow>
             <TableRow className="bg-muted/20">
-              <TableCell className="font-semibold">Gran Total</TableCell>
+              <TableCell className="font-semibold">Nuevo Saldo Capital</TableCell>
               <TableCell className="text-right font-semibold tabular-nums">{moneda} {fmt(montoNuevo)}</TableCell>
               <TableCell />
             </TableRow>
@@ -1360,17 +1360,9 @@ export function RenegociacionesClient({
                 className={CLASE_BOTON_MODAL}
                 siguienteDeshabilitado={(activeTab === 'promesa' && !promesaMarcada()) || cargandoSaldo}
                 leading={
-                  <>
-                    {activeTab === 'condiciones' && (
-                      <div className="mr-auto text-right">
-                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Nuevo Saldo</span>
-                        <span className="font-mono text-sm font-semibold">{moneda} {fmt(montoNuevo)}</span>
-                      </div>
-                    )}
-                    <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setDialogOpen(false)} disabled={saving}>
-                      <X className="h-4 w-4" /> Cancelar
-                    </Button>
-                  </>
+                  <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setDialogOpen(false)} disabled={saving}>
+                    <X className="h-4 w-4" /> Cancelar
+                  </Button>
                 }
               />
             )}
