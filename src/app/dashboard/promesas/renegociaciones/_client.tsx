@@ -511,7 +511,6 @@ export function RenegociacionesClient({
   }
 
   function descartarSaldo() {
-    prefillRef.current = 0
     cargaRef.current += 1
     setSaldo(null)
     setCargandoSaldo(false)
@@ -519,6 +518,7 @@ export function RenegociacionesClient({
 
   function marcarPromesa(row: PromesaVigente, marcada: boolean) {
     limpiarCampoInvalido()
+    prefillRef.current = 0
     descartarSaldo()
     if (!marcada) {
       setElegida(null)
