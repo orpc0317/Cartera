@@ -13,6 +13,15 @@ import type { PromesaVigente, RenegociacionInput, RenegociacionLista, SaldoReneg
 
 const LIMITE = 500
 
+function textoBusqueda(value: string) {
+  return value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+}
+
+function patronContiene(value: string) {
+  const literal = value.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+  return `%${literal}%`
+}
+
 const COLUMNAS_LISTA = 'cuenta, empresa, proyecto, promesa, apartir_de, forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual, forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia, version, estado, incluye_capital, incluye_interes, incluye_mora, saldo_capital, saldo_interes, saldo_mora, fecha_primera_cuota, saldos, moneda, manzana, lote, empresa_nombre, proyecto_nombre, cliente_nombre'
 
 const COLUMNAS_PROMESA = 'cuenta, empresa, proyecto, numero, fecha, cliente, manzana, lote, moneda, interes_anual, forma_mora, interes_mora, fijo_mora, mora_enganche, dias_gracia, dias_afectos, forma_financiamiento, fecha_financiamiento, monto_financiamiento, plazo_financiamiento, estado, modifico_fecha, cliente_nombre'
@@ -51,7 +60,7 @@ export async function buscarPromesasVigentes(
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return { data: [], error: alcance.error }
   const texto = cliente.trim().replace(/[%_]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
-  const ref = referencia.trim().replace(/[%_]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  const ref = textoBusqueda(referencia)
   if (numero == null && !texto && !ref) return { data: [], error: 'Indica el cliente, la promesa o la referencia.' }
   if (numero != null && (!Number.isInteger(numero) || numero <= 0)) {
     return { data: [], error: 'El numero de promesa debe ser entero.' }
@@ -68,7 +77,7 @@ export async function buscarPromesasVigentes(
     .order('numero', { ascending: true })
     .limit(50)
   if (numero != null) query = query.eq('numero', numero)
-  if (ref) query = query.ilike('referencia', `%${ref}%`)
+  if (ref) query = query.ilike('referencia', patronContiene(ref))
   if (texto) {
     query = /^\d+$/.test(texto)
       ? query.or(`cliente.eq.${Number(texto)},cliente_nombre.ilike.%${texto}%`)
