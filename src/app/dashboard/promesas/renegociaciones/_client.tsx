@@ -283,6 +283,7 @@ export function RenegociacionesClient({
   const wizard = useWizardNav(PASOS_RENEGOCIACION, activeTab, setActiveTab, esAlta)
   const [auditOpen, setAuditOpen] = useState(false)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [otrosTexto, setOtrosTexto] = useState('0')
   const [saldo, setSaldo] = useState<SaldoRenegociacion | null>(null)
   const [cargandoSaldo, setCargandoSaldo] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -375,6 +376,7 @@ export function RenegociacionesClient({
       incluyeMora: true,
       otros: 0,
     }))
+    setOtrosTexto('0')
   }
 
   async function cargarSaldo(empresa: number, proyecto: number, promesa: number, fecha: string) {
@@ -417,6 +419,7 @@ export function RenegociacionesClient({
     setBuscando(false)
     setElegida(null)
     setForm({ ...EMPTY_FORM, empresa, proyecto, fecha, fechaPago: fecha })
+    setOtrosTexto('0')
     wizard.reiniciar()
     setDialogOpen(true)
   }
@@ -742,19 +745,24 @@ export function RenegociacionesClient({
                 <Input
                   id="otros"
                   variant="l-border"
-                  type="number"
-                  min={0}
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   className="ml-auto w-28 text-right"
-                  value={form.otros}
+                  value={otrosTexto}
                   aria-invalid={campoInvalido?.id === 'otros' || undefined}
                   onChange={(e) => {
                     const texto = e.target.value
-                    const n = texto === '' ? 0 : Number(texto)
+                    if (texto !== '' && !/^-?\d*\.?\d{0,2}$/.test(texto)) return
+                    setOtrosTexto(texto)
+                    const n = texto === '' || texto === '-' || texto === '.' || texto === '-.' ? 0 : Number(texto)
                     const otros = Number.isFinite(n) ? n : 0
                     setForm((prev) => ({ ...prev, otros }))
                     if (otros < 0) rechazar('otros', 'Otros debe ser mayor o igual a cero.', 'condiciones')
                     else if (campoInvalido?.id === 'otros') limpiarCampoInvalido()
+                  }}
+                  onBlur={() => {
+                    if (form.otros < 0) return
+                    setOtrosTexto(form.otros.toFixed(2))
                   }}
                 />
                 <MensajeCampo id="otros" campo={campoInvalido} />
