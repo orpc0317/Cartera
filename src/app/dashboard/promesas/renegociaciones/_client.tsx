@@ -42,7 +42,7 @@ const FORMAS_CALCULO: Record<number, string> = { 1: 'Cuota Nivelada' }
 const PASOS_RENEGOCIACION: readonly WizardStep[] = [
   { id: 'promesa', label: 'Seleccionar', icon: Search },
   { id: 'saldos', label: 'Saldos', icon: Receipt },
-  { id: 'condiciones', label: 'Condiciones', icon: SlidersHorizontal },
+  { id: 'condiciones', label: 'Nuevas Condiciones', icon: SlidersHorizontal },
 ]
 
 const fmt = (n: number) =>
@@ -657,6 +657,50 @@ export function RenegociacionesClient({
   const labelCls = etiquetaCampo()
   const labelStyle = { fontSize: 'var(--ui-form-label)' }
 
+  function fichaPromesa() {
+    if (!elegida) return null
+    return (
+      <div className="flex items-start gap-6">
+        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+          <SegmentCard label="PROMESA" icon={FileText} bodyClassName="grid-cols-6">
+            <div className="col-span-6">
+              <ViewField label="Empresa" value={empresaMap.get(form.empresa) ?? ''} />
+            </div>
+            <div className="col-span-6">
+              <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? ''} />
+            </div>
+            <div className="col-span-2">
+              <ViewField label="Promesa" value={String(elegida.numero)} />
+            </div>
+            <div className="col-span-2">
+              <ViewField label="Referencia" value={elegida.referencia} />
+            </div>
+            <div className="col-span-2">
+              <ViewField label="Fecha" value={fmtDate(form.fecha)} />
+            </div>
+          </SegmentCard>
+        </div>
+        <div className="w-px self-stretch bg-primary/30" />
+        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+          <SegmentCard label="CLIENTE / LOTE" icon={User} bodyClassName="grid-cols-6">
+            <div className="col-span-6">
+              <ViewField label="Cliente" value={elegida.cliente ? `${elegida.cliente} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
+            </div>
+            <div className="col-span-2">
+              <ViewField label="Fase" value={elegida.fase_nombre} />
+            </div>
+            <div className="col-span-2">
+              <ViewField label="Manzana" value={elegida.manzana} />
+            </div>
+            <div className="col-span-2">
+              <ViewField label="Lote" value={elegida.lote} />
+            </div>
+          </SegmentCard>
+        </div>
+      </div>
+    )
+  }
+
   function condicionesActuales(c: SaldoRenegociacion['condiciones']) {
     const fijo = Number(c.fijo_mora) > 0
     return (
@@ -1082,57 +1126,9 @@ export function RenegociacionesClient({
                 </div>
                 )}
 
-                {activeTab === 'condiciones' && elegida && (
-                  <div className="grid gap-3 sm:grid-cols-4">
-                    <ViewField label="Promesa" value={String(elegida.numero)} />
-                    <ViewField label="Cliente" value={elegida.cliente ? `${elegida.cliente} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
-                    <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) || ''} />
-                    <ViewField label="Fecha" value={fmtDate(form.fecha)} />
-                  </div>
-                )}
-
                 {activeTab === 'saldos' && (
                   <>
-                    {elegida && (
-                      <div className="flex items-start gap-6">
-                        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-                          <SegmentCard label="PROMESA" icon={FileText} bodyClassName="grid-cols-6">
-                            <div className="col-span-6">
-                              <ViewField label="Empresa" value={empresaMap.get(form.empresa) ?? ''} />
-                            </div>
-                            <div className="col-span-6">
-                              <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? ''} />
-                            </div>
-                            <div className="col-span-2">
-                              <ViewField label="Promesa" value={String(elegida.numero)} />
-                            </div>
-                            <div className="col-span-2">
-                              <ViewField label="Referencia" value={elegida.referencia} />
-                            </div>
-                            <div className="col-span-2">
-                              <ViewField label="Fecha" value={fmtDate(form.fecha)} />
-                            </div>
-                          </SegmentCard>
-                        </div>
-                        <div className="w-px self-stretch bg-primary/30" />
-                        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-                          <SegmentCard label="CLIENTE / LOTE" icon={User} bodyClassName="grid-cols-6">
-                            <div className="col-span-6">
-                              <ViewField label="Cliente" value={elegida.cliente ? `${elegida.cliente} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
-                            </div>
-                            <div className="col-span-2">
-                              <ViewField label="Fase" value={elegida.fase_nombre} />
-                            </div>
-                            <div className="col-span-2">
-                              <ViewField label="Manzana" value={elegida.manzana} />
-                            </div>
-                            <div className="col-span-2">
-                              <ViewField label="Lote" value={elegida.lote} />
-                            </div>
-                          </SegmentCard>
-                        </div>
-                      </div>
-                    )}
+                    {fichaPromesa()}
                     {cargandoSaldo && (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="h-4 w-4 animate-spin" /> Calculando saldos...
@@ -1187,6 +1183,7 @@ export function RenegociacionesClient({
 
                 {activeTab === 'condiciones' && saldo && (
                   <>
+                    {fichaPromesa()}
                     <SegmentCard label="NUEVAS CONDICIONES">
                       <div className="grid gap-1">
                         <Label className={labelCls} style={labelStyle}>Forma Calculo</Label>
