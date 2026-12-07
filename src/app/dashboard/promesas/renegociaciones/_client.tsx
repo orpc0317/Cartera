@@ -867,12 +867,13 @@ export function RenegociacionesClient({
                 maxIndice={activeTab === 'promesa' && !promesaIdentificada() ? 0 : wizard.maxIndice}
                 className="min-h-0 flex-1"
                 navClassName={`-mx-4 border-b px-4 py-2 ${FRANJA_BLANCA}`}
-                contenidoClassName="space-y-4 pt-3"
+                contenidoClassName={activeTab === 'promesa' ? 'overflow-y-hidden pt-3' : 'space-y-4 pt-3'}
               >
                 {activeTab === 'promesa' && (
-                <>
-                <SegmentCard label="PROMESA" icon={Search} bodyClassName="grid-cols-6">
-                  <div className="col-span-6 grid gap-1">
+                <div className="flex items-stretch gap-6">
+                <div className="flex w-[22rem] shrink-0 flex-col gap-3">
+                <SegmentCard label="PROMESA" icon={Search}>
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="empresa" className={labelCls} style={labelStyle}>Empresa <RequiredMark /></Label>
                     <Select value={String(form.empresa || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
@@ -895,7 +896,7 @@ export function RenegociacionesClient({
                     </Select>
                     <MensajeCampo id="empresa" campo={campoInvalido} />
                   </div>
-                  <div className="col-span-6 grid gap-1">
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="proyecto" className={labelCls} style={labelStyle}>Proyecto <RequiredMark /></Label>
                     <Select value={String(form.proyecto || '')} onValueChange={(v) => {
                       limpiarCampoInvalido()
@@ -917,7 +918,7 @@ export function RenegociacionesClient({
                     </Select>
                     <MensajeCampo id="proyecto" campo={campoInvalido} />
                   </div>
-                  <div className="col-span-6 grid gap-1">
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="filtro_cliente" className={labelCls} style={labelStyle}>Cliente</Label>
                     <Input
                       id="filtro_cliente"
@@ -934,7 +935,7 @@ export function RenegociacionesClient({
                       onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
                     />
                   </div>
-                  <div className="col-span-2 grid gap-1">
+                  <div className="grid gap-1">
                     <Label htmlFor="filtro_promesa" className={labelCls} style={labelStyle}>Promesa</Label>
                     <Input
                       id="filtro_promesa"
@@ -954,7 +955,7 @@ export function RenegociacionesClient({
                     />
                     <MensajeCampo id="filtro_promesa" campo={campoInvalido} />
                   </div>
-                  <div className="col-span-2 grid gap-1">
+                  <div className="grid gap-1">
                     <Label htmlFor="fecha" className={labelCls} style={labelStyle}>Fecha <RequiredMark /></Label>
                     <Input
                       id="fecha"
@@ -983,62 +984,68 @@ export function RenegociacionesClient({
                     </Button>
                   </div>
                 </SegmentCard>
-
-                {busquedaHecha && (
-                <SegmentCard label="PROMESAS VIGENTES" icon={List} bodyClassName="block overflow-x-auto p-0">
-                {resultados.length === 0 ? (
-                  <p className="p-3 text-sm text-muted-foreground">No hay promesas vigentes con esos criterios.</p>
-                ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-muted/30">
-                          <TableHead>Promesa</TableHead>
-                          <TableHead>Cliente</TableHead>
-                          <TableHead>Referencia</TableHead>
-                          <TableHead>Fecha</TableHead>
-                          <TableHead>Manzana</TableHead>
-                          <TableHead>Lote</TableHead>
-                          <TableHead className="w-28" />
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {resultados.map((row) => {
-                          const activa = elegida?.empresa === row.empresa && elegida?.proyecto === row.proyecto && elegida?.numero === row.numero
-                          return (
-                            <TableRow
-                              key={row.numero}
-                              className={`cursor-pointer ${activa ? 'bg-sky-50 dark:bg-sky-950/30' : 'hover:bg-muted/40'}`}
-                              onClick={() => elegirPromesa(row)}
-                            >
-                              <TableCell className="font-mono text-xs">{row.numero}</TableCell>
-                              <TableCell>{row.cliente} - {row.cliente_nombre}</TableCell>
-                              <TableCell>{row.referencia}</TableCell>
-                              <TableCell>{fmtDate(row.fecha)}</TableCell>
-                              <TableCell>{row.manzana}</TableCell>
-                              <TableCell>{row.lote}</TableCell>
-                              <TableCell>
-                                <Button type="button" size="sm" variant="ghost" className="text-sky-700 hover:bg-sky-50 hover:text-sky-800" onClick={() => elegirPromesa(row)}>
-                                  {activa ? 'Seleccionada' : 'Seleccionar'}
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                          )
-                        })}
-                      </TableBody>
-                    </Table>
-                )}
-                </SegmentCard>
-                )}
-                </>
-                )}
-
-                {activeTab === 'promesa' && cargandoSaldo && (
+                {cargandoSaldo && (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" /> Calculando saldos...
                   </div>
                 )}
-                {activeTab === 'promesa' && saldo?.bloqueo && (
+                {saldo?.bloqueo && (
                   <p className="text-sm text-destructive">{saldo.bloqueo}</p>
+                )}
+                </div>
+
+                <div className="w-px self-stretch bg-primary/30" />
+
+                <div className="relative min-w-0 flex-1">
+                  <div className="absolute inset-0 flex min-h-0 flex-col">
+                    <SegmentCard label="PROMESAS VIGENTES" icon={List} className="flex h-full min-h-0 flex-col" bodyClassName="block min-h-0 flex-1 overflow-auto p-0">
+                      {!busquedaHecha ? (
+                        <p className="p-3 text-sm text-muted-foreground">Busca para listar las promesas vigentes.</p>
+                      ) : resultados.length === 0 ? (
+                        <p className="p-3 text-sm text-muted-foreground">No hay promesas vigentes con esos criterios.</p>
+                      ) : (
+                        <Table scrollable={false}>
+                          <TableHeader className="sticky top-0 z-10 bg-popover">
+                            <TableRow className="bg-muted/30">
+                              <TableHead>Promesa</TableHead>
+                              <TableHead>Cliente</TableHead>
+                              <TableHead>Referencia</TableHead>
+                              <TableHead>Fecha</TableHead>
+                              <TableHead>Manzana</TableHead>
+                              <TableHead>Lote</TableHead>
+                              <TableHead className="w-28" />
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {resultados.map((row) => {
+                              const activa = elegida?.empresa === row.empresa && elegida?.proyecto === row.proyecto && elegida?.numero === row.numero
+                              return (
+                                <TableRow
+                                  key={row.numero}
+                                  className={`cursor-pointer ${activa ? 'bg-sky-50 dark:bg-sky-950/30' : 'hover:bg-muted/40'}`}
+                                  onClick={() => elegirPromesa(row)}
+                                >
+                                  <TableCell className="font-mono text-xs">{row.numero}</TableCell>
+                                  <TableCell>{row.cliente} - {row.cliente_nombre}</TableCell>
+                                  <TableCell>{row.referencia}</TableCell>
+                                  <TableCell>{fmtDate(row.fecha)}</TableCell>
+                                  <TableCell>{row.manzana}</TableCell>
+                                  <TableCell>{row.lote}</TableCell>
+                                  <TableCell>
+                                    <Button type="button" size="sm" variant="ghost" className="text-sky-700 hover:bg-sky-50 hover:text-sky-800" onClick={() => elegirPromesa(row)}>
+                                      {activa ? 'Seleccionada' : 'Seleccionar'}
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              )
+                            })}
+                          </TableBody>
+                        </Table>
+                      )}
+                    </SegmentCard>
+                  </div>
+                </div>
+                </div>
                 )}
 
                 {activeTab !== 'promesa' && elegida && (
