@@ -1095,15 +1095,22 @@ export function RenegociacionesClient({
                     {elegida && (
                       <div className="flex items-start gap-6">
                         <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-                          <SegmentCard label="PROMESA" icon={FileText}>
-                            <div className="col-span-2">
+                          <SegmentCard label="PROMESA" icon={FileText} bodyClassName="grid-cols-6">
+                            <div className="col-span-6">
                               <ViewField label="Empresa" value={empresaMap.get(form.empresa) ?? ''} />
                             </div>
-                            <div className="col-span-2">
+                            <div className="col-span-6">
                               <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? ''} />
                             </div>
-                            <ViewField label="Promesa" value={String(elegida.numero)} />
-                            <ViewField label="Fecha" value={fmtDate(form.fecha)} />
+                            <div className="col-span-2">
+                              <ViewField label="Promesa" value={String(elegida.numero)} />
+                            </div>
+                            <div className="col-span-2">
+                              <ViewField label="Referencia" value={elegida.referencia} />
+                            </div>
+                            <div className="col-span-2">
+                              <ViewField label="Fecha" value={fmtDate(form.fecha)} />
+                            </div>
                           </SegmentCard>
                         </div>
                         <div className="w-px self-stretch bg-primary/30" />
