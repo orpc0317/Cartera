@@ -5,6 +5,9 @@
 --
 -- La fecha de la renegociación (apartir_de) es el corte del saldo.
 -- El saldo de enganche entra si el usuario lo incluye.
+-- Ese saldo, junto con los demas rubros, es el nuevo saldo.
+-- El monto de enganche sale de ese nuevo saldo. El resto es el financiamiento.
+-- Si el enganche no entra, su plan abierto se conserva y no se vuelve a armar.
 -- El capital abierto del financiamiento entra si el usuario lo incluye.
 -- El interés y la mora entran solo en cuotas con fecha igual o anterior al corte.
 -- El interés de cuotas futuras no es deuda.
@@ -35,6 +38,13 @@ DROP FUNCTION IF EXISTS cartera.fn_renegociar_promesa(
   smallint, numeric, numeric, integer, smallint, timestamp with time zone, uuid
 );
 
+DROP FUNCTION IF EXISTS cartera.fn_renegociar_promesa(
+  character varying, integer, integer, bigint, date, date,
+  smallint, smallint, smallint, smallint, numeric, smallint, numeric, integer,
+  smallint, numeric, numeric, integer, smallint,
+  timestamp with time zone, uuid
+);
+
 CREATE OR REPLACE FUNCTION cartera.fn_renegociar_promesa(
   p_cuenta character varying,
   p_empresa integer,
@@ -47,6 +57,10 @@ CREATE OR REPLACE FUNCTION cartera.fn_renegociar_promesa(
   p_incluye_interes smallint,
   p_incluye_mora smallint,
   p_otros numeric,
+  p_monto_enganche numeric,
+  p_primer_enganche numeric,
+  p_plazo_enganche integer,
+  p_mora_enganche smallint,
   p_forma_financiamiento smallint,
   p_interes_anual numeric,
   p_plazo integer,
@@ -85,6 +99,19 @@ declare
   v_saldo_interes        numeric := 0;
   v_saldo_mora           numeric := 0;
   v_otros                numeric := 0;
+  v_monto_eng            numeric := 0;
+  v_primer_eng           numeric := 0;
+  v_plazo_eng            integer := 0;
+  v_mora_eng             smallint := 0;
+  v_fin                  numeric := 0;
+  v_base_monto           numeric := 0;
+  v_divisor              integer := 0;
+  v_raw                  numeric := 0;
+  v_regular              numeric := 0;
+  v_reg_count            integer := 0;
+  v_ultima               numeric := 0;
+  v_reg_usadas           integer := 0;
+  v_base_eng             integer := 0;
   v_n_eng                integer := 0;
   v_p_eng                integer := 0;
   v_n_fin                integer := 0;
@@ -132,8 +159,8 @@ begin
     return jsonb_build_object('ok', false, 'error', 'El interes anual debe ser mayor o igual a cero.');
   end if;
 
-  if p_plazo is null or p_plazo < 1 or p_plazo > 600 then
-    return jsonb_build_object('ok', false, 'error', 'El plazo debe estar entre 1 y 600.');
+  if p_plazo is null or p_plazo < 0 or p_plazo > 600 then
+    return jsonb_build_object('ok', false, 'error', 'El plazo debe estar entre 0 y 600.');
   end if;
 
   if p_incluye_enganche not in (0, 1) or p_incluye_capital not in (0, 1) or p_incluye_interes not in (0, 1) or p_incluye_mora not in (0, 1) then
@@ -280,6 +307,50 @@ begin
     return jsonb_build_object('ok', false, 'error', 'El nuevo saldo a financiar debe ser mayor que cero.');
   end if;
 
+  if p_incluye_enganche = 1 then
+    v_monto_eng := round(coalesce(p_monto_enganche, 0), 2);
+    v_primer_eng := round(coalesce(p_primer_enganche, 0), 2);
+    v_plazo_eng := coalesce(p_plazo_enganche, 0);
+    v_mora_eng := case when coalesce(p_mora_enganche, 0) = 1 then 1 else 0 end;
+    if v_monto_eng < 0 then
+      return jsonb_build_object('ok', false, 'error', 'El monto de enganche debe ser mayor o igual a cero.');
+    end if;
+    if v_monto_eng > v_monto then
+      return jsonb_build_object('ok', false, 'error', 'El monto de enganche no puede ser mayor al nuevo saldo.');
+    end if;
+    if v_monto_eng = 0 then
+      v_primer_eng := 0;
+      v_plazo_eng := 0;
+    else
+      if v_primer_eng < 0 or v_primer_eng > v_monto_eng then
+        return jsonb_build_object('ok', false, 'error', 'El primer pago no puede ser mayor al monto de enganche.');
+      end if;
+      if v_plazo_eng < 1 or v_plazo_eng > 600 then
+        return jsonb_build_object('ok', false, 'error', 'El plazo de enganche debe ser mayor a cero cuando el monto de enganche es mayor a cero.');
+      end if;
+      if v_primer_eng = v_monto_eng and v_plazo_eng <> 1 then
+        return jsonb_build_object('ok', false, 'error', 'El plazo de enganche debe ser 1 cuando el primer pago cubre el monto.');
+      end if;
+      if v_primer_eng > 0 and v_primer_eng < v_monto_eng and v_plazo_eng < 2 then
+        return jsonb_build_object('ok', false, 'error', 'El plazo de enganche debe ser mayor a uno cuando queda saldo despues del primer pago.');
+      end if;
+    end if;
+  end if;
+
+  v_fin := round(v_monto - case when p_incluye_enganche = 1 then v_monto_eng else 0 end, 2);
+  v_saldos := v_saldos || jsonb_build_object(
+    'nuevo_enganche', jsonb_build_object(
+      'monto', case when p_incluye_enganche = 1 then v_monto_eng else 0 end,
+      'primer', case when p_incluye_enganche = 1 then v_primer_eng else 0 end,
+      'plazo', case when p_incluye_enganche = 1 then v_plazo_eng else 0 end,
+      'mora', case when p_incluye_enganche = 1 then v_mora_eng else 0 end
+    )
+  );
+
+  if v_fin > 0 and (p_plazo < 1 or p_plazo > 600) then
+    return jsonb_build_object('ok', false, 'error', 'El plazo debe estar entre 1 y 600.');
+  end if;
+
   select fijar_parametros_mora, forma_mora, interes_mora, fijo_mora, dias_gracia, dias_afectos
     into v_fijar_mora, v_forma_mora, v_interes_mora, v_fijo_mora, v_dias_gracia, v_dias_afectos
   from cartera.t_proyecto
@@ -362,8 +433,14 @@ begin
     when v_promesa.forma_financiamiento is distinct from p_forma_financiamiento
       or v_promesa.interes_anual is distinct from p_interes_anual
       or v_promesa.plazo_financiamiento is distinct from p_plazo
-      or v_promesa.monto_financiamiento is distinct from v_monto
+      or v_promesa.monto_financiamiento is distinct from v_fin
       or v_promesa.fecha_financiamiento is distinct from p_fecha_pago
+      or (p_incluye_enganche = 1 and (
+        v_promesa.monto_enganche is distinct from v_monto_eng
+        or v_promesa.primer_enganche is distinct from v_primer_eng
+        or v_promesa.plazo_enganche is distinct from v_plazo_eng
+        or v_promesa.mora_enganche is distinct from v_mora_eng
+      ))
     then 1 else 0 end;
   v_cond_mora := case
     when v_promesa.forma_mora is distinct from v_forma_mora
@@ -379,7 +456,11 @@ begin
   set forma_financiamiento = p_forma_financiamiento,
       interes_anual = p_interes_anual,
       plazo_financiamiento = p_plazo,
-      monto_financiamiento = v_monto,
+      monto_financiamiento = v_fin,
+      monto_enganche = case when p_incluye_enganche = 1 then v_monto_eng else monto_enganche end,
+      primer_enganche = case when p_incluye_enganche = 1 then v_primer_eng else primer_enganche end,
+      plazo_enganche = case when p_incluye_enganche = 1 then v_plazo_eng else plazo_enganche end,
+      mora_enganche = case when p_incluye_enganche = 1 then v_mora_eng else mora_enganche end,
       fecha_financiamiento = p_fecha_pago,
       forma_mora = v_forma_mora,
       interes_mora = v_interes_mora,
@@ -411,7 +492,7 @@ begin
     agrego_usuario, usuario_fecha
   ) values (
     p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha,
-    p_forma_financiamiento, v_monto, p_plazo, p_interes_anual,
+    p_forma_financiamiento, v_fin, p_plazo, p_interes_anual,
     v_forma_mora, v_interes_mora, v_fijo_mora, v_dias_afectos, v_dias_gracia,
     0, v_cond_fin, v_cond_mora, v_version, 1,
     p_incluye_capital, p_incluye_interes, p_incluye_mora,
@@ -431,6 +512,10 @@ begin
       and promesa = p_promesa
     for update
   loop
+    if v_row.tipo_cuota = 1 and p_incluye_enganche = 0 then
+      continue;
+    end if;
+
     v_pagada := v_row.capital_pagado >= v_row.capital
       and v_row.interes_pagado >= v_row.interes
       and v_row.mora_pagado >= v_row.mora;
@@ -497,6 +582,62 @@ begin
     end if;
   end loop;
 
+  if p_incluye_enganche = 1 and v_monto_eng > 0 then
+    select coalesce(max(cuota), 0)
+      into v_base_eng
+    from cartera.t_plan_pago
+    where cuenta = p_cuenta
+      and empresa = p_empresa
+      and proyecto = p_proyecto
+      and promesa = p_promesa
+      and tipo_cuota = 1;
+
+    v_base_monto := case when v_primer_eng > 0 then round(v_monto_eng - v_primer_eng, 2) else v_monto_eng end;
+    v_divisor := case when v_primer_eng > 0 then v_plazo_eng - 1 else v_plazo_eng end;
+    v_regular := 0;
+    v_reg_count := 0;
+    v_ultima := 0;
+    if v_divisor > 0 then
+      v_raw := v_base_monto / v_divisor;
+      v_regular := trunc(v_raw, 2);
+      if abs(v_raw - v_regular) < 0.000000001 then
+        v_reg_count := v_divisor;
+      else
+        v_reg_count := v_divisor - 1;
+        v_ultima := round(v_base_monto - v_regular * v_reg_count, 2);
+      end if;
+    end if;
+
+    v_reg_usadas := 0;
+    v_fecha := p_fecha;
+    v_dia := extract(day from p_fecha)::integer;
+    for v_i in 1..v_plazo_eng loop
+      if v_primer_eng > 0 and v_i = 1 then
+        v_capital := v_primer_eng;
+      else
+        v_reg_usadas := v_reg_usadas + 1;
+        if v_ultima > 0 and v_reg_usadas > v_reg_count then
+          v_capital := v_ultima;
+        else
+          v_capital := v_regular;
+        end if;
+      end if;
+      v_cuota := v_base_eng + v_i;
+
+      insert into cartera.t_plan_pago (
+        cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
+        capital, capital_pagado, interes, interes_pagado, mora, mora_pagado, otros, estado, modifico_fecha
+      ) values (
+        p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 1, v_cuota,
+        v_capital, 0, 0, 0, 0, 0, 0, case when v_i = 1 then 0 else 3 end, now()
+      );
+
+      v_fecha := cartera.fn_plan_pago_sumar_mes(v_fecha, v_dia);
+    end loop;
+  end if;
+
+  v_pmt := 0;
+  if v_fin > 0 then
   select coalesce(max(cuota), 0)
     into v_base
   from cartera.t_plan_pago
@@ -508,13 +649,13 @@ begin
 
   v_tasa := p_interes_anual / 100 / 12;
   if v_tasa = 0 then
-    v_pmt := round(v_monto / p_plazo, 2);
+    v_pmt := round(v_fin / p_plazo, 2);
   else
     v_factor := power(1 + v_tasa, p_plazo::numeric);
-    v_pmt := round(v_monto * v_tasa * v_factor / (v_factor - 1), 2);
+    v_pmt := round(v_fin * v_tasa * v_factor / (v_factor - 1), 2);
   end if;
 
-  v_saldo := round(v_monto, 2);
+  v_saldo := round(v_fin, 2);
   v_fecha := p_fecha_pago;
   v_dia := extract(day from p_fecha_pago)::integer;
 
@@ -538,6 +679,7 @@ begin
     v_saldo := round(v_saldo - v_capital, 2);
     v_fecha := cartera.fn_plan_pago_sumar_mes(v_fecha, v_dia);
   end loop;
+  end if;
 
   insert into cartera.t_audit_log (
     tabla, operacion, cuenta, registro_id, datos_antes, datos_despues,
@@ -576,7 +718,7 @@ begin
 
   return jsonb_build_object(
     'ok', true,
-    'monto', v_monto,
+    'monto', v_fin,
     'plazo', p_plazo,
     'cuota', v_pmt,
     'apartir_de', p_fecha,
@@ -597,14 +739,18 @@ DROP FUNCTION IF EXISTS cartera.fn_renegociar_promesa(
 
 REVOKE EXECUTE ON FUNCTION cartera.fn_renegociar_promesa(
   character varying, integer, integer, bigint, date, date,
-  smallint, smallint, smallint, smallint, numeric, smallint, numeric, integer,
+  smallint, smallint, smallint, smallint, numeric,
+  numeric, numeric, integer, smallint,
+  smallint, numeric, integer,
   smallint, numeric, numeric, integer, smallint,
   timestamp with time zone, uuid
 ) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION cartera.fn_renegociar_promesa(
   character varying, integer, integer, bigint, date, date,
-  smallint, smallint, smallint, smallint, numeric, smallint, numeric, integer,
+  smallint, smallint, smallint, smallint, numeric,
+  numeric, numeric, integer, smallint,
+  smallint, numeric, integer,
   smallint, numeric, numeric, integer, smallint,
   timestamp with time zone, uuid
 ) TO service_role;

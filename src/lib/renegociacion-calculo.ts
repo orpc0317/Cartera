@@ -160,6 +160,44 @@ export function nuevoSaldoCapital(
   )
 }
 
+export function partirSaldo(nuevoSaldo: number, montoEnganche: number): { enganche: number; financiamiento: number } {
+  const enganche = round2(Math.max(0, Number(montoEnganche) || 0))
+  const tope = round2(Math.max(0, Number(nuevoSaldo) || 0))
+  if (enganche > tope) return { enganche, financiamiento: 0 }
+  return { enganche, financiamiento: round2(tope - enganche) }
+}
+
+export function validarEnganche(
+  monto: number,
+  plazo: number,
+  primer: number,
+  tope: number,
+): { id: string; mensaje: string } | null {
+  if (!Number.isFinite(monto) || monto < 0) {
+    return { id: 'monto_enganche', mensaje: 'El monto de enganche debe ser mayor o igual a cero.' }
+  }
+  if (round2(monto) > round2(tope)) {
+    return { id: 'monto_enganche', mensaje: 'El monto de enganche no puede ser mayor al nuevo saldo.' }
+  }
+  if (round2(monto) === 0) return null
+  if (!Number.isInteger(plazo) || plazo < 1 || plazo > 600) {
+    return { id: 'plazo_enganche', mensaje: 'El plazo de enganche debe ser mayor a cero cuando el monto de enganche es mayor a cero.' }
+  }
+  if (!Number.isFinite(primer) || primer < 0) {
+    return { id: 'primer_enganche', mensaje: 'El primer pago debe ser mayor o igual a cero.' }
+  }
+  if (round2(primer) > round2(monto)) {
+    return { id: 'primer_enganche', mensaje: 'El primer pago no puede ser mayor al monto de enganche.' }
+  }
+  if (round2(primer) === round2(monto) && plazo !== 1) {
+    return { id: 'plazo_enganche', mensaje: 'El plazo de enganche debe ser 1 cuando el primer pago cubre el monto.' }
+  }
+  if (round2(primer) > 0 && round2(primer) < round2(monto) && plazo < 2) {
+    return { id: 'plazo_enganche', mensaje: 'El plazo de enganche debe ser mayor a uno cuando queda saldo despues del primer pago.' }
+  }
+  return null
+}
+
 export function cuotaNivelada(monto: number, plazo: number, interesAnual: number, fechaInicio: string): { pmt: number; filas: FilaCuota[] } {
   const r = interesAnual / 100 / 12
   const pmt = r === 0

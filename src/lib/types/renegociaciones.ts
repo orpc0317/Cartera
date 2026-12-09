@@ -107,6 +107,10 @@ export type RenegociacionInput = {
   incluyeInteres: boolean
   incluyeMora: boolean
   otros: number
+  montoEnganche: number
+  primerEnganche: number
+  plazoEnganche: number
+  moraEnganche: number
   formaFinanciamiento: number
   interesAnual: number
   plazo: number

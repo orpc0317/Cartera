@@ -32,7 +32,7 @@ import {
   LIST_BLOCK, LIST_HEAD, LIST_HEAD_BG, LIST_HEAD_LEFT, LIST_HEAD_RIGHT, LIST_SCROLLPORT, LIST_SHELL, LIST_THEAD,
 } from '@/lib/list-table'
 import { CLASE_BOTON_MODAL, FONDO_MODAL, FRANJA_BLANCA } from '@/lib/modal-look'
-import { cuotaNivelada, fechaIso, nuevoSaldoCapital } from '@/lib/renegociacion-calculo'
+import { cuotaNivelada, fechaIso, nuevoSaldoCapital, partirSaldo, round2, validarEnganche } from '@/lib/renegociacion-calculo'
 import type { GrupoSaldo } from '@/lib/renegociacion-calculo'
 import type { Empresa, Proyecto } from '@/lib/types/proyectos'
 import type { PromesaVigente, RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
@@ -138,6 +138,10 @@ type FormState = {
   incluyeInteres: boolean
   incluyeMora: boolean
   otros: number
+  montoEnganche: number
+  primerEnganche: number
+  plazoEnganche: number
+  moraEnganche: number
   formaFinanciamiento: number
   interesAnual: number
   plazo: number
@@ -159,6 +163,10 @@ const EMPTY_FORM: FormState = {
   incluyeInteres: true,
   incluyeMora: true,
   otros: 0,
+  montoEnganche: 0,
+  primerEnganche: 0,
+  plazoEnganche: 0,
+  moraEnganche: 0,
   formaFinanciamiento: 1,
   interesAnual: 0,
   plazo: 0,
@@ -298,6 +306,8 @@ export function RenegociacionesClient({
   const [auditOpen, setAuditOpen] = useState(false)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [otrosTexto, setOtrosTexto] = useState('0')
+  const [montoEngancheTexto, setMontoEngancheTexto] = useState('0.00')
+  const [primerEngancheTexto, setPrimerEngancheTexto] = useState('0.00')
   const [saldo, setSaldo] = useState<SaldoRenegociacion | null>(null)
   const [cargandoSaldo, setCargandoSaldo] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -369,8 +379,11 @@ export function RenegociacionesClient({
   const montoNuevo = saldo
     ? nuevoSaldoCapital(saldo, form.incluyeEnganche, form.incluyeCapital, form.incluyeInteres, form.incluyeMora, form.otros)
     : 0
-  const preview = montoNuevo > 0 && form.plazo > 0 && form.fechaPago
-    ? cuotaNivelada(montoNuevo, form.plazo, form.interesAnual, form.fechaPago)
+  const renegociaEnganche = saldo != null && saldo.enganche.total > 0 && form.incluyeEnganche
+  const partes = partirSaldo(montoNuevo, renegociaEnganche ? form.montoEnganche : 0)
+  const montoFin = partes.financiamiento
+  const preview = montoFin > 0 && form.plazo > 0 && form.fechaPago
+    ? cuotaNivelada(montoFin, form.plazo, form.interesAnual, form.fechaPago)
     : null
   const ultima = preview?.filas[preview.filas.length - 1]
   const moraEditable = saldo?.moraEditable === true
@@ -382,6 +395,8 @@ export function RenegociacionesClient({
     prefillRef.current = next.condiciones.numero
     const mora = next.condiciones
     const fechaPromesaPago = fechaIso(next.condiciones.fecha_financiamiento)
+    const montoEnganche = round2(next.enganche.total)
+    const primerEnganche = Math.min(round2(Number(next.condiciones.primer_enganche)), montoEnganche)
     setForm((prev) => ({
       ...prev,
       formaFinanciamiento: next.condiciones.forma_financiamiento || 1,
@@ -398,8 +413,14 @@ export function RenegociacionesClient({
       incluyeInteres: true,
       incluyeMora: true,
       otros: 0,
+      montoEnganche,
+      primerEnganche,
+      plazoEnganche: next.condiciones.plazo_enganche,
+      moraEnganche: next.condiciones.mora_enganche === 1 ? 1 : 0,
     }))
     setOtrosTexto('0')
+    setMontoEngancheTexto(montoEnganche.toFixed(2))
+    setPrimerEngancheTexto(primerEnganche.toFixed(2))
   }
 
   async function cargarSaldo(empresa: number, proyecto: number, promesa: number, fecha: string) {
@@ -446,6 +467,8 @@ export function RenegociacionesClient({
     setElegida(null)
     setForm({ ...EMPTY_FORM, empresa, proyecto, fecha, fechaPago: fecha })
     setOtrosTexto('0')
+    setMontoEngancheTexto('0.00')
+    setPrimerEngancheTexto('0.00')
     wizard.reiniciar()
     setDialogOpen(true)
   }
@@ -587,10 +610,14 @@ export function RenegociacionesClient({
     if (saldo?.bloqueo) { rechazar('fecha', saldo.bloqueo, 'promesa'); return }
     if (form.otros < 0) { rechazar('otros', 'Otros debe ser mayor o igual a cero.', 'condiciones'); return }
     if (montoNuevo <= 0) { rechazar('incluye_capital', 'El nuevo saldo a financiar debe ser mayor que cero.', 'condiciones'); return }
-    if (!form.fechaPago) { rechazar('fecha_pago', 'La fecha de pago es requerida.', 'condiciones'); return }
-    if (form.fechaPago < form.fecha) { rechazar('fecha_pago', 'La fecha de pago no puede ser anterior a la renegociacion.', 'condiciones'); return }
+    if (renegociaEnganche) {
+      const enganche = validarEnganche(form.montoEnganche, form.plazoEnganche, form.primerEnganche, montoNuevo)
+      if (enganche) { rechazar(enganche.id, enganche.mensaje, 'condiciones'); return }
+    }
+    if (montoFin > 0 && !form.fechaPago) { rechazar('fecha_pago', 'La fecha de pago es requerida.', 'condiciones'); return }
+    if (montoFin > 0 && form.fechaPago < form.fecha) { rechazar('fecha_pago', 'La fecha de pago no puede ser anterior a la renegociacion.', 'condiciones'); return }
     if (form.interesAnual < 0) { rechazar('interes_anual', 'El interes anual debe ser mayor o igual a cero.', 'condiciones'); return }
-    if (!form.plazo || form.plazo < 1) { rechazar('plazo', 'El plazo debe ser mayor que cero.', 'condiciones'); return }
+    if (montoFin > 0 && (!form.plazo || form.plazo < 1)) { rechazar('plazo', 'El plazo debe ser mayor que cero.', 'condiciones'); return }
     if (!saldo?.condiciones.modifico_fecha) { toast.error('Recarga el saldo antes de guardar.'); return }
 
     const mora = form
@@ -611,6 +638,10 @@ export function RenegociacionesClient({
       incluyeInteres: form.incluyeInteres,
       incluyeMora: form.incluyeMora,
       otros: form.otros,
+      montoEnganche: renegociaEnganche ? round2(form.montoEnganche) : 0,
+      primerEnganche: renegociaEnganche && form.montoEnganche > 0 ? round2(form.primerEnganche) : 0,
+      plazoEnganche: renegociaEnganche && form.montoEnganche > 0 ? form.plazoEnganche : 0,
+      moraEnganche: renegociaEnganche ? form.moraEnganche : 0,
       formaFinanciamiento: form.formaFinanciamiento,
       interesAnual: form.interesAnual,
       plazo: form.plazo,
@@ -876,24 +907,100 @@ export function RenegociacionesClient({
 
   function condicionesNuevas(c: SaldoRenegociacion['condiciones']) {
     const fijo = form.fijoMora > 0
-    const montoEnganche = Number(c.monto_enganche)
-    const primerEnganche = Number(c.primer_enganche)
-    const plazoEnganche = c.plazo_enganche
-    const enganche = cuotasEnganche(montoEnganche, plazoEnganche, primerEnganche)
     const muestraEnganche = saldo != null && saldo.enganche.total > 0
+    const engancheVista = cuotasEnganche(Number(c.monto_enganche), c.plazo_enganche, Number(c.primer_enganche))
+    const engancheNuevo = cuotasEnganche(form.montoEnganche, form.plazoEnganche, form.primerEnganche)
     return (
       <>
-        {muestraEnganche && (
+        {muestraEnganche && !renegociaEnganche && (
           <SegmentCard label="ENGANCHE">
-            <ViewField label="Monto" value={montoEnganche ? `${c.moneda} ${fmt(montoEnganche)}` : ''} />
-            <ViewField label="Plazo" value={plazoEnganche ? String(plazoEnganche) : ''} />
-            <ViewField label="1er Pago" value={primerEnganche ? `${c.moneda} ${fmt(primerEnganche)}` : ''} />
-            <ViewField label="Cuotas" value={enganche.cuotas ? String(enganche.cuotas) : ''} />
-            <ViewField label="Monto Cuota" value={enganche.montoCuota ? fmt(enganche.montoCuota) : ''} />
-            <ViewField label="Ultima Cuota" value={enganche.ultimaCuota ? fmt(enganche.ultimaCuota) : ''} />
+            <ViewField label="Monto" value={Number(c.monto_enganche) ? `${c.moneda} ${fmt(Number(c.monto_enganche))}` : ''} />
+            <ViewField label="Plazo" value={c.plazo_enganche ? String(c.plazo_enganche) : ''} />
+            <ViewField label="1er Pago" value={Number(c.primer_enganche) ? `${c.moneda} ${fmt(Number(c.primer_enganche))}` : ''} />
+            <ViewField label="Cuotas" value={engancheVista.cuotas ? String(engancheVista.cuotas) : ''} />
+            <ViewField label="Monto Cuota" value={engancheVista.montoCuota ? fmt(engancheVista.montoCuota) : ''} />
+            <ViewField label="Ultima Cuota" value={engancheVista.ultimaCuota ? fmt(engancheVista.ultimaCuota) : ''} />
             <div className="col-span-2 flex items-center gap-2 py-1">
               <Checkbox checked={c.mora_enganche === 1} disabled />
               <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Mora</span>
+            </div>
+          </SegmentCard>
+        )}
+        {renegociaEnganche && (
+          <SegmentCard label="ENGANCHE">
+            <div className="grid gap-1">
+              <Label htmlFor="monto_enganche" className={labelCls} style={labelStyle}>Monto</Label>
+              <Input
+                id="monto_enganche"
+                variant="l-border"
+                type="text"
+                inputMode="decimal"
+                value={montoEngancheTexto}
+                aria-invalid={campoInvalido?.id === 'monto_enganche' || undefined}
+                onChange={(e) => {
+                  const texto = e.target.value
+                  if (texto !== '' && !/^\d*\.?\d{0,2}$/.test(texto)) return
+                  setMontoEngancheTexto(texto)
+                  const n = texto === '' || texto === '.' ? 0 : Number(texto)
+                  setForm((prev) => ({ ...prev, montoEnganche: Number.isFinite(n) ? n : 0 }))
+                  if (campoInvalido?.id === 'monto_enganche') limpiarCampoInvalido()
+                }}
+                onBlur={() => {
+                  const monto = round2(form.montoEnganche)
+                  setMontoEngancheTexto(monto.toFixed(2))
+                  if (monto > montoNuevo) rechazar('monto_enganche', 'El monto de enganche no puede ser mayor al nuevo saldo.', 'condiciones')
+                }}
+              />
+              <MensajeCampo id="monto_enganche" campo={campoInvalido} />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="plazo_enganche" className={labelCls} style={labelStyle}>Plazo</Label>
+              <Input
+                id="plazo_enganche"
+                variant="l-border"
+                type="number"
+                min={0}
+                step={1}
+                value={form.plazoEnganche || ''}
+                aria-invalid={campoInvalido?.id === 'plazo_enganche' || undefined}
+                onChange={(e) => {
+                  if (campoInvalido?.id === 'plazo_enganche') limpiarCampoInvalido()
+                  setForm((prev) => ({ ...prev, plazoEnganche: Math.max(0, Math.trunc(Number(e.target.value) || 0)) }))
+                }}
+              />
+              <MensajeCampo id="plazo_enganche" campo={campoInvalido} />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="primer_enganche" className={labelCls} style={labelStyle}>1er Pago</Label>
+              <Input
+                id="primer_enganche"
+                variant="l-border"
+                type="text"
+                inputMode="decimal"
+                value={primerEngancheTexto}
+                aria-invalid={campoInvalido?.id === 'primer_enganche' || undefined}
+                onChange={(e) => {
+                  const texto = e.target.value
+                  if (texto !== '' && !/^\d*\.?\d{0,2}$/.test(texto)) return
+                  setPrimerEngancheTexto(texto)
+                  const n = texto === '' || texto === '.' ? 0 : Number(texto)
+                  setForm((prev) => ({ ...prev, primerEnganche: Number.isFinite(n) ? n : 0 }))
+                  if (campoInvalido?.id === 'primer_enganche') limpiarCampoInvalido()
+                }}
+                onBlur={() => setPrimerEngancheTexto(round2(form.primerEnganche).toFixed(2))}
+              />
+              <MensajeCampo id="primer_enganche" campo={campoInvalido} />
+            </div>
+            <ViewField label="Cuotas" value={engancheNuevo.cuotas ? String(engancheNuevo.cuotas) : ''} />
+            <ViewField label="Monto Cuota" value={engancheNuevo.montoCuota ? fmt(engancheNuevo.montoCuota) : ''} />
+            <ViewField label="Ultima Cuota" value={engancheNuevo.ultimaCuota ? fmt(engancheNuevo.ultimaCuota) : ''} />
+            <div className="col-span-2 flex items-center gap-2 py-1">
+              <Checkbox
+                id="mora-enganche-nueva"
+                checked={form.moraEnganche === 1}
+                onCheckedChange={(checked) => setForm((prev) => ({ ...prev, moraEnganche: checked === true ? 1 : 0 }))}
+              />
+              <Label htmlFor="mora-enganche-nueva" className={labelCls} style={labelStyle}>Mora</Label>
             </div>
           </SegmentCard>
         )}
@@ -925,7 +1032,7 @@ export function RenegociacionesClient({
             <MensajeCampo id="fecha_pago" campo={campoInvalido} />
           </div>
           <div className="col-span-2 grid grid-cols-3 gap-2">
-            <ViewField label="Monto Financiamiento" value={`${moneda} ${fmt(montoNuevo)}`} />
+            <ViewField label="Monto Financiamiento" value={`${moneda} ${fmt(montoFin)}`} />
             <ViewField label="Monto Cuota" value={preview ? fmt(preview.pmt) : ''} />
             <ViewField label="Ultima Cuota" value={ultima ? fmt(ultima.capital + ultima.interes) : ''} />
           </div>

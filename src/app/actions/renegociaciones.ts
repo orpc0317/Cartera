@@ -6,7 +6,7 @@ import { clienteDatos } from '@/lib/supabase/datos'
 import { getCuentaActiva, exigirProyecto, leerAcceso, requirePermiso } from '@/app/actions/permisos'
 import { PERMISOS } from '@/lib/permisos'
 import { restringirProyecto } from '@/lib/acceso-proyecto'
-import { calcularSaldos, fechaIso, mensajeFecha, type CuotaSaldo } from '@/lib/renegociacion-calculo'
+import { calcularSaldos, fechaIso, mensajeFecha, validarEnganche, type CuotaSaldo } from '@/lib/renegociacion-calculo'
 import type { NombresVer } from '@/lib/registro-ver'
 import type { Promesa } from '@/lib/types/promesas'
 import type { PromesaVigente, RenegociacionInput, RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
@@ -219,6 +219,10 @@ export async function createRenegociacion(
   if (input.fijoMora < 0 || input.fijoMora > 32767 || (input.fijoMora > 0 && !Number.isInteger(input.fijoMora))) {
     return { error: 'El monto de mora debe ser un numero entero.' }
   }
+  const enganche = input.incluyeEnganche
+    ? validarEnganche(input.montoEnganche, input.plazoEnganche, input.primerEnganche, Number.MAX_SAFE_INTEGER)
+    : null
+  if (enganche) return { error: enganche.mensaje }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -237,6 +241,10 @@ export async function createRenegociacion(
     p_incluye_interes: input.incluyeInteres ? 1 : 0,
     p_incluye_mora: input.incluyeMora ? 1 : 0,
     p_otros: input.otros,
+    p_monto_enganche: input.incluyeEnganche ? input.montoEnganche : 0,
+    p_primer_enganche: input.incluyeEnganche ? input.primerEnganche : 0,
+    p_plazo_enganche: input.incluyeEnganche && input.montoEnganche > 0 ? input.plazoEnganche : 0,
+    p_mora_enganche: input.incluyeEnganche ? input.moraEnganche : 0,
     p_forma_financiamiento: input.formaFinanciamiento,
     p_interes_anual: input.interesAnual,
     p_plazo: input.plazo,
