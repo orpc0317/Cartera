@@ -798,6 +798,13 @@ export function RenegociacionesClient({
 
   function condicionesActuales(c: SaldoRenegociacion['condiciones']) {
     const fijo = Number(c.fijo_mora) > 0
+    const monto = Number(c.monto_financiamiento)
+    const plazo = c.plazo_financiamiento
+    const plan = monto > 0 && plazo > 0
+      ? cuotaNivelada(monto, plazo, Number(c.interes_anual), fechaIso(c.fecha_financiamiento) || '2000-01-01')
+      : null
+    const ultimaFila = plan?.filas[plan.filas.length - 1]
+    const ultimaCuota = ultimaFila ? ultimaFila.capital + ultimaFila.interes : 0
     return (
       <>
         <SegmentCard label="FINANCIAMIENTO">
@@ -805,7 +812,11 @@ export function RenegociacionesClient({
           <ViewField label="Interes Anual (%)" value={fmt(Number(c.interes_anual))} />
           <ViewField label="Plazo" value={String(c.plazo_financiamiento)} />
           <ViewField label="Fecha Pago" value={fmtDate(c.fecha_financiamiento)} />
-          <ViewField label="Monto Financiamiento" value={`${c.moneda} ${fmt(Number(c.monto_financiamiento))}`} />
+          <div className="col-span-2 grid grid-cols-3 gap-2">
+            <ViewField label="Monto Financiamiento" value={monto ? `${c.moneda} ${fmt(monto)}` : ''} />
+            <ViewField label="Monto Cuota" value={plan ? fmt(plan.pmt) : ''} />
+            <ViewField label="Ultima Cuota" value={plan ? fmt(ultimaCuota) : ''} />
+          </div>
         </SegmentCard>
         <SegmentCard label="MORA">
           <ViewField label="Forma Mora" value={c.forma_mora === 1 ? 'Diario' : 'Mensual'} />
