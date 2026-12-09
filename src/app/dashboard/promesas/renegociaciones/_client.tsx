@@ -799,20 +799,24 @@ export function RenegociacionesClient({
   function condicionesActuales(c: SaldoRenegociacion['condiciones']) {
     const fijo = Number(c.fijo_mora) > 0
     return (
-      <SegmentCard label="CONDICIONES ACTUALES" icon={SlidersHorizontal}>
-        <ViewField label="Forma Calculo" value={FORMAS_CALCULO[c.forma_financiamiento] ?? String(c.forma_financiamiento)} />
-        <ViewField label="Interes Anual (%)" value={fmt(Number(c.interes_anual))} />
-        <ViewField label="Plazo" value={String(c.plazo_financiamiento)} />
-        <ViewField label="Fecha Pago" value={fmtDate(c.fecha_financiamiento)} />
-        <ViewField label="Monto Financiamiento" value={`${c.moneda} ${fmt(Number(c.monto_financiamiento))}`} />
-        <ViewField label="Forma Mora" value={c.forma_mora === 1 ? 'Diario' : 'Mensual'} />
-        <ViewField label="Tipo Calculo" value={fijo ? 'Valor Fijo' : 'Tasa'} />
-        {fijo
-          ? <ViewField label="Monto" value={fmt(Number(c.fijo_mora))} />
-          : <ViewField label="Tasa (%)" value={fmt(Number(c.interes_mora))} />}
-        <ViewField label="Dias Gracia" value={String(c.dias_gracia)} />
-        <ViewField label="Dias Afectos" value={c.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
-      </SegmentCard>
+      <>
+        <SegmentCard label="FINANCIAMIENTO">
+          <ViewField label="Forma Calculo" value={FORMAS_CALCULO[c.forma_financiamiento] ?? String(c.forma_financiamiento)} />
+          <ViewField label="Interes Anual (%)" value={fmt(Number(c.interes_anual))} />
+          <ViewField label="Plazo" value={String(c.plazo_financiamiento)} />
+          <ViewField label="Fecha Pago" value={fmtDate(c.fecha_financiamiento)} />
+          <ViewField label="Monto Financiamiento" value={`${c.moneda} ${fmt(Number(c.monto_financiamiento))}`} />
+        </SegmentCard>
+        <SegmentCard label="MORA">
+          <ViewField label="Forma Mora" value={c.forma_mora === 1 ? 'Diario' : 'Mensual'} />
+          <ViewField label="Tipo Calculo" value={fijo ? 'Valor Fijo' : 'Tasa'} />
+          {fijo
+            ? <ViewField label="Monto" value={fmt(Number(c.fijo_mora))} />
+            : <ViewField label="Tasa (%)" value={fmt(Number(c.interes_mora))} />}
+          <ViewField label="Dias Gracia" value={String(c.dias_gracia)} />
+          <ViewField label="Dias Afectos" value={c.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
+        </SegmentCard>
+      </>
     )
   }
 
