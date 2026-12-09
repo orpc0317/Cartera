@@ -1,0 +1,254 @@
+'use client'
+
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { ArrowRight, Home } from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
+import {
+  estiloItem,
+  gruposDe,
+  iconoGrupo,
+  iconoModulo,
+  normalizar,
+  type MenuItem,
+  type MenuModulo,
+} from '@/lib/navigation'
+
+function saludoDe(hora: number): string {
+  if (hora < 12) return 'Buenos días'
+  if (hora < 19) return 'Buenas tardes'
+  return 'Buenas noches'
+}
+
+function itemsVisibles(modulo: MenuModulo, consulta: string): MenuItem[] {
+  if (!consulta) return modulo.items
+  if (normalizar(modulo.nombre).includes(consulta)) return modulo.items
+  return modulo.items.filter((item) =>
+    normalizar(`${item.nombre} ${item.descripcion} ${item.grupo}`).includes(consulta),
+  )
+}
+
+function moduloDeRuta(modulos: MenuModulo[], pathname: string): string {
+  const encontrado = modulos.find((modulo) =>
+    modulo.items.some((item) =>
+      !!item.href && (pathname === item.href || pathname.startsWith(`${item.href}/`)),
+    ),
+  )
+  return encontrado?.id ?? ''
+}
+
+function horaCliente(): number {
+  return new Date().getHours()
+}
+
+export function MarcoInicio({
+  modulos,
+  cuentaNombre,
+  children,
+}: {
+  modulos: MenuModulo[]
+  cuentaNombre: string
+  children: React.ReactNode
+}) {
+  const pathname = usePathname()
+  const router = useRouter()
+  const moduloFijo = moduloDeRuta(modulos, pathname)
+  const [busqueda, setBusqueda] = useState('')
+  const [pestana, setPestana] = useState(moduloFijo)
+  const hora = useSyncExternalStore(() => () => {}, horaCliente, () => -1)
+  const saludo = hora < 0 ? 'Hola' : saludoDe(hora)
+  const consulta = normalizar(busqueda)
+  const visibles = useMemo(
+    () => modulos
+      .map((modulo) => ({ ...modulo, items: itemsVisibles(modulo, consulta) }))
+      .filter((modulo) => modulo.items.length > 0),
+    [modulos, consulta],
+  )
+  const preferida = consulta ? pestana : moduloFijo
+  const activaId = visibles.some((modulo) => modulo.id === preferida)
+    ? preferida
+    : (visibles[0]?.id ?? '')
+  const moduloActivo = visibles.find((modulo) => modulo.id === activaId)
+
+  function seleccionarModulo(id: string) {
+    if (!consulta && id !== moduloFijo) {
+      router.push(`/dashboard/home#${id}`)
+      return
+    }
+    setPestana(id)
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="shrink-0 px-6 pt-6 md:px-8 md:pt-8">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-primary/10 p-2.5">
+              <Home className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-foreground">{saludo}</h1>
+              <p className="text-sm text-muted-foreground">
+                {cuentaNombre ? (
+                  <>
+                    Bienvenido a <span className="font-medium text-foreground">{cuentaNombre}</span>
+                    {' '}— elige una funcionalidad
+                  </>
+                ) : (
+                  'Elige una funcionalidad'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid w-full max-w-md gap-1">
+            <Label
+              htmlFor="buscar-funcionalidad-marco"
+              className="font-semibold tracking-wider text-muted-foreground"
+              style={{ fontSize: 'var(--ui-form-label)' }}
+            >
+              Buscar funcionalidad
+            </Label>
+            <Input
+              id="buscar-funcionalidad-marco"
+              variant="l-border"
+              value={busqueda}
+              onChange={(event) => setBusqueda(event.target.value)}
+              placeholder="Nombre, modulo o grupo"
+              autoComplete="off"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-8 flex min-h-0 flex-1 flex-col overflow-hidden px-6 md:px-8">
+        {modulos.length === 0 ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <p className="shrink-0 text-sm text-muted-foreground">No tienes funcionalidades asignadas.</p>
+            <div className="-mx-6 mt-6 flex min-h-0 flex-1 flex-col overflow-hidden md:-mx-8">
+              {children}
+            </div>
+          </div>
+        ) : visibles.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Ninguna funcionalidad coincide con la búsqueda.</p>
+        ) : (
+          <Tabs
+            value={activaId}
+            onValueChange={(value) => {
+              if (typeof value !== 'string' || !value) return
+              seleccionarModulo(value)
+            }}
+            className="min-h-0 flex-1 gap-6"
+          >
+            <div className="-mx-1 shrink-0 overflow-x-auto px-1">
+              <TabsList
+                variant="line"
+                className="h-auto w-max min-w-full justify-start gap-0 rounded-none border-b border-border bg-transparent p-0 group-data-horizontal/tabs:h-auto"
+              >
+                {visibles.map((modulo) => {
+                  const Icono = iconoModulo(modulo.nombre)
+                  return (
+                    <TabsTrigger
+                      key={modulo.id}
+                      value={modulo.id}
+                      className="h-auto flex-none gap-2 rounded-none border-b-2 border-transparent bg-transparent px-3 py-2.5 text-sm after:hidden data-active:border-primary data-active:bg-transparent data-active:text-primary data-active:shadow-none"
+                    >
+                      <Icono className="h-4 w-4" />
+                      {modulo.nombre}
+                    </TabsTrigger>
+                  )
+                })}
+              </TabsList>
+            </div>
+
+            <TabsContent value={activaId} className="mt-0 -mx-6 flex min-h-0 flex-col overflow-hidden md:-mx-8">
+              {consulta && moduloActivo ? (
+                <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 md:px-8 md:pb-8">
+                  <GruposModulo modulo={moduloActivo} />
+                </div>
+              ) : (
+                children
+              )}
+            </TabsContent>
+          </Tabs>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function GruposModulo({ modulo }: { modulo: MenuModulo }) {
+  const grupos = gruposDe(modulo.items)
+  const nombre = normalizar(modulo.nombre)
+  const mostrarGrupo = grupos.length > 1 || nombre === 'facturacion' || nombre === 'proyectos'
+  return (
+    <div className="flex flex-col gap-6">
+      {grupos.map((grupo) => {
+        const Icono = iconoGrupo(grupo.nombre)
+        return (
+          <div key={grupo.nombre}>
+            {mostrarGrupo && (
+              <p className="mb-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary">
+                <Icono className="h-3.5 w-3.5" aria-hidden="true" />
+                {grupo.nombre}
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {grupo.items.map((item) => (
+                <TarjetaFuncion key={item.indice} item={item} />
+              ))}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function TarjetaFuncion({ item }: { item: MenuItem }) {
+  const { icon: Icono, accent } = estiloItem(item.indice)
+  const contenido = (
+    <Card
+      className={cn(
+        'h-full border-border/60 shadow-sm',
+        item.href && !item.comingSoon
+          ? 'transition-all group-hover:-translate-y-0.5 group-hover:shadow-md'
+          : 'opacity-60',
+      )}
+    >
+      <CardContent className="flex items-center gap-4 p-5">
+        <div className={cn('shrink-0 rounded-xl p-3', accent)}>
+          <Icono className="h-5 w-5" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-foreground">{item.nombre}</p>
+          {item.descripcion && (
+            <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{item.descripcion}</p>
+          )}
+        </div>
+        {item.comingSoon ? (
+          <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+            Pronto
+          </span>
+        ) : item.href ? (
+          <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-transform group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
+        ) : null}
+      </CardContent>
+    </Card>
+  )
+
+  if (!item.href || item.comingSoon) {
+    return <div className="cursor-default">{contenido}</div>
+  }
+
+  return (
+    <Link href={item.href} className="group">
+      {contenido}
+    </Link>
+  )
+}
