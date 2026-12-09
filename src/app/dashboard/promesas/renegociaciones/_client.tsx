@@ -41,7 +41,7 @@ const FORMAS_CALCULO: Record<number, string> = { 1: 'Cuota Nivelada' }
 
 const PASOS_RENEGOCIACION: readonly WizardStep[] = [
   { id: 'promesa', label: 'Seleccionar', icon: Search },
-  { id: 'saldos', label: 'Saldos', icon: Receipt },
+  { id: 'saldos', label: 'Promesa', icon: Receipt },
   { id: 'condiciones', label: 'Nuevas Condiciones', icon: SlidersHorizontal },
 ]
 
