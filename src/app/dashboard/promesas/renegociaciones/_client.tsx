@@ -1301,6 +1301,7 @@ export function RenegociacionesClient({
                   <ViewField label="Monto Enganche" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.monto_enganche))}`} />
                   <ViewField label="1er Pago" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.primer_enganche))}`} />
                   <ViewField label="Plazo Enganche" value={String(viewTarget.plazo_enganche ?? 0)} />
+                  <ViewField label="Mora Enganche" value={viewTarget.mora_enganche === 1 ? 'Si' : 'No'} />
                   <ViewField label="Forma Calculo" value={FORMAS_CALCULO[viewTarget.forma_financiamiento] ?? String(viewTarget.forma_financiamiento)} />
                   <ViewField label="Interes Anual (%)" value={fmt(Number(viewTarget.interes_anual))} />
                   <ViewField label="Plazo" value={String(viewTarget.plazo_financiamiento)} />

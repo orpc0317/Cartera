@@ -34,7 +34,8 @@ ALTER TABLE cartera.t_promesa_parametros
   ADD COLUMN IF NOT EXISTS condiciones_enganche smallint NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS monto_enganche numeric(18,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS primer_enganche numeric(18,2) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS plazo_enganche integer NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS plazo_enganche integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS mora_enganche smallint NOT NULL DEFAULT 0;
 
 DROP FUNCTION IF EXISTS cartera.fn_renegociar_promesa(
   character varying, integer, integer, bigint, date, date,
@@ -425,7 +426,7 @@ begin
       forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia,
       inicial, condiciones_financiamiento, condiciones_enganche, condiciones_mora, version, estado,
       fecha_primera_cuota,
-      monto_enganche, primer_enganche, plazo_enganche,
+      monto_enganche, primer_enganche, plazo_enganche, mora_enganche,
       agrego_usuario, usuario_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_promesa, v_promesa.fecha,
@@ -433,7 +434,7 @@ begin
       v_promesa.forma_mora, v_promesa.interes_mora, v_promesa.fijo_mora, v_promesa.dias_afectos, v_promesa.dias_gracia,
       1, 1, 1, 1, 1, 1,
       v_promesa.fecha_financiamiento,
-      v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche,
+      v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche, v_promesa.mora_enganche,
       p_usuario, now()
     );
   end if;
@@ -505,7 +506,7 @@ begin
     inicial, condiciones_financiamiento, condiciones_enganche, condiciones_mora, version, estado,
     incluye_capital, incluye_interes, incluye_mora,
     saldo_capital, saldo_interes, saldo_mora, fecha_primera_cuota, saldos,
-    monto_enganche, primer_enganche, plazo_enganche,
+    monto_enganche, primer_enganche, plazo_enganche, mora_enganche,
     agrego_usuario, usuario_fecha
   ) values (
     p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha,
@@ -514,7 +515,7 @@ begin
     0, v_cond_fin, v_cond_eng, v_cond_mora, v_version, 1,
     p_incluye_capital, p_incluye_interes, p_incluye_mora,
     v_saldo_capital, v_saldo_interes, v_saldo_mora, case when v_fin > 0 then p_fecha_pago else null end, v_saldos,
-    v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche,
+    v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche, v_promesa.mora_enganche,
     p_usuario, now()
   )
   returning * into v_param_row;
@@ -805,6 +806,7 @@ SELECT
   pp.monto_enganche,
   pp.primer_enganche,
   pp.plazo_enganche,
+  pp.mora_enganche,
   pr.moneda,
   pr.manzana,
   pr.lote,

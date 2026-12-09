@@ -192,14 +192,14 @@ begin
     forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual,
     forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia,
     inicial, condiciones_financiamiento, condiciones_enganche, condiciones_mora, version, estado,
-    monto_enganche, primer_enganche, plazo_enganche,
+    monto_enganche, primer_enganche, plazo_enganche, mora_enganche,
     agrego_usuario, usuario_fecha
   ) values (
     p_cuenta, p_empresa, p_proyecto, v_promesa_row.numero, p_fecha,
     p_forma_financiamiento, p_monto_financiamiento, p_plazo_financiamiento, p_interes_anual,
     p_forma_mora, p_interes_mora, p_fijo_mora, p_dias_afectos, p_dias_gracia,
     1, 1, 1, 1, 1, 1,
-    p_monto_enganche, p_primer_enganche, p_plazo_enganche,
+    p_monto_enganche, p_primer_enganche, p_plazo_enganche, p_mora_enganche,
     p_agrego_usuario, now()
   );
 

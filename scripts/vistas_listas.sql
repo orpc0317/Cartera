@@ -886,6 +886,7 @@ SELECT
   pp.monto_enganche,
   pp.primer_enganche,
   pp.plazo_enganche,
+  pp.mora_enganche,
   pr.moneda,
   pr.manzana,
   pr.lote,
