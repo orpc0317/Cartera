@@ -903,15 +903,12 @@ export function LotesClient({
     <div className={embebido ? cn(LIST_SHELL, 'pt-0 md:pt-0') : LIST_SHELL}>
 
       {/* -- Header -- */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-rose-100 p-2.5">
             <MapPin className="h-5 w-5 text-rose-600" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Lotes</h1>
-            <p className="text-sm text-muted-foreground">Administra los lotes dentro de las manzanas de cada proyecto</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Lotes</h1>
         </div>
         {puedeAgregar && (
           <Button onClick={openCreate} className="gap-2 bg-rose-600 hover:bg-rose-700 text-white">
