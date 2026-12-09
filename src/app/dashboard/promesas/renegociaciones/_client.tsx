@@ -133,6 +133,7 @@ type FormState = {
   promesa: number
   fecha: string
   fechaPago: string
+  incluyeEnganche: boolean
   incluyeCapital: boolean
   incluyeInteres: boolean
   incluyeMora: boolean
@@ -153,6 +154,7 @@ const EMPTY_FORM: FormState = {
   promesa: 0,
   fecha: '',
   fechaPago: '',
+  incluyeEnganche: true,
   incluyeCapital: true,
   incluyeInteres: true,
   incluyeMora: true,
@@ -365,7 +367,7 @@ export function RenegociacionesClient({
   }
 
   const montoNuevo = saldo
-    ? nuevoSaldoCapital(saldo, form.incluyeCapital, form.incluyeInteres, form.incluyeMora, form.otros)
+    ? nuevoSaldoCapital(saldo, form.incluyeEnganche, form.incluyeCapital, form.incluyeInteres, form.incluyeMora, form.otros)
     : 0
   const preview = montoNuevo > 0 && form.plazo > 0 && form.fechaPago
     ? cuotaNivelada(montoNuevo, form.plazo, form.interesAnual, form.fechaPago)
@@ -391,6 +393,7 @@ export function RenegociacionesClient({
       fijoMora: Number(mora.fijo_mora) > 0 ? Number(mora.fijo_mora) : 0,
       diasGracia: mora.dias_gracia,
       diasAfectos: mora.dias_afectos,
+      incluyeEnganche: true,
       incluyeCapital: true,
       incluyeInteres: true,
       incluyeMora: true,
@@ -603,6 +606,7 @@ export function RenegociacionesClient({
       promesa: form.promesa,
       fecha: form.fecha,
       fechaPago: form.fechaPago,
+      incluyeEnganche: form.incluyeEnganche,
       incluyeCapital: form.incluyeCapital,
       incluyeInteres: form.incluyeInteres,
       incluyeMora: form.incluyeMora,
@@ -716,23 +720,30 @@ export function RenegociacionesClient({
     if (!saldo) return null
     const filas: { id: string; label: string; monto: number; marcado: boolean; onChange: (marcado: boolean) => void }[] = [
       {
+        id: 'incluye_enganche',
+        label: 'Enganche',
+        monto: saldo.enganche.total,
+        marcado: form.incluyeEnganche,
+        onChange: (marcado) => setForm((prev) => ({ ...prev, incluyeEnganche: marcado })),
+      },
+      {
         id: 'incluye_capital',
         label: 'Saldo Capital',
-        monto: saldo.total.capital,
+        monto: saldo.financiamiento.capital,
         marcado: form.incluyeCapital,
         onChange: (marcado) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, incluyeCapital: marcado })) },
       },
       {
         id: 'incluye_interes',
         label: 'Interes Devengado',
-        monto: saldo.total.interes,
+        monto: saldo.financiamiento.interes,
         marcado: form.incluyeInteres,
         onChange: (marcado) => setForm((prev) => ({ ...prev, incluyeInteres: marcado })),
       },
       {
         id: 'incluye_mora',
         label: 'Mora Devengada',
-        monto: saldo.total.mora,
+        monto: saldo.financiamiento.mora,
         marcado: form.incluyeMora,
         onChange: (marcado) => setForm((prev) => ({ ...prev, incluyeMora: marcado })),
       },
@@ -748,11 +759,6 @@ export function RenegociacionesClient({
             </TableRow>
           </TableHeader>
           <TableBody>
-            <TableRow>
-              <TableCell>Enganche</TableCell>
-              <TableCell className="text-right tabular-nums">{fmt(saldo.enganche.total)}</TableCell>
-              <TableCell />
-            </TableRow>
             {filas.map((fila) => (
               <TableRow key={fila.id}>
                 <TableCell>{fila.label}</TableCell>
@@ -1174,9 +1180,12 @@ export function RenegociacionesClient({
                   total={grupoDe(viewTarget.saldos, 'total')}
                 />
                 <SegmentCard label="INCLUIDO">
-                  <ViewField label="Saldo Capital" value={viewTarget.incluye_capital === 1 ? fmt(Number(viewTarget.saldo_capital)) : 'No'} />
-                  <ViewField label="Interes Devengado" value={viewTarget.incluye_interes === 1 ? fmt(Number(viewTarget.saldo_interes)) : 'No'} />
-                  <ViewField label="Mora Devengada" value={viewTarget.incluye_mora === 1 ? fmt(Number(viewTarget.saldo_mora)) : 'No'} />
+                  {viewTarget.saldos?.incluye_enganche != null ? (
+                    <ViewField label="Enganche" value={viewTarget.saldos.incluye_enganche === 1 ? fmt(grupoDe(viewTarget.saldos, 'enganche').total) : 'No'} />
+                  ) : null}
+                  <ViewField label="Saldo Capital" value={viewTarget.incluye_capital === 1 ? fmt(viewTarget.saldos?.incluye_enganche == null ? Number(viewTarget.saldo_capital) : grupoDe(viewTarget.saldos, 'financiamiento').capital) : 'No'} />
+                  <ViewField label="Interes Devengado" value={viewTarget.incluye_interes === 1 ? fmt(viewTarget.saldos?.incluye_enganche == null ? Number(viewTarget.saldo_interes) : grupoDe(viewTarget.saldos, 'financiamiento').interes) : 'No'} />
+                  <ViewField label="Mora Devengada" value={viewTarget.incluye_mora === 1 ? fmt(viewTarget.saldos?.incluye_enganche == null ? Number(viewTarget.saldo_mora) : grupoDe(viewTarget.saldos, 'financiamiento').mora) : 'No'} />
                   <ViewField label="Otros" value={fmt(Number(viewTarget.saldos?.otros ?? 0))} />
                   <ViewField label="Nuevo Saldo" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.monto_financiamiento))}`} />
                 </SegmentCard>

@@ -144,6 +144,7 @@ export function calcularSaldos(
 
 export function nuevoSaldoCapital(
   saldos: SaldosRenegociacion,
+  incluyeEnganche: boolean,
   incluyeCapital: boolean,
   incluyeInteres: boolean,
   incluyeMora: boolean,
@@ -151,9 +152,10 @@ export function nuevoSaldoCapital(
 ): number {
   const extra = Number.isFinite(otros) && otros > 0 ? otros : 0
   return round2(
-    (incluyeCapital ? saldos.total.capital : 0)
-    + (incluyeInteres ? saldos.total.interes : 0)
-    + (incluyeMora ? saldos.total.mora : 0)
+    (incluyeEnganche ? saldos.enganche.total : 0)
+    + (incluyeCapital ? saldos.financiamiento.capital : 0)
+    + (incluyeInteres ? saldos.financiamiento.interes : 0)
+    + (incluyeMora ? saldos.financiamiento.mora : 0)
     + extra,
   )
 }

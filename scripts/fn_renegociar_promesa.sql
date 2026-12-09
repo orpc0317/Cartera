@@ -4,7 +4,8 @@
 -- y la pantalla REN.OPE.
 --
 -- La fecha de la renegociación (apartir_de) es el corte del saldo.
--- El capital abierto de todo el plan entra si el usuario lo incluye.
+-- El saldo de enganche entra si el usuario lo incluye.
+-- El capital abierto del financiamiento entra si el usuario lo incluye.
 -- El interés y la mora entran solo en cuotas con fecha igual o anterior al corte.
 -- El interés de cuotas futuras no es deuda.
 -- Una cuota pagada por completo (capital, interes y mora) no puede tener
@@ -28,6 +29,12 @@ ALTER TABLE cartera.t_promesa_parametros
   ADD COLUMN IF NOT EXISTS fecha_primera_cuota date NULL,
   ADD COLUMN IF NOT EXISTS saldos jsonb NOT NULL DEFAULT '{}'::jsonb;
 
+DROP FUNCTION IF EXISTS cartera.fn_renegociar_promesa(
+  character varying, integer, integer, bigint, date, date,
+  smallint, smallint, smallint, numeric, smallint, numeric, integer,
+  smallint, numeric, numeric, integer, smallint, timestamp with time zone, uuid
+);
+
 CREATE OR REPLACE FUNCTION cartera.fn_renegociar_promesa(
   p_cuenta character varying,
   p_empresa integer,
@@ -35,6 +42,7 @@ CREATE OR REPLACE FUNCTION cartera.fn_renegociar_promesa(
   p_promesa bigint,
   p_fecha date,
   p_fecha_pago date,
+  p_incluye_enganche smallint,
   p_incluye_capital smallint,
   p_incluye_interes smallint,
   p_incluye_mora smallint,
@@ -128,7 +136,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'El plazo debe estar entre 1 y 600.');
   end if;
 
-  if p_incluye_capital not in (0, 1) or p_incluye_interes not in (0, 1) or p_incluye_mora not in (0, 1) then
+  if p_incluye_enganche not in (0, 1) or p_incluye_capital not in (0, 1) or p_incluye_interes not in (0, 1) or p_incluye_mora not in (0, 1) then
     return jsonb_build_object('ok', false, 'error', 'Indica que saldos entran al nuevo capital.');
   end if;
 
@@ -256,13 +264,15 @@ begin
       'total', round(v_saldo_capital + v_saldo_interes + v_saldo_mora, 2),
       'pagadas', v_p_eng + v_p_fin, 'cuotas', v_n_eng + v_n_fin
     ),
-    'otros', round(coalesce(p_otros, 0), 2)
+    'otros', round(coalesce(p_otros, 0), 2),
+    'incluye_enganche', p_incluye_enganche
   );
   v_otros := round(coalesce(p_otros, 0), 2);
   v_monto := round(
-    case when p_incluye_capital = 1 then v_saldo_capital else 0 end
-    + case when p_incluye_interes = 1 then v_saldo_interes else 0 end
-    + case when p_incluye_mora = 1 then v_saldo_mora else 0 end
+    case when p_incluye_enganche = 1 then round(v_cap_eng + v_int_eng + v_mora_eng, 2) else 0 end
+    + case when p_incluye_capital = 1 then v_cap_fin else 0 end
+    + case when p_incluye_interes = 1 then v_int_fin else 0 end
+    + case when p_incluye_mora = 1 then v_mora_fin else 0 end
     + v_otros
   , 2);
 
@@ -587,14 +597,14 @@ DROP FUNCTION IF EXISTS cartera.fn_renegociar_promesa(
 
 REVOKE EXECUTE ON FUNCTION cartera.fn_renegociar_promesa(
   character varying, integer, integer, bigint, date, date,
-  smallint, smallint, smallint, numeric, smallint, numeric, integer,
+  smallint, smallint, smallint, smallint, numeric, smallint, numeric, integer,
   smallint, numeric, numeric, integer, smallint,
   timestamp with time zone, uuid
 ) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION cartera.fn_renegociar_promesa(
   character varying, integer, integer, bigint, date, date,
-  smallint, smallint, smallint, numeric, smallint, numeric, integer,
+  smallint, smallint, smallint, smallint, numeric, smallint, numeric, integer,
   smallint, numeric, numeric, integer, smallint,
   timestamp with time zone, uuid
 ) TO service_role;

@@ -232,6 +232,7 @@ export async function createRenegociacion(
     p_promesa: input.promesa,
     p_fecha: fechaIso(input.fecha),
     p_fecha_pago: fechaIso(input.fechaPago),
+    p_incluye_enganche: input.incluyeEnganche ? 1 : 0,
     p_incluye_capital: input.incluyeCapital ? 1 : 0,
     p_incluye_interes: input.incluyeInteres ? 1 : 0,
     p_incluye_mora: input.incluyeMora ? 1 : 0,
