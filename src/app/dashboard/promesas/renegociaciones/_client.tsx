@@ -32,7 +32,7 @@ import {
   LIST_BLOCK, LIST_HEAD, LIST_HEAD_BG, LIST_HEAD_LEFT, LIST_HEAD_RIGHT, LIST_SCROLLPORT, LIST_SHELL, LIST_THEAD,
 } from '@/lib/list-table'
 import { CLASE_BOTON_MODAL, FONDO_MODAL, FRANJA_BLANCA } from '@/lib/modal-look'
-import { cuotaNivelada, fechaIso, nuevoSaldoCapital, partirSaldo, round2, validarEnganche } from '@/lib/renegociacion-calculo'
+import { cuotaNivelada, fechaIso, nuevoSaldoCapital, nuevoSaldoGuardado, partirSaldo, round2, validarEnganche } from '@/lib/renegociacion-calculo'
 import type { GrupoSaldo } from '@/lib/renegociacion-calculo'
 import type { Empresa, Proyecto } from '@/lib/types/proyectos'
 import type { PromesaVigente, RenegociacionLista, SaldoRenegociacion } from '@/lib/types/renegociaciones'
@@ -632,8 +632,8 @@ export function RenegociacionesClient({
       proyecto: form.proyecto,
       promesa: form.promesa,
       fecha: form.fecha,
-      fechaPago: form.fechaPago,
-      incluyeEnganche: form.incluyeEnganche,
+      fechaPago: montoFin > 0 ? form.fechaPago : (form.fechaPago >= form.fecha ? form.fechaPago : form.fecha),
+      incluyeEnganche: renegociaEnganche,
       incluyeCapital: form.incluyeCapital,
       incluyeInteres: form.incluyeInteres,
       incluyeMora: form.incluyeMora,
@@ -644,7 +644,7 @@ export function RenegociacionesClient({
       moraEnganche: renegociaEnganche ? form.moraEnganche : 0,
       formaFinanciamiento: form.formaFinanciamiento,
       interesAnual: form.interesAnual,
-      plazo: form.plazo,
+      plazo: montoFin > 0 ? form.plazo : 0,
       formaMora: mora.formaMora,
       interesMora: mora.interesMora,
       fijoMora: mora.fijoMora,
@@ -1294,7 +1294,8 @@ export function RenegociacionesClient({
                   <ViewField label="Interes Devengado" value={viewTarget.incluye_interes === 1 ? fmt(viewTarget.saldos?.incluye_enganche == null ? Number(viewTarget.saldo_interes) : grupoDe(viewTarget.saldos, 'financiamiento').interes) : 'No'} />
                   <ViewField label="Mora Devengada" value={viewTarget.incluye_mora === 1 ? fmt(viewTarget.saldos?.incluye_enganche == null ? Number(viewTarget.saldo_mora) : grupoDe(viewTarget.saldos, 'financiamiento').mora) : 'No'} />
                   <ViewField label="Otros" value={fmt(Number(viewTarget.saldos?.otros ?? 0))} />
-                  <ViewField label="Nuevo Saldo" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.monto_financiamiento))}`} />
+                  <ViewField label="Nuevo Saldo" value={`${viewTarget.moneda} ${fmt(nuevoSaldoGuardado(Number(viewTarget.monto_financiamiento), viewTarget.saldos?.nuevo_saldo))}`} />
+                  <ViewField label="Monto Financiamiento" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.monto_financiamiento))}`} />
                 </SegmentCard>
                 <SegmentCard label="NUEVAS CONDICIONES">
                   <ViewField label="Forma Calculo" value={FORMAS_CALCULO[viewTarget.forma_financiamiento] ?? String(viewTarget.forma_financiamiento)} />

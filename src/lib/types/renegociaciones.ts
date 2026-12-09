@@ -43,6 +43,7 @@ export type RenegociacionLista = {
     total?: GrupoSaldo
     otros?: number
     incluye_enganche?: number
+    nuevo_saldo?: number
   } | null
   moneda: string
   manzana: string

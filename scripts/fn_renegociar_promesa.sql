@@ -112,6 +112,7 @@ declare
   v_ultima               numeric := 0;
   v_reg_usadas           integer := 0;
   v_base_eng             integer := 0;
+  v_reescribe_enganche   boolean := false;
   v_n_eng                integer := 0;
   v_p_eng                integer := 0;
   v_n_fin                integer := 0;
@@ -143,12 +144,8 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Sesión no válida.');
   end if;
 
-  if p_fecha is null or p_fecha_pago is null then
-    return jsonb_build_object('ok', false, 'error', 'La fecha y la fecha de pago son requeridas.');
-  end if;
-
-  if p_fecha_pago < p_fecha then
-    return jsonb_build_object('ok', false, 'error', 'La fecha de pago no puede ser anterior a la renegociacion.');
+  if p_fecha is null then
+    return jsonb_build_object('ok', false, 'error', 'La fecha es requerida.');
   end if;
 
   if p_forma_financiamiento <> 1 then
@@ -307,7 +304,8 @@ begin
     return jsonb_build_object('ok', false, 'error', 'El nuevo saldo a financiar debe ser mayor que cero.');
   end if;
 
-  if p_incluye_enganche = 1 then
+  if p_incluye_enganche = 1 and round(v_cap_eng + v_int_eng + v_mora_eng, 2) > 0 then
+    v_reescribe_enganche := true;
     v_monto_eng := round(coalesce(p_monto_enganche, 0), 2);
     v_primer_eng := round(coalesce(p_primer_enganche, 0), 2);
     v_plazo_eng := coalesce(p_plazo_enganche, 0);
@@ -337,15 +335,24 @@ begin
     end if;
   end if;
 
-  v_fin := round(v_monto - case when p_incluye_enganche = 1 then v_monto_eng else 0 end, 2);
+  v_fin := round(v_monto - case when v_reescribe_enganche then v_monto_eng else 0 end, 2);
   v_saldos := v_saldos || jsonb_build_object(
+    'nuevo_saldo', v_monto,
     'nuevo_enganche', jsonb_build_object(
-      'monto', case when p_incluye_enganche = 1 then v_monto_eng else 0 end,
-      'primer', case when p_incluye_enganche = 1 then v_primer_eng else 0 end,
-      'plazo', case when p_incluye_enganche = 1 then v_plazo_eng else 0 end,
-      'mora', case when p_incluye_enganche = 1 then v_mora_eng else 0 end
+      'monto', case when v_reescribe_enganche then v_monto_eng else 0 end,
+      'primer', case when v_reescribe_enganche then v_primer_eng else 0 end,
+      'plazo', case when v_reescribe_enganche then v_plazo_eng else 0 end,
+      'mora', case when v_reescribe_enganche then v_mora_eng else 0 end
     )
   );
+
+  if v_fin > 0 and p_fecha_pago is null then
+    return jsonb_build_object('ok', false, 'error', 'La fecha de pago es requerida.');
+  end if;
+
+  if v_fin > 0 and p_fecha_pago < p_fecha then
+    return jsonb_build_object('ok', false, 'error', 'La fecha de pago no puede ser anterior a la renegociacion.');
+  end if;
 
   if v_fin > 0 and (p_plazo < 1 or p_plazo > 600) then
     return jsonb_build_object('ok', false, 'error', 'El plazo debe estar entre 1 y 600.');
@@ -434,8 +441,8 @@ begin
       or v_promesa.interes_anual is distinct from p_interes_anual
       or v_promesa.plazo_financiamiento is distinct from p_plazo
       or v_promesa.monto_financiamiento is distinct from v_fin
-      or v_promesa.fecha_financiamiento is distinct from p_fecha_pago
-      or (p_incluye_enganche = 1 and (
+      or (v_fin > 0 and v_promesa.fecha_financiamiento is distinct from p_fecha_pago)
+      or (v_reescribe_enganche and (
         v_promesa.monto_enganche is distinct from v_monto_eng
         or v_promesa.primer_enganche is distinct from v_primer_eng
         or v_promesa.plazo_enganche is distinct from v_plazo_eng
@@ -457,11 +464,11 @@ begin
       interes_anual = p_interes_anual,
       plazo_financiamiento = p_plazo,
       monto_financiamiento = v_fin,
-      monto_enganche = case when p_incluye_enganche = 1 then v_monto_eng else monto_enganche end,
-      primer_enganche = case when p_incluye_enganche = 1 then v_primer_eng else primer_enganche end,
-      plazo_enganche = case when p_incluye_enganche = 1 then v_plazo_eng else plazo_enganche end,
-      mora_enganche = case when p_incluye_enganche = 1 then v_mora_eng else mora_enganche end,
-      fecha_financiamiento = p_fecha_pago,
+      monto_enganche = case when v_reescribe_enganche then v_monto_eng else monto_enganche end,
+      primer_enganche = case when v_reescribe_enganche then v_primer_eng else primer_enganche end,
+      plazo_enganche = case when v_reescribe_enganche then v_plazo_eng else plazo_enganche end,
+      mora_enganche = case when v_reescribe_enganche then v_mora_eng else mora_enganche end,
+      fecha_financiamiento = case when v_fin > 0 then p_fecha_pago else fecha_financiamiento end,
       forma_mora = v_forma_mora,
       interes_mora = v_interes_mora,
       fijo_mora = v_fijo_mora::smallint,
@@ -496,7 +503,7 @@ begin
     v_forma_mora, v_interes_mora, v_fijo_mora, v_dias_afectos, v_dias_gracia,
     0, v_cond_fin, v_cond_mora, v_version, 1,
     p_incluye_capital, p_incluye_interes, p_incluye_mora,
-    v_saldo_capital, v_saldo_interes, v_saldo_mora, p_fecha_pago, v_saldos,
+    v_saldo_capital, v_saldo_interes, v_saldo_mora, case when v_fin > 0 then p_fecha_pago else null end, v_saldos,
     p_usuario, now()
   )
   returning * into v_param_row;
@@ -512,7 +519,7 @@ begin
       and promesa = p_promesa
     for update
   loop
-    if v_row.tipo_cuota = 1 and p_incluye_enganche = 0 then
+    if v_row.tipo_cuota = 1 and not v_reescribe_enganche then
       continue;
     end if;
 
@@ -582,7 +589,7 @@ begin
     end if;
   end loop;
 
-  if p_incluye_enganche = 1 and v_monto_eng > 0 then
+  if v_reescribe_enganche and v_monto_eng > 0 then
     select coalesce(max(cuota), 0)
       into v_base_eng
     from cartera.t_plan_pago

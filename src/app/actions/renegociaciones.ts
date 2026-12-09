@@ -212,7 +212,9 @@ export async function createRenegociacion(
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
   if (!input.promesa) return { error: 'Selecciona una promesa.' }
-  if (input.plazo < 1) return { error: 'El plazo debe ser mayor que cero.' }
+  if (!Number.isInteger(input.plazo) || input.plazo < 0 || input.plazo > 600) {
+    return { error: 'El plazo debe estar entre 0 y 600.' }
+  }
   if (input.interesAnual < 0) return { error: 'El interes anual debe ser mayor o igual a cero.' }
   if (input.formaFinanciamiento !== 1) return { error: 'La forma de calculo no esta disponible.' }
   if (!Number.isFinite(input.otros) || input.otros < 0) return { error: 'Otros debe ser mayor o igual a cero.' }

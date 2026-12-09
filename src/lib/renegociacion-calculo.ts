@@ -160,6 +160,11 @@ export function nuevoSaldoCapital(
   )
 }
 
+export function nuevoSaldoGuardado(montoFinanciamiento: number, nuevoSaldo: number | null | undefined): number {
+  if (nuevoSaldo != null && Number.isFinite(Number(nuevoSaldo))) return round2(Number(nuevoSaldo))
+  return round2(Number(montoFinanciamiento) || 0)
+}
+
 export function partirSaldo(nuevoSaldo: number, montoEnganche: number): { enganche: number; financiamiento: number } {
   const enganche = round2(Math.max(0, Number(montoEnganche) || 0))
   const tope = round2(Math.max(0, Number(nuevoSaldo) || 0))
