@@ -7,7 +7,7 @@ import { ArrowRight, Home } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import {
   estiloItem,
@@ -134,55 +134,58 @@ export function MarcoInicio({
               {children}
             </div>
           </div>
-        ) : visibles.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Ninguna funcionalidad coincide con la búsqueda.</p>
         ) : (
-          <Tabs
-            value={activaId}
-            onValueChange={(value) => {
-              if (typeof value !== 'string' || !value) return
-              seleccionarModulo(value)
-            }}
-            className="min-h-0 flex-1 gap-6"
-          >
-            <div className="-mx-1 shrink-0 overflow-x-auto px-1">
-              <TabsList
-                variant="line"
-                className="h-auto w-max min-w-full justify-start gap-0 rounded-none border-b border-border bg-transparent p-0 group-data-horizontal/tabs:h-auto"
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {visibles.length === 0 ? (
+              <p className="shrink-0 text-sm text-muted-foreground">Ninguna funcionalidad coincide con la búsqueda.</p>
+            ) : (
+              <Tabs
+                value={activaId}
+                onValueChange={(value) => {
+                  if (typeof value !== 'string' || !value) return
+                  seleccionarModulo(value)
+                }}
+                className="shrink-0 gap-0"
               >
-                {visibles.map((modulo) => {
-                  const Icono = iconoModulo(modulo.nombre)
-                  return (
-                    <TabsTrigger
-                      key={modulo.id}
-                      value={modulo.id}
-                      className="h-auto flex-none gap-2 rounded-none border-b-2 border-transparent bg-transparent px-3 py-2.5 text-sm after:hidden data-active:border-primary data-active:bg-transparent data-active:text-primary data-active:shadow-none"
-                    >
-                      <Icono className="h-4 w-4" />
-                      {modulo.nombre}
-                    </TabsTrigger>
-                  )
-                })}
-              </TabsList>
-            </div>
-
-            <TabsContent value={activaId} className="mt-0 -mx-6 flex min-h-0 flex-col overflow-hidden md:-mx-8">
-              {consulta && moduloActivo ? (
-                <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 md:px-8 md:pb-8">
-                  <GruposModulo modulo={moduloActivo} />
+                <div className="-mx-1 overflow-x-auto px-1">
+                  <TabsList
+                    variant="line"
+                    className="h-auto w-max min-w-full justify-start gap-0 rounded-none border-b border-border bg-transparent p-0 group-data-horizontal/tabs:h-auto"
+                  >
+                    {visibles.map((modulo) => {
+                      const Icono = iconoModulo(modulo.nombre)
+                      return (
+                        <TabsTrigger
+                          key={modulo.id}
+                          value={modulo.id}
+                          className="h-auto flex-none gap-2 rounded-none border-b-2 border-transparent bg-transparent px-3 py-2.5 text-sm after:hidden data-active:border-primary data-active:bg-transparent data-active:text-primary data-active:shadow-none"
+                        >
+                          <Icono className="h-4 w-4" />
+                          {modulo.nombre}
+                        </TabsTrigger>
+                      )
+                    })}
+                  </TabsList>
                 </div>
-              ) : (
-                children
-              )}
-            </TabsContent>
-          </Tabs>
+              </Tabs>
+            )}
+
+            <div className={cn('-mx-6 mt-6 flex min-h-0 flex-1 flex-col overflow-hidden md:-mx-8', consulta && 'hidden')}>
+              {children}
+            </div>
+            {consulta && moduloActivo ? (
+              <div className="-mx-6 mt-6 min-h-0 flex-1 overflow-y-auto px-6 pb-6 md:-mx-8 md:px-8 md:pb-8">
+                <GruposModulo modulo={moduloActivo} alMismaRuta={() => setBusqueda('')} />
+              </div>
+            ) : null}
+          </div>
         )}
       </div>
     </div>
   )
 }
 
-function GruposModulo({ modulo }: { modulo: MenuModulo }) {
+function GruposModulo({ modulo, alMismaRuta }: { modulo: MenuModulo, alMismaRuta: () => void }) {
   const grupos = gruposDe(modulo.items)
   const nombre = normalizar(modulo.nombre)
   const mostrarGrupo = grupos.length > 1 || nombre === 'facturacion' || nombre === 'proyectos'
@@ -200,7 +203,7 @@ function GruposModulo({ modulo }: { modulo: MenuModulo }) {
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {grupo.items.map((item) => (
-                <TarjetaFuncion key={item.indice} item={item} />
+                <TarjetaFuncion key={item.indice} item={item} alMismaRuta={alMismaRuta} />
               ))}
             </div>
           </div>
@@ -210,7 +213,8 @@ function GruposModulo({ modulo }: { modulo: MenuModulo }) {
   )
 }
 
-function TarjetaFuncion({ item }: { item: MenuItem }) {
+function TarjetaFuncion({ item, alMismaRuta }: { item: MenuItem, alMismaRuta: () => void }) {
+  const pathname = usePathname()
   const { icon: Icono, accent } = estiloItem(item.indice)
   const contenido = (
     <Card
@@ -247,7 +251,16 @@ function TarjetaFuncion({ item }: { item: MenuItem }) {
   }
 
   return (
-    <Link href={item.href} className="group">
+    <Link
+      href={item.href}
+      className="group text-left"
+      onClick={(event) => {
+        if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
+          event.preventDefault()
+          alMismaRuta()
+        }
+      }}
+    >
       {contenido}
     </Link>
   )
