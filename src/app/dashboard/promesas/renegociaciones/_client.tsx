@@ -61,6 +61,19 @@ const fmtDate = (d: string | null | undefined) => {
 
 const hoy = () => new Date().toISOString().slice(0, 10)
 
+function cuotasEnganche(monto: number, plazo: number, primer: number) {
+  if (!monto || !plazo || plazo < 1) return { cuotas: 0, montoCuota: 0, ultimaCuota: 0 }
+  const montoBase = primer > 0 ? monto - primer : monto
+  const divisor = primer > 0 ? plazo - 1 : plazo
+  if (divisor <= 0 || montoBase <= 0) return { cuotas: 0, montoCuota: 0, ultimaCuota: 0 }
+  const rawCuota = montoBase / divisor
+  const cuota2dec = Math.floor(rawCuota * 100) / 100
+  if (Math.abs(rawCuota - cuota2dec) < 1e-9) return { cuotas: divisor, montoCuota: cuota2dec, ultimaCuota: 0 }
+  const cuotasReg = divisor - 1
+  const ultima = Math.round((montoBase - cuota2dec * cuotasReg) * 100) / 100
+  return { cuotas: cuotasReg, montoCuota: cuota2dec, ultimaCuota: ultima }
+}
+
 type ColDef = { key: string; label: string; defaultVisible: boolean }
 type ColPref = { key: string; visible: boolean }
 type ColFilters = Record<string, Set<string>>
@@ -656,45 +669,59 @@ export function RenegociacionesClient({
   const labelCls = etiquetaCampo()
   const labelStyle = { fontSize: 'var(--ui-form-label)' }
 
+  function tarjetaPromesa() {
+    if (!elegida) return null
+    return (
+      <SegmentCard label="PROMESA" icon={FileText} bodyClassName="grid-cols-6">
+        <div className="col-span-6">
+          <ViewField label="Empresa" value={empresaMap.get(form.empresa) ?? ''} />
+        </div>
+        <div className="col-span-6">
+          <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? ''} />
+        </div>
+        <div className="col-span-2">
+          <ViewField label="Promesa" value={String(elegida.numero)} />
+        </div>
+        <div className="col-span-2">
+          <ViewField label="Referencia" value={elegida.referencia} />
+        </div>
+        <div className="col-span-2">
+          <ViewField label="Fecha" value={fmtDate(form.fecha)} />
+        </div>
+      </SegmentCard>
+    )
+  }
+
+  function tarjetaCliente() {
+    if (!elegida) return null
+    return (
+      <SegmentCard label="CLIENTE / LOTE" icon={User} bodyClassName="grid-cols-6">
+        <div className="col-span-6">
+          <ViewField label="Cliente" value={elegida.cliente ? `${elegida.cliente} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
+        </div>
+        <div className="col-span-2">
+          <ViewField label="Fase" value={elegida.fase_nombre} />
+        </div>
+        <div className="col-span-2">
+          <ViewField label="Manzana" value={elegida.manzana} />
+        </div>
+        <div className="col-span-2">
+          <ViewField label="Lote" value={elegida.lote} />
+        </div>
+      </SegmentCard>
+    )
+  }
+
   function fichaPromesa() {
     if (!elegida) return null
     return (
       <div className="flex items-start gap-6">
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-          <SegmentCard label="PROMESA" icon={FileText} bodyClassName="grid-cols-6">
-            <div className="col-span-6">
-              <ViewField label="Empresa" value={empresaMap.get(form.empresa) ?? ''} />
-            </div>
-            <div className="col-span-6">
-              <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? ''} />
-            </div>
-            <div className="col-span-2">
-              <ViewField label="Promesa" value={String(elegida.numero)} />
-            </div>
-            <div className="col-span-2">
-              <ViewField label="Referencia" value={elegida.referencia} />
-            </div>
-            <div className="col-span-2">
-              <ViewField label="Fecha" value={fmtDate(form.fecha)} />
-            </div>
-          </SegmentCard>
+          {tarjetaPromesa()}
         </div>
         <div className="w-px self-stretch bg-primary/30" />
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-          <SegmentCard label="CLIENTE / LOTE" icon={User} bodyClassName="grid-cols-6">
-            <div className="col-span-6">
-              <ViewField label="Cliente" value={elegida.cliente ? `${elegida.cliente} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
-            </div>
-            <div className="col-span-2">
-              <ViewField label="Fase" value={elegida.fase_nombre} />
-            </div>
-            <div className="col-span-2">
-              <ViewField label="Manzana" value={elegida.manzana} />
-            </div>
-            <div className="col-span-2">
-              <ViewField label="Lote" value={elegida.lote} />
-            </div>
-          </SegmentCard>
+          {tarjetaCliente()}
         </div>
       </div>
     )
@@ -805,8 +832,24 @@ export function RenegociacionesClient({
       : null
     const ultimaFila = plan?.filas[plan.filas.length - 1]
     const ultimaCuota = ultimaFila ? ultimaFila.capital + ultimaFila.interes : 0
+    const montoEnganche = Number(c.monto_enganche)
+    const primerEnganche = Number(c.primer_enganche)
+    const plazoEnganche = c.plazo_enganche
+    const enganche = cuotasEnganche(montoEnganche, plazoEnganche, primerEnganche)
     return (
       <>
+        <SegmentCard label="ENGANCHE">
+          <ViewField label="Monto" value={montoEnganche ? `${c.moneda} ${fmt(montoEnganche)}` : ''} />
+          <ViewField label="Plazo" value={plazoEnganche ? String(plazoEnganche) : ''} />
+          <ViewField label="1er Pago" value={primerEnganche ? `${c.moneda} ${fmt(primerEnganche)}` : ''} />
+          <ViewField label="Cuotas" value={enganche.cuotas ? String(enganche.cuotas) : ''} />
+          <ViewField label="Monto Cuota" value={enganche.montoCuota ? fmt(enganche.montoCuota) : ''} />
+          <ViewField label="Ultima Cuota" value={enganche.ultimaCuota ? fmt(enganche.ultimaCuota) : ''} />
+          <div className="col-span-2 flex items-center gap-2 py-1">
+            <Checkbox checked={c.mora_enganche === 1} disabled />
+            <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Mora</span>
+          </div>
+        </SegmentCard>
         <SegmentCard label="FINANCIAMIENTO">
           <ViewField label="Forma Calculo" value={FORMAS_CALCULO[c.forma_financiamiento] ?? String(c.forma_financiamiento)} />
           <ViewField label="Interes Anual (%)" value={fmt(Number(c.interes_anual))} />
@@ -1243,36 +1286,35 @@ export function RenegociacionesClient({
 
                 {activeTab === 'saldos' && (
                   <>
-                    {fichaPromesa()}
                     {cargandoSaldo && (
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Loader2 className="h-4 w-4 animate-spin" /> Calculando saldos...
                       </div>
                     )}
-                    {saldo && (
-                  <>
                     <div className="flex items-start gap-6">
                       <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-                        <SegmentCard label="SALDOS" icon={Receipt} bodyClassName="block overflow-hidden p-0">
-                          <SaldoTabla
-                            marco={false}
-                            moneda={moneda}
-                            enganche={saldo.enganche}
-                            financiamiento={saldo.financiamiento}
-                            total={saldo.total}
-                          />
-                          <p className="px-3 py-2 text-xs text-muted-foreground">
-                            El interes y la mora son los ya devengados. El interes de cuotas posteriores al corte queda fuera.
-                          </p>
-                        </SegmentCard>
+                        {tarjetaPromesa()}
+                        {tarjetaCliente()}
+                        {saldo && (
+                          <SegmentCard label="SALDOS" icon={Receipt} bodyClassName="block overflow-hidden p-0">
+                            <SaldoTabla
+                              marco={false}
+                              moneda={moneda}
+                              enganche={saldo.enganche}
+                              financiamiento={saldo.financiamiento}
+                              total={saldo.total}
+                            />
+                            <p className="px-3 py-2 text-xs text-muted-foreground">
+                              El interes y la mora son los ya devengados. El interes de cuotas posteriores al corte queda fuera.
+                            </p>
+                          </SegmentCard>
+                        )}
                       </div>
                       <div className="w-px self-stretch bg-primary/30" />
                       <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-                        {condicionesActuales(saldo.condiciones)}
+                        {saldo && condicionesActuales(saldo.condiciones)}
                       </div>
                     </div>
-                  </>
-                    )}
                   </>
                 )}
 

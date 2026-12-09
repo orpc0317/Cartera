@@ -24,7 +24,7 @@ function patronContiene(value: string) {
 
 const COLUMNAS_LISTA = 'cuenta, empresa, proyecto, promesa, apartir_de, forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual, forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia, version, estado, incluye_capital, incluye_interes, incluye_mora, saldo_capital, saldo_interes, saldo_mora, fecha_primera_cuota, saldos, moneda, manzana, lote, empresa_nombre, proyecto_nombre, cliente_nombre'
 
-const COLUMNAS_PROMESA = 'cuenta, empresa, proyecto, numero, fecha, cliente, manzana, lote, moneda, interes_anual, forma_mora, interes_mora, fijo_mora, mora_enganche, dias_gracia, dias_afectos, forma_financiamiento, fecha_financiamiento, monto_financiamiento, plazo_financiamiento, estado, modifico_fecha, cliente_nombre'
+const COLUMNAS_PROMESA = 'cuenta, empresa, proyecto, numero, fecha, cliente, manzana, lote, moneda, interes_anual, forma_mora, interes_mora, fijo_mora, mora_enganche, dias_gracia, dias_afectos, forma_financiamiento, fecha_financiamiento, monto_financiamiento, plazo_financiamiento, monto_enganche, primer_enganche, plazo_enganche, estado, modifico_fecha, cliente_nombre'
 
 export async function getRenegociaciones(): Promise<{ data: RenegociacionLista[]; limitReached: boolean }> {
   const acceso = await leerAcceso()
@@ -162,6 +162,9 @@ export async function obtenerSaldoRenegociacion(
         plazo_financiamiento: row.plazo_financiamiento,
         fecha_financiamiento: row.fecha_financiamiento,
         monto_financiamiento: Number(row.monto_financiamiento),
+        monto_enganche: Number(row.monto_enganche),
+        primer_enganche: Number(row.primer_enganche),
+        plazo_enganche: row.plazo_enganche,
         forma_mora: row.forma_mora,
         interes_mora: Number(row.interes_mora),
         fijo_mora: Number(row.fijo_mora),

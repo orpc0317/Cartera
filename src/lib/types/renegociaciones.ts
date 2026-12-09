@@ -57,6 +57,9 @@ export type CondicionesVigentes = {
   plazo_financiamiento: number
   fecha_financiamiento: string | null
   monto_financiamiento: number
+  monto_enganche: number
+  primer_enganche: number
+  plazo_enganche: number
   forma_mora: number
   interes_mora: number
   fijo_mora: number
