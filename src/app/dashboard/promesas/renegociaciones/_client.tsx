@@ -819,13 +819,17 @@ export function RenegociacionesClient({
           </div>
         </SegmentCard>
         <SegmentCard label="MORA">
-          <ViewField label="Forma Mora" value={c.forma_mora === 1 ? 'Diario' : 'Mensual'} />
-          <ViewField label="Tipo Calculo" value={fijo ? 'Valor Fijo' : 'Tasa'} />
-          {fijo
-            ? <ViewField label="Monto" value={fmt(Number(c.fijo_mora))} />
-            : <ViewField label="Tasa (%)" value={fmt(Number(c.interes_mora))} />}
-          <ViewField label="Dias Gracia" value={String(c.dias_gracia)} />
-          <ViewField label="Dias Afectos" value={c.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
+          <div className="col-span-2 grid grid-cols-3 gap-2">
+            <ViewField label="Forma Mora" value={c.forma_mora === 1 ? 'Diario' : 'Mensual'} />
+            <ViewField label="Tipo Calculo" value={fijo ? 'Valor Fijo' : 'Tasa'} />
+            {fijo
+              ? <ViewField label="Monto" value={fmt(Number(c.fijo_mora))} />
+              : <ViewField label="Tasa (%)" value={fmt(Number(c.interes_mora))} />}
+          </div>
+          <div className="col-span-2 grid grid-cols-2 gap-2">
+            <ViewField label="Dias Gracia" value={String(c.dias_gracia)} />
+            <ViewField label="Dias Afectos" value={c.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
+          </div>
         </SegmentCard>
       </>
     )
