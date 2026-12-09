@@ -255,6 +255,7 @@ function TarjetaFuncion({ item, alMismaRuta }: { item: MenuItem, alMismaRuta: ()
       href={item.href}
       className="group text-left"
       onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
         if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
           event.preventDefault()
           alMismaRuta()
