@@ -37,6 +37,10 @@ export type RenegociacionLista = {
   saldo_interes: number
   saldo_mora: number
   fecha_primera_cuota: string | null
+  condiciones_enganche: number
+  monto_enganche: number
+  primer_enganche: number
+  plazo_enganche: number
   saldos: {
     enganche?: GrupoSaldo
     financiamiento?: GrupoSaldo

@@ -96,6 +96,7 @@ const CATALOGO_CAMPO: Record<string, MapaCodigo> = {
   incluye_mora: SI_NO,
   inicial: SI_NO,
   condiciones_financiamiento: SI_NO,
+  condiciones_enganche: SI_NO,
   condiciones_mora: SI_NO,
   venta: SI_NO,
   recibo_automatico: SI_NO,
@@ -290,7 +291,11 @@ const ETIQUETAS: Record<string, string> = {
   saldo_mora: 'Saldo Mora',
   inicial: 'Inicial',
   condiciones_financiamiento: 'Condiciones Financiamiento',
+  condiciones_enganche: 'Condiciones Enganche',
   condiciones_mora: 'Condiciones Mora',
+  monto_enganche: 'Monto Enganche',
+  primer_enganche: '1er Pago',
+  plazo_enganche: 'Plazo Enganche',
   version: 'Version',
 }
 

@@ -30,7 +30,11 @@ ALTER TABLE cartera.t_promesa_parametros
   ADD COLUMN IF NOT EXISTS saldo_interes numeric(18,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS saldo_mora numeric(18,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS fecha_primera_cuota date NULL,
-  ADD COLUMN IF NOT EXISTS saldos jsonb NOT NULL DEFAULT '{}'::jsonb;
+  ADD COLUMN IF NOT EXISTS saldos jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS condiciones_enganche smallint NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS monto_enganche numeric(18,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS primer_enganche numeric(18,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS plazo_enganche integer NOT NULL DEFAULT 0;
 
 DROP FUNCTION IF EXISTS cartera.fn_renegociar_promesa(
   character varying, integer, integer, bigint, date, date,
@@ -137,6 +141,7 @@ declare
   v_i                    integer;
   v_cuota                integer;
   v_cond_fin             smallint;
+  v_cond_eng             smallint;
   v_cond_mora            smallint;
   v_param_row            cartera.t_promesa_parametros%rowtype;
 begin
@@ -418,15 +423,17 @@ begin
       cuenta, empresa, proyecto, promesa, apartir_de,
       forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual,
       forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia,
-      inicial, condiciones_financiamiento, condiciones_mora, version, estado,
+      inicial, condiciones_financiamiento, condiciones_enganche, condiciones_mora, version, estado,
       fecha_primera_cuota,
+      monto_enganche, primer_enganche, plazo_enganche,
       agrego_usuario, usuario_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_promesa, v_promesa.fecha,
       v_promesa.forma_financiamiento, v_promesa.monto_financiamiento, v_promesa.plazo_financiamiento, v_promesa.interes_anual,
       v_promesa.forma_mora, v_promesa.interes_mora, v_promesa.fijo_mora, v_promesa.dias_afectos, v_promesa.dias_gracia,
-      1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1,
       v_promesa.fecha_financiamiento,
+      v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche,
       p_usuario, now()
     );
   end if;
@@ -442,12 +449,14 @@ begin
       or v_promesa.plazo_financiamiento is distinct from p_plazo
       or v_promesa.monto_financiamiento is distinct from v_fin
       or (v_fin > 0 and v_promesa.fecha_financiamiento is distinct from p_fecha_pago)
-      or (v_reescribe_enganche and (
-        v_promesa.monto_enganche is distinct from v_monto_eng
-        or v_promesa.primer_enganche is distinct from v_primer_eng
-        or v_promesa.plazo_enganche is distinct from v_plazo_eng
-        or v_promesa.mora_enganche is distinct from v_mora_eng
-      ))
+    then 1 else 0 end;
+  v_cond_eng := case
+    when v_reescribe_enganche and (
+      v_promesa.monto_enganche is distinct from v_monto_eng
+      or v_promesa.primer_enganche is distinct from v_primer_eng
+      or v_promesa.plazo_enganche is distinct from v_plazo_eng
+      or v_promesa.mora_enganche is distinct from v_mora_eng
+    )
     then 1 else 0 end;
   v_cond_mora := case
     when v_promesa.forma_mora is distinct from v_forma_mora
@@ -493,17 +502,19 @@ begin
     cuenta, empresa, proyecto, promesa, apartir_de,
     forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual,
     forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia,
-    inicial, condiciones_financiamiento, condiciones_mora, version, estado,
+    inicial, condiciones_financiamiento, condiciones_enganche, condiciones_mora, version, estado,
     incluye_capital, incluye_interes, incluye_mora,
     saldo_capital, saldo_interes, saldo_mora, fecha_primera_cuota, saldos,
+    monto_enganche, primer_enganche, plazo_enganche,
     agrego_usuario, usuario_fecha
   ) values (
     p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha,
     p_forma_financiamiento, v_fin, p_plazo, p_interes_anual,
     v_forma_mora, v_interes_mora, v_fijo_mora, v_dias_afectos, v_dias_gracia,
-    0, v_cond_fin, v_cond_mora, v_version, 1,
+    0, v_cond_fin, v_cond_eng, v_cond_mora, v_version, 1,
     p_incluye_capital, p_incluye_interes, p_incluye_mora,
     v_saldo_capital, v_saldo_interes, v_saldo_mora, case when v_fin > 0 then p_fecha_pago else null end, v_saldos,
+    v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche,
     p_usuario, now()
   )
   returning * into v_param_row;
@@ -790,6 +801,10 @@ SELECT
   pp.saldo_mora,
   pp.fecha_primera_cuota,
   pp.saldos,
+  pp.condiciones_enganche,
+  pp.monto_enganche,
+  pp.primer_enganche,
+  pp.plazo_enganche,
   pr.moneda,
   pr.manzana,
   pr.lote,
