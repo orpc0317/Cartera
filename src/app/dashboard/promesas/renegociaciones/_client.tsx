@@ -712,21 +712,6 @@ export function RenegociacionesClient({
     )
   }
 
-  function fichaPromesa() {
-    if (!elegida) return null
-    return (
-      <div className="flex items-start gap-6">
-        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-          {tarjetaPromesa()}
-        </div>
-        <div className="w-px self-stretch bg-primary/30" />
-        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-          {tarjetaCliente()}
-        </div>
-      </div>
-    )
-  }
-
   function listaNuevoSaldo() {
     if (!saldo) return null
     const filas: { id: string; label: string; monto: number; marcado: boolean; onChange: (marcado: boolean) => void }[] = [
@@ -763,6 +748,11 @@ export function RenegociacionesClient({
             </TableRow>
           </TableHeader>
           <TableBody>
+            <TableRow>
+              <TableCell>Enganche</TableCell>
+              <TableCell className="text-right tabular-nums">{fmt(saldo.enganche.total)}</TableCell>
+              <TableCell />
+            </TableRow>
             {filas.map((fila) => (
               <TableRow key={fila.id}>
                 <TableCell>{fila.label}</TableCell>
@@ -873,6 +863,145 @@ export function RenegociacionesClient({
             <ViewField label="Dias Gracia" value={String(c.dias_gracia)} />
             <ViewField label="Dias Afectos" value={c.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
           </div>
+        </SegmentCard>
+      </>
+    )
+  }
+
+  function condicionesNuevas(c: SaldoRenegociacion['condiciones']) {
+    const fijo = form.fijoMora > 0
+    const montoEnganche = Number(c.monto_enganche)
+    const primerEnganche = Number(c.primer_enganche)
+    const plazoEnganche = c.plazo_enganche
+    const enganche = cuotasEnganche(montoEnganche, plazoEnganche, primerEnganche)
+    const muestraEnganche = saldo != null && saldo.enganche.total > 0
+    return (
+      <>
+        {muestraEnganche && (
+          <SegmentCard label="ENGANCHE">
+            <ViewField label="Monto" value={montoEnganche ? `${c.moneda} ${fmt(montoEnganche)}` : ''} />
+            <ViewField label="Plazo" value={plazoEnganche ? String(plazoEnganche) : ''} />
+            <ViewField label="1er Pago" value={primerEnganche ? `${c.moneda} ${fmt(primerEnganche)}` : ''} />
+            <ViewField label="Cuotas" value={enganche.cuotas ? String(enganche.cuotas) : ''} />
+            <ViewField label="Monto Cuota" value={enganche.montoCuota ? fmt(enganche.montoCuota) : ''} />
+            <ViewField label="Ultima Cuota" value={enganche.ultimaCuota ? fmt(enganche.ultimaCuota) : ''} />
+            <div className="col-span-2 flex items-center gap-2 py-1">
+              <Checkbox checked={c.mora_enganche === 1} disabled />
+              <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Mora</span>
+            </div>
+          </SegmentCard>
+        )}
+        <SegmentCard label="FINANCIAMIENTO">
+          <div className="grid gap-1">
+            <Label className={labelCls} style={labelStyle}>Forma Calculo</Label>
+            <Select value={String(form.formaFinanciamiento)} onValueChange={(v) => setForm((prev) => ({ ...prev, formaFinanciamiento: Number(v) }))}>
+              <SelectTrigger variant="l-border" className="w-full">
+                <SelectValue>{(v: string) => FORMAS_CALCULO[Number(v)] ?? v}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(FORMAS_CALCULO).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="interes_anual" className={labelCls} style={labelStyle}>Interes Anual (%) <RequiredMark /></Label>
+            <Input id="interes_anual" variant="l-border" type="number" min={0} step="0.01" value={form.interesAnual} aria-invalid={campoInvalido?.id === 'interes_anual' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, interesAnual: Number(e.target.value) || 0 })) }} />
+            <MensajeCampo id="interes_anual" campo={campoInvalido} />
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="plazo" className={labelCls} style={labelStyle}>Plazo <RequiredMark /></Label>
+            <Input id="plazo" variant="l-border" type="number" min={1} step={1} value={form.plazo || ''} aria-invalid={campoInvalido?.id === 'plazo' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, plazo: Number(e.target.value) || 0 })) }} />
+            <MensajeCampo id="plazo" campo={campoInvalido} />
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="fecha_pago" className={labelCls} style={labelStyle}>Fecha Pago <RequiredMark /></Label>
+            <Input id="fecha_pago" variant="l-border" type="date" min={form.fecha} value={form.fechaPago} aria-invalid={campoInvalido?.id === 'fecha_pago' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, fechaPago: e.target.value })) }} />
+            <MensajeCampo id="fecha_pago" campo={campoInvalido} />
+          </div>
+          <div className="col-span-2 grid grid-cols-3 gap-2">
+            <ViewField label="Monto Financiamiento" value={`${moneda} ${fmt(montoNuevo)}`} />
+            <ViewField label="Monto Cuota" value={preview ? fmt(preview.pmt) : ''} />
+            <ViewField label="Ultima Cuota" value={ultima ? fmt(ultima.capital + ultima.interes) : ''} />
+          </div>
+        </SegmentCard>
+        <SegmentCard label="MORA">
+          {moraEditable ? (
+            <>
+              <div className="col-span-2 grid grid-cols-3 gap-2">
+                <div className="grid gap-1">
+                  <Label className={labelCls} style={labelStyle}>Forma Mora</Label>
+                  <Select value={String(form.formaMora)} onValueChange={(v) => setForm((prev) => ({ ...prev, formaMora: Number(v) }))}>
+                    <SelectTrigger variant="l-border" className="w-full">
+                      <SelectValue>{(v: string) => v === '1' ? 'Diario' : 'Mensual'}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">Mensual</SelectItem>
+                      <SelectItem value="1">Diario</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1">
+                  <Label className={labelCls} style={labelStyle}>Tipo Calculo</Label>
+                  <Select value={String(tipoCalculo)} onValueChange={(v) => {
+                    const next = Number(v)
+                    setForm((prev) => next === 1 ? { ...prev, interesMora: 0, fijoMora: prev.fijoMora || 0 } : { ...prev, fijoMora: 0 })
+                  }}>
+                    <SelectTrigger variant="l-border" className="w-full">
+                      <SelectValue>{(v: string) => v === '1' ? 'Valor Fijo' : 'Tasa'}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">Tasa</SelectItem>
+                      <SelectItem value="1">Valor Fijo</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {fijo ? (
+                  <div className="grid gap-1">
+                    <Label htmlFor="fijo_mora" className={labelCls} style={labelStyle}>Monto</Label>
+                    <Input id="fijo_mora" variant="l-border" type="number" min={0} step={1} value={form.fijoMora} aria-invalid={campoInvalido?.id === 'fijo_mora' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, fijoMora: Number(e.target.value) || 0 })) }} />
+                    <MensajeCampo id="fijo_mora" campo={campoInvalido} />
+                  </div>
+                ) : (
+                  <div className="grid gap-1">
+                    <Label className={labelCls} style={labelStyle}>Tasa (%)</Label>
+                    <Input variant="l-border" type="number" min={0} step="0.01" value={form.interesMora} onChange={(e) => setForm((prev) => ({ ...prev, interesMora: Number(e.target.value) || 0 }))} />
+                  </div>
+                )}
+              </div>
+              <div className="col-span-2 grid grid-cols-2 gap-2">
+                <div className="grid gap-1">
+                  <Label className={labelCls} style={labelStyle}>Dias Gracia</Label>
+                  <Input variant="l-border" type="number" min={0} value={form.diasGracia} onChange={(e) => setForm((prev) => ({ ...prev, diasGracia: Number(e.target.value) || 0 }))} />
+                </div>
+                <div className="grid gap-1">
+                  <Label className={labelCls} style={labelStyle}>Dias Afectos</Label>
+                  <Select value={String(form.diasAfectos)} onValueChange={(v) => setForm((prev) => ({ ...prev, diasAfectos: Number(v) }))}>
+                    <SelectTrigger variant="l-border" className="w-full">
+                      <SelectValue>{(v: string) => v === '1' ? 'Un Mes' : 'Todos Los Dias'}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">Todos Los Dias</SelectItem>
+                      <SelectItem value="1">Un Mes</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="col-span-2 grid grid-cols-3 gap-2">
+                <ViewField label="Forma Mora" value={form.formaMora === 1 ? 'Diario' : 'Mensual'} />
+                <ViewField label="Tipo Calculo" value={fijo ? 'Valor Fijo' : 'Tasa'} />
+                {fijo
+                  ? <ViewField label="Monto" value={fmt(form.fijoMora)} />
+                  : <ViewField label="Tasa (%)" value={fmt(form.interesMora)} />}
+              </div>
+              <div className="col-span-2 grid grid-cols-2 gap-2">
+                <ViewField label="Dias Gracia" value={String(form.diasGracia)} />
+                <ViewField label="Dias Afectos" value={form.diasAfectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
+              </div>
+            </>
+          )}
         </SegmentCard>
       </>
     )
@@ -1319,105 +1448,17 @@ export function RenegociacionesClient({
                 )}
 
                 {activeTab === 'condiciones' && saldo && (
-                  <>
-                    {fichaPromesa()}
-                    <div className="flex items-start gap-6">
-                      <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-                        {listaNuevoSaldo()}
-                      </div>
-                      <div className="w-px self-stretch bg-primary/30" />
-                      <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-                    <SegmentCard label="NUEVAS CONDICIONES">
-                      <div className="grid gap-1">
-                        <Label className={labelCls} style={labelStyle}>Forma Calculo</Label>
-                        <Select value={String(form.formaFinanciamiento)} onValueChange={(v) => setForm((prev) => ({ ...prev, formaFinanciamiento: Number(v) }))}>
-                          <SelectTrigger variant="l-border" className="w-full">
-                            <SelectValue>{(v: string) => FORMAS_CALCULO[Number(v)] ?? v}</SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {Object.entries(FORMAS_CALCULO).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="grid gap-1">
-                        <Label htmlFor="interes_anual" className={labelCls} style={labelStyle}>Interes Anual (%) <RequiredMark /></Label>
-                        <Input id="interes_anual" variant="l-border" type="number" min={0} step="0.01" value={form.interesAnual} aria-invalid={campoInvalido?.id === 'interes_anual' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, interesAnual: Number(e.target.value) || 0 })) }} />
-                        <MensajeCampo id="interes_anual" campo={campoInvalido} />
-                      </div>
-                      <div className="grid gap-1">
-                        <Label htmlFor="plazo" className={labelCls} style={labelStyle}>Plazo <RequiredMark /></Label>
-                        <Input id="plazo" variant="l-border" type="number" min={1} step={1} value={form.plazo || ''} aria-invalid={campoInvalido?.id === 'plazo' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, plazo: Number(e.target.value) || 0 })) }} />
-                        <MensajeCampo id="plazo" campo={campoInvalido} />
-                      </div>
-                      <div className="grid gap-1">
-                        <Label htmlFor="fecha_pago" className={labelCls} style={labelStyle}>Fecha Pago <RequiredMark /></Label>
-                        <Input id="fecha_pago" variant="l-border" type="date" min={form.fecha} value={form.fechaPago} aria-invalid={campoInvalido?.id === 'fecha_pago' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, fechaPago: e.target.value })) }} />
-                        <MensajeCampo id="fecha_pago" campo={campoInvalido} />
-                      </div>
-                      <ViewField label="Monto Cuota" value={preview ? fmt(preview.pmt) : ''} />
-                      <ViewField label="Ultima Cuota" value={ultima ? fmt(ultima.capital + ultima.interes) : ''} />
-                      <div className="grid gap-1">
-                        <Label className={labelCls} style={labelStyle}>Forma Mora</Label>
-                        <Select value={String(form.formaMora)} disabled={!moraEditable} onValueChange={(v) => setForm((prev) => ({ ...prev, formaMora: Number(v) }))}>
-                          <SelectTrigger variant="l-border" className="w-full">
-                            <SelectValue>{(v: string) => v === '1' ? 'Diario' : 'Mensual'}</SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="0">Mensual</SelectItem>
-                            <SelectItem value="1">Diario</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="grid gap-1">
-                        <Label className={labelCls} style={labelStyle}>Tipo Calculo</Label>
-                        <Select value={String(tipoCalculo)} disabled={!moraEditable} onValueChange={(v) => {
-                          const next = Number(v)
-                          setForm((prev) => next === 1 ? { ...prev, interesMora: 0, fijoMora: prev.fijoMora || 0 } : { ...prev, fijoMora: 0 })
-                        }}>
-                          <SelectTrigger variant="l-border" className="w-full">
-                            <SelectValue>{(v: string) => v === '1' ? 'Valor Fijo' : 'Tasa'}</SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="0">Tasa</SelectItem>
-                            <SelectItem value="1">Valor Fijo</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      {tipoCalculo === 0 ? (
-                        <div className="grid gap-1">
-                          <Label className={labelCls} style={labelStyle}>Tasa (%)</Label>
-                          <Input variant="l-border" type="number" min={0} step="0.01" disabled={!moraEditable} value={form.interesMora} onChange={(e) => setForm((prev) => ({ ...prev, interesMora: Number(e.target.value) || 0 }))} />
-                        </div>
-                      ) : (
-                        <div className="grid gap-1">
-                          <Label htmlFor="fijo_mora" className={labelCls} style={labelStyle}>Monto</Label>
-                          <Input id="fijo_mora" variant="l-border" type="number" min={0} step={1} disabled={!moraEditable} value={form.fijoMora} aria-invalid={campoInvalido?.id === 'fijo_mora' || undefined} onChange={(e) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, fijoMora: Number(e.target.value) || 0 })) }} />
-                          <MensajeCampo id="fijo_mora" campo={campoInvalido} />
-                        </div>
-                      )}
-                      <div className="grid gap-1">
-                        <Label className={labelCls} style={labelStyle}>Dias Gracia</Label>
-                        <Input variant="l-border" type="number" min={0} disabled={!moraEditable} value={form.diasGracia} onChange={(e) => setForm((prev) => ({ ...prev, diasGracia: Number(e.target.value) || 0 }))} />
-                      </div>
-                      <div className="grid gap-1">
-                        <Label className={labelCls} style={labelStyle}>Dias Afectos</Label>
-                        <Select value={String(form.diasAfectos)} disabled={!moraEditable} onValueChange={(v) => setForm((prev) => ({ ...prev, diasAfectos: Number(v) }))}>
-                          <SelectTrigger variant="l-border" className="w-full">
-                            <SelectValue>{(v: string) => v === '1' ? 'Un Mes' : 'Todos Los Dias'}</SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="0">Todos Los Dias</SelectItem>
-                            <SelectItem value="1">Un Mes</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </SegmentCard>
-                    {!moraEditable && (
-                      <p className="col-span-2 text-xs text-muted-foreground">Este proyecto no permite cambiar la mora.</p>
-                    )}
-                      </div>
+                  <div className="flex items-start gap-6">
+                    <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                      {tarjetaPromesa()}
+                      {tarjetaCliente()}
+                      {listaNuevoSaldo()}
                     </div>
-                  </>
+                    <div className="w-px self-stretch bg-primary/30" />
+                    <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                      {condicionesNuevas(saldo.condiciones)}
+                    </div>
+                  </div>
                 )}
               </FormWizard>
             )}
