@@ -67,10 +67,10 @@ function cuotasEnganche(monto: number, plazo: number, primer: number) {
   const divisor = primer > 0 ? plazo - 1 : plazo
   if (divisor <= 0 || montoBase <= 0) return { cuotas: 0, montoCuota: 0, ultimaCuota: 0 }
   const rawCuota = montoBase / divisor
-  const cuota2dec = Math.floor(rawCuota * 100) / 100
+  const cuota2dec = Math.floor(rawCuota * 100 + 1e-8) / 100
   if (Math.abs(rawCuota - cuota2dec) < 1e-9) return { cuotas: divisor, montoCuota: cuota2dec, ultimaCuota: 0 }
   const cuotasReg = divisor - 1
-  const ultima = Math.round((montoBase - cuota2dec * cuotasReg) * 100) / 100
+  const ultima = Math.round((montoBase - cuota2dec * cuotasReg) * 100 + 1e-8) / 100
   return { cuotas: cuotasReg, montoCuota: cuota2dec, ultimaCuota: ultima }
 }
 
