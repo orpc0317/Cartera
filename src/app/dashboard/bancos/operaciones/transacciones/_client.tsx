@@ -552,15 +552,12 @@ export function TransaccionesBancariasClient({
     <div className={LIST_SHELL}>
 
       {/* Header */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-fuchsia-100 p-2.5">
             <ScrollText className="h-5 w-5 text-fuchsia-700" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Transacciones Bancarias</h1>
-            <p className="text-sm text-muted-foreground">Mantenimiento de transacciones registradas</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Transacciones Bancarias</h1>
         </div>
       </div>
 

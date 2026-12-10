@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { CuentaChangeListener } from '@/components/layout/cuenta-change-listener'
+import { MarcoInicio } from '@/components/layout/marco-inicio'
 import { getCuentaActiva } from '@/app/actions/permisos'
 import { getCuentasDelUsuario } from '@/app/actions/auth'
 import { getMenuPrincipal } from '@/app/actions/menu'
@@ -31,10 +32,11 @@ export default async function DashboardLayout({
     }),
   ])
 
+  const cuentaNombre = cuentas.find((item) => item.cuenta === cuentaActiva)?.nombre || cuentaActiva
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <CuentaChangeListener />
-      {/* Sidebar fijo */}
       <AppSidebar
         cuentaActiva={cuentaActiva}
         cuentas={cuentas}
@@ -42,9 +44,10 @@ export default async function DashboardLayout({
         menu={menu}
       />
 
-      {/* Contenido principal */}
-      <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {children}
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <MarcoInicio modulos={menu} cuentaNombre={cuentaNombre}>
+          {children}
+        </MarcoInicio>
       </main>
     </div>
   )

@@ -712,15 +712,12 @@ export function PagosClient({
     <div className={LIST_SHELL}>
 
       {/* ── Header ── */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-stone-100 p-2.5">
             <ReceiptText className="h-5 w-5 text-stone-600" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Mantenimiento Pagos</h1>
-            <p className="text-sm text-muted-foreground">Consulta de pagos registrados a las Promesas</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Mantenimiento Pagos</h1>
         </div>
       </div>
 

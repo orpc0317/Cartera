@@ -847,15 +847,12 @@ export function EmpresasClient({
     <div className={LIST_SHELL}>
 
       {/* - Header ------------------------------------------------------------ */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-emerald-100 p-2.5">
             <Building2 className="h-5 w-5 text-emerald-700" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Empresas</h1>
-            <p className="text-sm text-muted-foreground">Administra las empresas lotificadoras</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Empresas</h1>
         </div>
         {puedeAgregar && (
           <Button onClick={openCreate} className="gap-2">

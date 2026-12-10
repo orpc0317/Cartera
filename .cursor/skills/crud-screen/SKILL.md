@@ -31,7 +31,7 @@ Before writing a new catalog CRUD, read these files:
 
 Follow that structure: list, modal, create, update, delete. Do not move `Cliente` out of `proyectos.ts`.
 
-The list fills the free height of the screen. Vertical and horizontal scroll stay inside the table, and the column titles stay fixed. Copy that from Clientes and from `.cursor/rules/data-tables.mdc`: `LIST_SHELL`, `LIST_SCROLLPORT`, `<Table scrollable={false}>`, and the `LIST_HEAD*` classes in `src/lib/list-table.ts`. Do not give the page the scroll, and do not pin headers of tables that live inside a modal.
+The list fills the free height under the menu tabs. Vertical and horizontal scroll stay inside the table, and the column titles stay fixed. Copy that from Clientes and from `.cursor/rules/data-tables.mdc`: `LIST_SHELL`, `LIST_SCROLLPORT`, `<Table scrollable={false}>`, and the `LIST_HEAD*` classes in `src/lib/list-table.ts`. Do not give the page the scroll, and do not pin headers of tables that live inside a modal. The screen does not replace the menu: `.cursor/rules/pantalla-en-menu.mdc`. The modal title is unchanged.
 
 Table, fields, route, permission, and relations come from the request or from a new spec. They do not come from copying Clientes' columns.
 

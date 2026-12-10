@@ -1390,17 +1390,12 @@ export function ProyectosClient({
   return (
     <div className={LIST_SHELL}>
       {/* Header */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-sky-100 p-2.5">
             <FolderKanban className="h-5 w-5 text-sky-700" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Proyectos</h1>
-            <p className="text-sm text-muted-foreground">
-              Administra los proyectos de lotificacion
-            </p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Proyectos</h1>
         </div>
         <Button onClick={openCreate} className="gap-2" disabled={empresas.length === 0 || !puedeAgregar}>
           <Plus className="h-4 w-4" />

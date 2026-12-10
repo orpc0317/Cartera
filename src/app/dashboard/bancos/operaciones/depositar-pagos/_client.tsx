@@ -285,15 +285,12 @@ export function DepositarPagosClient({
     <div className={LIST_SHELL}>
 
       {/* ── Header ── */}
-      <div className={`${LIST_BLOCK} flex items-start`}>
+      <div className={`${LIST_BLOCK} flex items-center`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-pink-100 p-2.5">
             <CircleDollarSign className="h-5 w-5 text-pink-600" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Depositar Pagos</h1>
-            <p className="text-sm text-muted-foreground">Registra depositos bancarios de recibos pendientes</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Depositar Pagos</h1>
         </div>
       </div>
 
