@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowRight, Home } from 'lucide-react'
@@ -42,6 +42,46 @@ function moduloDeRuta(modulos: MenuModulo[], pathname: string): string {
   return encontrado?.id ?? ''
 }
 
+function esRutaPortada(pathname: string): boolean {
+  return pathname === '/dashboard' || pathname === '/dashboard/home'
+}
+
+function hashActual(): string {
+  return window.location.hash.slice(1)
+}
+
+function suscribirHash(alCambiar: () => void): () => void {
+  const pendientes = new Set<number>()
+  const alClick = (event: MouseEvent) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (!(event.target instanceof Element)) return
+    const href = event.target.closest('a[href]')?.getAttribute('href') ?? ''
+    if (href !== '/dashboard/home' && !href.startsWith('/dashboard/home#')) return
+    const esperado = href.startsWith('/dashboard/home#') ? href.slice('/dashboard/home'.length) : ''
+    let intentos = 0
+    const id = window.setInterval(() => {
+      intentos += 1
+      const enPortada = esRutaPortada(window.location.pathname)
+      const listo = enPortada && window.location.hash === esperado
+      if (listo) window.dispatchEvent(new HashChangeEvent('hashchange'))
+      if (listo || !enPortada || intentos >= 60) {
+        window.clearInterval(id)
+        pendientes.delete(id)
+      }
+    }, 16)
+    pendientes.add(id)
+  }
+  window.addEventListener('hashchange', alCambiar)
+  window.addEventListener('popstate', alCambiar)
+  document.addEventListener('click', alClick, true)
+  return () => {
+    window.removeEventListener('hashchange', alCambiar)
+    window.removeEventListener('popstate', alCambiar)
+    document.removeEventListener('click', alClick, true)
+    for (const id of pendientes) window.clearInterval(id)
+  }
+}
+
 function horaCliente(): number {
   return new Date().getHours()
 }
@@ -57,7 +97,9 @@ export function MarcoInicio({
 }) {
   const pathname = usePathname()
   const router = useRouter()
+  const esPortada = esRutaPortada(pathname)
   const moduloFijo = moduloDeRuta(modulos, pathname)
+  const hashId = useSyncExternalStore(suscribirHash, hashActual, () => '')
   const [busqueda, setBusqueda] = useState('')
   const [pestana, setPestana] = useState(moduloFijo)
   const hora = useSyncExternalStore(() => () => {}, horaCliente, () => -1)
@@ -69,13 +111,46 @@ export function MarcoInicio({
       .filter((modulo) => modulo.items.length > 0),
     [modulos, consulta],
   )
-  const preferida = consulta ? pestana : moduloFijo
+  const preferida = esPortada
+    ? hashId
+    : (consulta ? pestana : moduloFijo)
   const activaId = visibles.some((modulo) => modulo.id === preferida)
     ? preferida
     : (visibles[0]?.id ?? '')
   const moduloActivo = visibles.find((modulo) => modulo.id === activaId)
+  const mostrarTarjetas = esPortada || !!consulta
+
+  useEffect(() => {
+    if (!esPortada) return
+    let intentos = 0
+    let ultimo = ''
+    const id = window.setInterval(() => {
+      intentos += 1
+      const ahora = window.location.hash
+      if (intentos === 1 || ahora !== ultimo) {
+        ultimo = ahora
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+      }
+      if (intentos >= 40) window.clearInterval(id)
+    }, 16)
+    return () => window.clearInterval(id)
+  }, [esPortada, pathname])
+
+  useEffect(() => {
+    if (!esPortada || !activaId || !hashId || hashId === activaId) return
+    if (visibles.some((modulo) => modulo.id === hashId)) return
+    window.history.replaceState(null, '', `#${activaId}`)
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+  }, [activaId, esPortada, hashId, visibles])
 
   function seleccionarModulo(id: string) {
+    if (esPortada) {
+      const destino = `#${id}`
+      if (window.location.hash === destino) return
+      window.history.pushState(null, '', destino)
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      return
+    }
     if (!consulta && id !== moduloFijo) {
       router.push(`/dashboard/home#${id}`)
       return
@@ -108,14 +183,14 @@ export function MarcoInicio({
 
           <div className="grid w-full max-w-md gap-1">
             <Label
-              htmlFor="buscar-funcionalidad-marco"
+              htmlFor="buscar-funcionalidad"
               className="font-semibold tracking-wider text-muted-foreground"
               style={{ fontSize: 'var(--ui-form-label)' }}
             >
               Buscar funcionalidad
             </Label>
             <Input
-              id="buscar-funcionalidad-marco"
+              id="buscar-funcionalidad"
               variant="l-border"
               value={busqueda}
               onChange={(event) => setBusqueda(event.target.value)}
@@ -127,17 +202,14 @@ export function MarcoInicio({
       </div>
 
       <div className="mt-8 flex min-h-0 flex-1 flex-col overflow-hidden px-6 md:px-8">
-        {modulos.length === 0 ? (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <p className="shrink-0 text-sm text-muted-foreground">No tienes funcionalidades asignadas.</p>
-            <div className="-mx-6 mt-6 flex min-h-0 flex-1 flex-col overflow-hidden md:-mx-8">
-              {children}
-            </div>
-          </div>
+        {modulos.length === 0 && esPortada ? (
+          <p className="text-sm text-muted-foreground">No tienes funcionalidades asignadas.</p>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {visibles.length === 0 ? (
-              <p className="shrink-0 text-sm text-muted-foreground">Ninguna funcionalidad coincide con la búsqueda.</p>
+              consulta ? (
+                <p className="shrink-0 text-sm text-muted-foreground">Ninguna funcionalidad coincide con la búsqueda.</p>
+              ) : null
             ) : (
               <Tabs
                 value={activaId}
@@ -170,11 +242,16 @@ export function MarcoInicio({
               </Tabs>
             )}
 
-            <div className={cn('-mx-6 mt-6 flex min-h-0 flex-1 flex-col overflow-hidden md:-mx-8', consulta && 'hidden')}>
-              {children}
-            </div>
-            {consulta && moduloActivo ? (
-              <div className="-mx-6 mt-6 min-h-0 flex-1 overflow-y-auto px-6 pb-6 md:-mx-8 md:px-8 md:pb-8">
+            {!esPortada ? (
+              <div className={cn('-mx-6 mt-6 flex min-h-0 flex-1 flex-col overflow-hidden md:-mx-8', consulta && 'hidden')}>
+                {children}
+              </div>
+            ) : null}
+            {mostrarTarjetas && moduloActivo ? (
+              <div
+                id={esPortada ? moduloActivo.id : undefined}
+                className="-mx-6 mt-6 min-h-0 flex-1 overflow-y-auto px-6 pb-6 md:-mx-8 md:px-8 md:pb-8"
+              >
                 <GruposModulo modulo={moduloActivo} alMismaRuta={() => setBusqueda('')} />
               </div>
             ) : null}

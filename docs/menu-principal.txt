@@ -28,16 +28,19 @@ Archivos
    Máximo 8 caracteres.
 
 4. src/app/dashboard/layout.tsx
-   Pide el menú y se lo pasa al sidebar. Sin usuario, redirige a /login.
+   Pide el menú, la cuenta activa y las cuentas. Se los pasa al
+   sidebar y envuelve el contenido con el marco. Sin usuario,
+   redirige a /login.
 
 5. src/components/layout/app-sidebar.tsx
    Sidebar. No declara las pantallas.
 
-6. src/app/dashboard/home/page.tsx
-   Vuelve a pedir el menú para el home.
+6. src/components/layout/marco-inicio.tsx
+   Saludo, búsqueda y pestañas. En la portada, el área de abajo son
+   las tarjetas. En una pantalla, esa área es la pantalla.
 
-7. src/app/dashboard/home/_client.tsx
-   Pestañas, búsqueda y tarjetas.
+7. src/app/dashboard/home/page.tsx
+   Devuelve null. Las tarjetas salen del marco.
 
 8. src/app/dashboard/page.tsx
    /dashboard redirige a /dashboard/home.
@@ -154,35 +157,46 @@ En pantalla angosta el sidebar mide el ancho de los iconos. Desde
 md muestra los nombres.
 
 
-4. Home
--------
+4. Marco del dashboard
+---------------------
 
-page.tsx vuelve a llamar a getMenuPrincipal, getCuentaActiva y
-getCuentasDelUsuario. Cada llamada tiene su .catch(). El nombre de
-la cuenta sale de la lista de cuentas del usuario.
+El layout arma el marco con el menú que ya leyó. El nombre de la
+cuenta sale de la lista de cuentas del usuario. Ninguna página vuelve
+a pedir el menú para el marco. home/page.tsx devuelve null.
 
-_client.tsx saluda según la hora del navegador. Antes de conocerla
+El marco saluda según la hora del navegador. Antes de conocerla
 muestra "Hola", para no desalinear el HTML del servidor.
+
+En /dashboard y /dashboard/home el área bajo las pestañas son las
+tarjetas. La pestaña abierta es el hash. Si el hash no corresponde a
+un módulo visible, se abre el primero y el hash se corrige. Un hash
+vacío deja el primer módulo y no escribe hash, para que Inicio siga
+activo en el sidebar.
+
+En cualquier otra ruta del dashboard esa área es la pantalla. La
+pestaña activa es el módulo cuyo href coincide con la ruta. Otra
+pestaña navega a /dashboard/home#<id>.
 
 La búsqueda compara, sin tildes y sin distinguir mayúsculas, contra
 el nombre del módulo y contra nombre, descripción y grupo de cada
 pantalla. Si el texto coincide con el módulo, se quedan todas sus
-pantallas.
+pantallas. Con texto, se ven las tarjetas filtradas y la pantalla
+sigue montada, oculta. Al vaciar el texto vuelve la pantalla.
 
-Las pestañas son los módulos que todavía tienen pantallas. La pestaña
-abierta es el hash. Si el hash no corresponde a un módulo visible, se
-abre el primero y el hash se corrige.
+Un clic normal en la tarjeta de la ruta actual limpia la búsqueda.
+Ctrl, Cmd, Shift y Alt abren el enlace.
 
 El título del grupo se muestra cuando el módulo tiene más de un
-grupo, y también en Facturacion.
+grupo, y también en Facturacion y Proyectos.
 
 Cada pantalla es una tarjeta. Con href y sin comingSoon, el clic
-navega. Sin ruta, o marcada Pronto, la tarjeta se atenúa y no es un
-enlace. El icono y el color salen de estiloItem(indice).
+abre la pantalla bajo las pestañas. Sin ruta, o marcada Pronto, la
+tarjeta se atenúa y no es un enlace. El icono y el color salen de
+estiloItem(indice).
 
-Si el menú llega vacío: "No tienes funcionalidades asignadas."
-Si la búsqueda no deja nada: "Ninguna funcionalidad coincide con
-la búsqueda."
+Si el menú llega vacío en la portada: "No tienes funcionalidades
+asignadas." Si la búsqueda no deja nada: "Ninguna funcionalidad
+coincide con la búsqueda."
 
 
 5. Qué se toca al agregar una pantalla

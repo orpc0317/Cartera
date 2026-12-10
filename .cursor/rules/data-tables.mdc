@@ -40,7 +40,7 @@ The list fills the free height of the dashboard. Vertical and horizontal scroll 
 
 ```tsx
 <div className={LIST_SHELL}>
-  <div className={`${LIST_BLOCK} flex items-start justify-between`}>{/* header */}</div>
+  <div className={`${LIST_BLOCK} flex items-center justify-between`}>{/* header: icono, h1, alta. Sin párrafo bajo el título. */}</div>
   <div className={`${LIST_BLOCK} flex items-center gap-2`}>{/* toolbar */}</div>
   <div ref={tableRef} className={LIST_SCROLLPORT}
     tabIndex={0} onKeyDown={handleTableKeyDown}
@@ -65,7 +65,7 @@ The counter and the page buttons are the next sibling of the scrollport, with `L
 
 Tables inside a modal or a tab do not use this shell. Leave `<Table>` scrollable (the default) and do not pin their header to the viewport.
 
-The dashboard `main` is `flex min-h-0 flex-1 flex-col overflow-y-auto`. `LIST_SHELL` is `flex-1 min-h-0 overflow-hidden`, so the list takes the remaining height and Home can still scroll.
+The dashboard `main` is `flex min-h-0 flex-1 flex-col overflow-hidden`. `MarcoInicio` keeps the greeting, the search and the tabs, and the screen fills the area under the tabs. `LIST_SHELL` is `flex-1 min-h-0 overflow-hidden` with side and bottom padding only. The list scroll stays in `LIST_SCROLLPORT`. The page header has no paragraph under the title. See `.cursor/rules/pantalla-en-menu.mdc`.
 
 ### Sticky column header text
 

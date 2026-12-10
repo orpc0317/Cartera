@@ -12,7 +12,6 @@ import {
 } from '@/lib/list-table'
 
 import { nombreDeLista, nombreLeido, reemplazarFila, type NombresVer } from '@/lib/registro-ver'
-import { cn } from '@/lib/utils'
 import { useFilas, useRegistroVer } from '@/lib/use-registro-ver'
 import { useState, useTransition, useMemo, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -216,7 +215,6 @@ export function LotesClient({
   puedeModificar,
   puedeEliminar,
   userId,
-  embebido = false,
 }: {
   initialData: (Lote & NombresVer)[]
   empresas: Empresa[]
@@ -229,7 +227,6 @@ export function LotesClient({
   puedeModificar: boolean
   puedeEliminar: boolean
   userId: string
-  embebido?: boolean
 }) {
   const [filas, setFilas] = useFilas(initialData)
 
@@ -900,7 +897,7 @@ export function LotesClient({
   }
 
   return (
-    <div className={embebido ? cn(LIST_SHELL, 'pt-0 md:pt-0') : LIST_SHELL}>
+    <div className={LIST_SHELL}>
 
       {/* -- Header -- */}
       <div className={`${LIST_BLOCK} flex items-center justify-between`}>
