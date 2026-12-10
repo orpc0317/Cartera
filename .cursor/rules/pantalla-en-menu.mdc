@@ -9,7 +9,7 @@ El saludo, Buscar funcionalidad y las pestañas viven en `MarcoInicio` (`src/com
 
 - La página no envuelve su contenido en `MarcoInicio`.
 - En `/dashboard` y `/dashboard/home` el área bajo las pestañas son las tarjetas. `src/app/dashboard/home/page.tsx` devuelve `null`.
-- En cualquier otra ruta del dashboard esa área es la pantalla. La pestaña activa es el módulo cuyo `href` coincide con la ruta.
+- En cualquier otra ruta del dashboard esa área es la pantalla. La pestaña activa es el módulo cuyo `href` coincide con la ruta. Pulsarla de nuevo abre las tarjetas de ese módulo en `/dashboard/home#<id>`, igual que otra pestaña y que el enlace del módulo en el sidebar.
 - Con texto en la búsqueda se ven las tarjetas filtradas y la pantalla sigue montada, oculta. Al vaciar el texto vuelve la pantalla con su diálogo, filtros y página.
 - El `h1` de la pantalla es el icono y el título, en la misma línea que el botón de alta (`items-center`). No lleva un párrafo debajo.
 - La raíz de la pantalla llena el alto libre bajo las pestañas: `LIST_SHELL` en una lista, o `min-h-0 flex-1 overflow-y-auto` con el mismo padding lateral e inferior cuando la pantalla no es una lista. El hueco bajo las pestañas lo pone el marco. `LIST_SHELL` no lleva padding superior.

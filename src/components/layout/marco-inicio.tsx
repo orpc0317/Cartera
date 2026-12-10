@@ -151,7 +151,7 @@ export function MarcoInicio({
       window.dispatchEvent(new HashChangeEvent('hashchange'))
       return
     }
-    if (!consulta && id !== moduloFijo) {
+    if (!consulta) {
       router.push(`/dashboard/home#${id}`)
       return
     }
@@ -231,6 +231,10 @@ export function MarcoInicio({
                           key={modulo.id}
                           value={modulo.id}
                           className="h-auto flex-none gap-2 rounded-none border-b-2 border-transparent bg-transparent px-3 py-2.5 text-sm after:hidden data-active:border-primary data-active:bg-transparent data-active:text-primary data-active:shadow-none"
+                          onClick={() => {
+                            if (esPortada || consulta || modulo.id !== moduloFijo) return
+                            seleccionarModulo(modulo.id)
+                          }}
                         >
                           <Icono className="h-4 w-4" />
                           {modulo.nombre}

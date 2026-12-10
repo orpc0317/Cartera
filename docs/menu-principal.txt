@@ -174,8 +174,10 @@ vacío deja el primer módulo y no escribe hash, para que Inicio siga
 activo en el sidebar.
 
 En cualquier otra ruta del dashboard esa área es la pantalla. La
-pestaña activa es el módulo cuyo href coincide con la ruta. Otra
-pestaña navega a /dashboard/home#<id>.
+pestaña activa es el módulo cuyo href coincide con la ruta. Cualquier
+pestaña, incluida la del módulo de la pantalla, navega a
+/dashboard/home#<id>. El enlace del mismo módulo en el sidebar hace
+lo mismo.
 
 La búsqueda compara, sin tildes y sin distinguir mayúsculas, contra
 el nombre del módulo y contra nombre, descripción y grupo de cada
