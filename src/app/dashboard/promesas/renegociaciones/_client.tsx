@@ -946,7 +946,14 @@ export function RenegociacionesClient({
                   setMontoEngancheTexto(texto)
                   const n = texto === '' || texto === '.' ? 0 : Number(texto)
                   const monto = Number.isFinite(n) ? n : 0
-                  setForm((prev) => ({ ...prev, montoEnganche: monto }))
+                  const borrado = texto === ''
+                  if (borrado) setPrimerEngancheTexto('')
+                  setForm((prev) => ({
+                    ...prev,
+                    montoEnganche: monto,
+                    plazoEnganche: borrado ? 0 : prev.plazoEnganche,
+                    primerEnganche: borrado ? 0 : prev.primerEnganche,
+                  }))
                   if (campoInvalido?.id === 'monto_enganche') limpiarCampoInvalido()
                 }}
                 onBlur={(e) => {
