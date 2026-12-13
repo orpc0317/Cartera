@@ -862,7 +862,7 @@ export function PromesasClient({
 
   function openCreate() {
     limpiarCampoInvalido()
-    setActiveTab('general')
+    wizard.reiniciar()
     const empCod  = empresas[0]?.codigo ?? 0
     const firstPro = proyectos.find((p) => p.empresa === empCod)
     const proCod  = firstPro?.codigo ?? 0
@@ -938,8 +938,15 @@ export function PromesasClient({
 
   function cancelEdit() {
     limpiarCampoInvalido()
-    if (viewTarget) setIsEditing(false)
-    else setDialogOpen(false)
+    if (viewTarget) {
+      setIsEditing(false)
+      return
+    }
+    setDialogOpen(false)
+    setIsEditing(false)
+    setActiveTab('general')
+    setDocTipo(0)
+    if (hadConflict) { setHadConflict(false); router.refresh() }
   }
 
   // -- Save / Delete --------------------------------------------------------
@@ -1763,8 +1770,8 @@ export function PromesasClient({
                           </SelectContent>
                         </Select>
                       </div>
-                      <Button type="button" variant="ghost" size="sm" disabled={!otroSeleccion} onClick={handleAgregarOtro} className={`shrink-0 ${CLASE_BOTON_MODAL}`}>
-                        <Plus className="mr-1.5 h-3.5 w-3.5" /> Agregar
+                      <Button type="button" variant="outline" disabled={!otroSeleccion} onClick={handleAgregarOtro} className="shrink-0">
+                        <Plus className="mr-2 h-3.5 w-3.5" /> Agregar
                       </Button>
                     </div>
                   </SegmentCard>
@@ -2148,7 +2155,7 @@ export function PromesasClient({
               onValueChange={setActiveTab}
               maxIndice={wizard.maxIndice}
               className="min-h-0 flex-1"
-              navClassName={`-mx-4 border-b px-4 py-2 ${FRANJA_BLANCA}`}
+              navClassName={`-mx-4 -mt-4 border-b px-4 py-2 ${FRANJA_BLANCA}`}
               contenidoClassName="pt-3"
             >
               {activeTab === 'general' ? pasoGeneral() : pasoOtros()}
