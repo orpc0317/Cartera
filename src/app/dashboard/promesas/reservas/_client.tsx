@@ -449,7 +449,7 @@ function claveManzana(fase: number, codigo: string) {
 }
 
 function textoFiltro(value: string) {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim()
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
 }
 
 /** Mapea ReservaRow (BD) al tipo local Reserva */
