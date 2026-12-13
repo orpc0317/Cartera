@@ -56,6 +56,7 @@ import { createReserva, desistirReserva, getReservas, type ReservaRow,
 import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
 import { useCampoInvalido } from '@/lib/campo-invalido'
 import { ViewField, LockedField } from '@/components/ui/view-field'
+import { SegmentCard } from '@/components/ui/segment-card'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
 import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO } from '@/lib/modal-look'
 
@@ -198,15 +199,6 @@ const fmt = (n: number) =>
   n.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 // ─── Subcomponentes ────────────────────────────────────────────────────────
-function SectionDivider({ label }: { label: string }) {
-  return (
-    <div className="col-span-2 flex items-center gap-2 pt-1">
-      <div className="h-4 w-0.5 rounded-full bg-primary/40" />
-      <span className="font-semibold uppercase tracking-wider text-primary" style={{ fontSize: 'var(--ui-section-divider)' }}>{label}</span>
-    </div>
-  )
-}
-
 function ColumnFilter({
   label, values, active, onChange,
 }: { label: string; values: string[]; active: Set<string>; onChange: (next: Set<string>) => void }) {
@@ -1071,7 +1063,7 @@ export function ReservasClient({
                   {/* Columna izquierda */}
                   <div className="flex-1 grid grid-cols-2 gap-2">
 
-                    <SectionDivider label="Identificacion" />
+                    <SegmentCard label="Identificacion">
                   <div className="col-span-2">
                     <ViewField label="Empresa"  value={nombreLeido(viewTarget.empresa_nombre, empresaMap.get(viewTarget.empresa))} />
                   </div>
@@ -1081,8 +1073,9 @@ export function ReservasClient({
                   <div className="col-span-2 grid grid-cols-3 gap-2">
                     <ViewField label="Numero" value={String(viewTarget.numero)} />
                   </div>
+                  </SegmentCard>
 
-                  <SectionDivider label="General" />
+                  <SegmentCard label="General">
                   <div className="col-span-2 grid grid-cols-3 gap-2">
                     <ViewField label="Fecha" value={viewTarget.fecha ? viewTarget.fecha.split('-').reverse().join('/') : ''} />
                     <div />{/* spacer */}
@@ -1102,13 +1095,15 @@ export function ReservasClient({
                     <ViewField label="Cliente" value={nombreLeido(viewTarget.cliente_nombre, clienteMap.get(viewTarget.cliente))} />
                   </div>
                   <ViewField label="Vendedor" value={nombreLeido(viewTarget.vendedor_nombre, vendedorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.vendedor}`))} />
+                  </SegmentCard>
 
-                  <SectionDivider label="Lote" />
+                  <SegmentCard label="Lote">
                   <div className="col-span-2 grid grid-cols-3 gap-2">
                     <ViewField label="Fase"    value={nombreLeido(viewTarget.fase_nombre, faseMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.fase}`))} />
                     <ViewField label="Manzana" value={viewTarget.manzana} />
                     <ViewField label="Lote"    value={viewTarget.lote} />
                   </div>
+                  </SegmentCard>
 
                   </div>
 
@@ -1118,7 +1113,7 @@ export function ReservasClient({
                   {/* Columna derecha — PAGO */}
                   <div className="flex-1 grid grid-cols-2 gap-2">
 
-                    <SectionDivider label="PAGO" />
+                    <SegmentCard label="PAGO">
                     <ViewField label="Serie"  value={viewTarget.serie_recibo} />
                     <ViewField label="Numero" value={viewTarget.recibo} />
                     <div className="grid gap-1">
@@ -1139,10 +1134,10 @@ export function ReservasClient({
                     <div className="col-span-2">
                       <ViewField label="Cobrador" value={nombreLeido(viewTarget.cobrador_nombre, cobradorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.cobrador}`))} />
                     </div>
+                    </SegmentCard>
 
                     {viewTarget.forma_pago !== 1 && (
-                      <>
-                        <SectionDivider label="Forma Pago" />
+                      <SegmentCard label="Forma Pago">
                         <div className="col-span-2">
                           <ViewField label="Forma Pago" value={FORMAS_PAGO[viewTarget.forma_pago] ?? `#${viewTarget.forma_pago}`} />
                         </div>
@@ -1165,7 +1160,7 @@ export function ReservasClient({
                             </div>
                           </>
                         )}
-                      </>
+                      </SegmentCard>
                     )}
 
                   </div>
@@ -1179,7 +1174,7 @@ export function ReservasClient({
                   {/* Columna izquierda */}
                   <div className="flex-1 grid grid-cols-2 gap-2">
 
-                    <SectionDivider label="Identificacion" />
+                    <SegmentCard label="Identificacion">
 
                   {/* Empresa */}
                   <div className="col-span-2 grid gap-1">
@@ -1219,9 +1214,10 @@ export function ReservasClient({
                     </Select>
                     <MensajeCampo id="res-proyecto" campo={campoInvalido} />
                   </div>
+                  </SegmentCard>
 
                   {/* Seleccion de lote */}
-                  <SectionDivider label="Seleccion Lote" />
+                  <SegmentCard label="Seleccion Lote">
 
                   {/* Fase + Manzana + Lote en una fila (4 cols: Fase=2, Manzana=1, Lote=1) */}
                   <div className="col-span-2 grid grid-cols-4 gap-2">
@@ -1303,8 +1299,9 @@ export function ReservasClient({
                       </div>
                     </div>
                   )}
+                  </SegmentCard>
 
-                  <SectionDivider label="Generales" />
+                  <SegmentCard label="Generales">
 
                   {/* Fecha + Moneda + Monto en 3 columnas */}
                   <div className="col-span-2 grid grid-cols-3 gap-2">
@@ -1428,6 +1425,7 @@ export function ReservasClient({
                     </Select>
                     <MensajeCampo id="res-vendedor" campo={campoInvalido} />
                   </div>
+                  </SegmentCard>
 
                   </div>
 
@@ -1437,7 +1435,7 @@ export function ReservasClient({
                   {/* Columna derecha — PAGO */}
                   <div className="flex-1 grid grid-cols-2 gap-2">
 
-                    <SectionDivider label="PAGO" />
+                    <SegmentCard label="PAGO">
 
                     {/* Serie + Recibo en grid-cols-3 */}
                     <div className="col-span-2 grid grid-cols-3 gap-2">
@@ -1500,8 +1498,9 @@ export function ReservasClient({
                       </Select>
                       <MensajeCampo id="res-cobrador" campo={campoInvalido} />
                     </div>
+                    </SegmentCard>
 
-                    <SectionDivider label="Forma Pago" />
+                    <SegmentCard label="Forma Pago">
 
                     {/* Forma Pago */}
                     <div className="col-span-2 grid gap-1">
@@ -1606,6 +1605,7 @@ export function ReservasClient({
                         <MensajeCampo id="res-num-doc" campo={campoInvalido} />
                       </div>
                     )}
+                    </SegmentCard>
 
                   </div>
 

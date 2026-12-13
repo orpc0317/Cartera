@@ -19,7 +19,7 @@ import { toast } from 'sonner'
 import {
   Eye, Pencil, Trash2, Plus, Search, History, Ban,
   Settings2, ChevronDown, ChevronUp, X, FileSignature, Download,
-  ChevronLeft, ChevronRight, FileText, Upload, Paperclip, Wallet, Receipt, Check,
+  ChevronLeft, ChevronRight, FileText, Upload, Paperclip, Tags, Wallet, Receipt, Check,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -198,14 +198,6 @@ const COL_LABELS: Record<string, string> = {
 type ColFilters = Record<string, Set<string>>
 
 // â”€â”€â”€ Helper components â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-function SectionDivider({ label }: { label: string }) {
-  return (
-    <div className="col-span-2 flex items-center gap-2 pt-1">
-      <div className="h-4 w-0.5 rounded-full bg-primary/40" />
-      <span className="font-semibold uppercase tracking-wider text-primary" style={{ fontSize: 'var(--ui-section-divider)' }}>{label}</span>
-    </div>
-  )
-}
 function ColumnFilter({ label, values, active, onChange }: {
   label: string; values: string[]; active: Set<string>; onChange: (next: Set<string>) => void
 }) {
@@ -870,7 +862,7 @@ export function PromesasClient({
 
   function openCreate() {
     limpiarCampoInvalido()
-    setActiveTab('general')
+    wizard.reiniciar()
     const empCod  = empresas[0]?.codigo ?? 0
     const firstPro = proyectos.find((p) => p.empresa === empCod)
     const proCod  = firstPro?.codigo ?? 0
@@ -946,8 +938,15 @@ export function PromesasClient({
 
   function cancelEdit() {
     limpiarCampoInvalido()
-    if (viewTarget) setIsEditing(false)
-    else setDialogOpen(false)
+    if (viewTarget) {
+      setIsEditing(false)
+      return
+    }
+    setDialogOpen(false)
+    setIsEditing(false)
+    setActiveTab('general')
+    setDocTipo(0)
+    if (hadConflict) { setHadConflict(false); router.refresh() }
   }
 
   // -- Save / Delete --------------------------------------------------------
@@ -1378,7 +1377,7 @@ export function PromesasClient({
               ) : (
                 <div className="flex gap-6 items-start">
                   <div className="flex-1 grid grid-cols-2 gap-2">
-                  <SectionDivider label="IDENTIFICACION" />
+                  <SegmentCard label="IDENTIFICACION">
                   <div className="col-span-2 grid gap-1">
                     <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Empresa</Label>
                     <Select value={String(form.empresa)} onValueChange={(v) => f('empresa', Number(v))}>
@@ -1422,7 +1421,8 @@ export function PromesasClient({
                       )}
                     </div>
                   </div>
-                  <SectionDivider label="GENERAL" />
+                  </SegmentCard>
+                  <SegmentCard label="GENERAL">
                   <div className="col-span-2 grid grid-cols-3 gap-2">
                     <div className="grid gap-1">
                       <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Referencia</Label>
@@ -1475,7 +1475,8 @@ export function PromesasClient({
                     />
                     <Label htmlFor="es-venta" className="font-semibold tracking-wider text-muted-foreground cursor-pointer" style={{ fontSize: 'var(--ui-form-label)' }}>Es Venta</Label>
                   </div>
-                  <SectionDivider label="LOTE" />
+                  </SegmentCard>
+                  <SegmentCard label="LOTE">
                   <div className="col-span-2 grid grid-cols-4 gap-2">
                     <div className="col-span-2 grid gap-1">
                       <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Fase</Label>
@@ -1543,10 +1544,11 @@ export function PromesasClient({
                     />
                     <MensajeCampo id="subsidio" campo={campoInvalido} />
                   </div>
+                  </SegmentCard>
                   </div>
                   <div className="w-px self-stretch bg-primary/30" />
                   <div className="flex-1 grid grid-cols-2 gap-2">
-                    <SectionDivider label="ENGANCHE" />
+                    <SegmentCard label="ENGANCHE">
                     <div className="col-span-2 grid grid-cols-2 gap-2">
                       <div className="grid gap-1">
                         <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Monto</Label>
@@ -1595,7 +1597,8 @@ export function PromesasClient({
                       />
                       <Label htmlFor="mora-enganche" className="font-semibold tracking-wider text-muted-foreground cursor-pointer" style={{ fontSize: 'var(--ui-form-label)' }}>Mora</Label>
                     </div>
-                    <SectionDivider label="FINANCIAMIENTO" />
+                    </SegmentCard>
+                    <SegmentCard label="FINANCIAMIENTO">
                     <div className="col-span-2 grid grid-cols-4 gap-2">
                       <div className="col-span-2 grid gap-1">
                         <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Forma Calculo</Label>
@@ -1656,7 +1659,8 @@ export function PromesasClient({
                       <LockedField label="Monto Cuota"  value={financiamientoCalcForm.montoCuota  ? fmtNum(financiamientoCalcForm.montoCuota)  : ''} />
                       <LockedField label="Ultima Cuota" value={financiamientoCalcForm.ultimaCuota ? fmtNum(financiamientoCalcForm.ultimaCuota) : ''} />
                     </div>
-                    <SectionDivider label="MORA" />
+                    </SegmentCard>
+                    <SegmentCard label="MORA">
                     <div className="col-span-2 grid grid-cols-4 gap-2">
                       <div className="grid gap-1">
                         <Label className={`font-semibold tracking-wider whitespace-nowrap${!moraEditable ? ' text-muted-foreground' : ''}`} style={{ fontSize: 'var(--ui-form-label)' }}>Forma Calculo</Label>
@@ -1671,7 +1675,7 @@ export function PromesasClient({
                         </Select>
                       </div>
                     </div>
-                    <div className="col-span-2 grid grid-cols-4 gap-2">
+                    <div className="col-span-2 grid grid-cols-4 gap-2 [&>*]:min-w-0">
                       <div className="grid gap-1">
                         <Label className={`font-semibold tracking-wider whitespace-nowrap${!moraEditable ? ' text-muted-foreground' : ''}`} style={{ fontSize: 'var(--ui-form-label)' }}>Tipo Calculo</Label>
                         <Select
@@ -1721,7 +1725,8 @@ export function PromesasClient({
                         </Select>
                       </div>
                     </div>
-                    <SectionDivider label="OTROS" />
+                    </SegmentCard>
+                    <SegmentCard label="OTROS">
                     <div className="col-span-2 grid gap-1">
                       <Label htmlFor="observacion-create" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Observacion</Label>
                       <textarea
@@ -1734,6 +1739,7 @@ export function PromesasClient({
                         className="flex min-h-[80px] w-full rounded-lg border border-input bg-transparent px-3 py-2 outline-none placeholder:text-muted-foreground focus-visible:border-ring disabled:cursor-not-allowed resize-none"
                       />
                     </div>
+                    </SegmentCard>
                   </div>
                 </div>
               )}
@@ -1747,7 +1753,7 @@ export function PromesasClient({
     <>
               <div className="flex flex-col gap-3">
                 {esAlta && (
-                  <div className="rounded-lg border border-border/60 bg-popover p-3">
+                  <SegmentCard label="TIPO INGRESO" icon={Tags} bodyClassName="block">
                     <div className="flex items-end gap-2">
                       <div className="flex-1 grid gap-1">
                         <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Tipo Ingreso</Label>
@@ -1764,18 +1770,18 @@ export function PromesasClient({
                           </SelectContent>
                         </Select>
                       </div>
-                      <Button type="button" variant="outline" disabled={!otroSeleccion} onClick={handleAgregarOtro} className="shrink-0">
-                        <Plus className="mr-2 h-3.5 w-3.5" /> Agregar
+                      <Button type="button" variant="ghost" size="sm" className={`shrink-0 ${CLASE_BOTON_MODAL}`} disabled={!otroSeleccion} onClick={handleAgregarOtro}>
+                        <Plus className="mr-1.5 h-3.5 w-3.5" /> Agregar
                       </Button>
                     </div>
-                  </div>
+                  </SegmentCard>
                 )}
 
                 {otrosLoading ? (
                   <p className="text-sm text-muted-foreground py-6 text-center">Cargando otros ingresos...</p>
-                ) : (
-                  <>
-                    <div className="rounded-xl border border-border/60 bg-card shadow-sm overflow-x-auto outline-none">
+                ) : esAlta ? (
+                  <SegmentCard label="OTROS INGRESOS" icon={Wallet} bodyClassName="block overflow-hidden p-0">
+                    <div className="overflow-x-auto">
                       <Table>
                         <TableHeader>
                           <TableRow className="bg-muted/30">
@@ -1856,7 +1862,53 @@ export function PromesasClient({
                         </TableBody>
                       </Table>
                     </div>
-                    <p className="text-xs text-muted-foreground px-1">
+                    <p className="px-3 py-2 text-xs text-muted-foreground">
+                      {otros.length} registro{otros.length !== 1 ? 's' : ''}
+                    </p>
+                  </SegmentCard>
+                ) : (
+                  <>
+                    <div className="rounded-xl border border-border/60 bg-card shadow-sm overflow-x-auto outline-none">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-muted/30">
+                            <TableHead className="w-64">Tipo Ingreso</TableHead>
+                            <TableHead>Forma Pago</TableHead>
+                            <TableHead className="text-right">Monto</TableHead>
+                            <TableHead className="text-right">Hasta Monto</TableHead>
+                            <TableHead className="text-center">Mora</TableHead>
+                            <TableHead className="w-28">Partir</TableHead>
+                            <TableHead className="w-28">Aplicar Hasta</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {otros.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
+                                No hay otros ingresos asociados.
+                              </TableCell>
+                            </TableRow>
+                          ) : otros.map((o) => {
+                            const tipo = tipoIngresoMap.get(`${o.empresa}-${o.proyecto}-${o.tipo_otros}`)
+                            const esPorcentaje = (tipo?.forma_pago ?? 0) !== 1
+                            return (
+                              <TableRow key={o.tipo_otros}>
+                                <TableCell>{tipo?.nombre ?? `#${o.tipo_otros}`}</TableCell>
+                                <TableCell className="text-muted-foreground">
+                                  {tipo ? (FORMA_CALCULO_OTROS[tipo.forma_pago] ?? `#${tipo.forma_pago}`) : ''}
+                                </TableCell>
+                                <TableCell className="text-right">{`${fmtNum(o.monto)}${esPorcentaje ? ' %' : ''}`}</TableCell>
+                                <TableCell className="text-right">{fmtNum(o.hasta_monto)}</TableCell>
+                                <TableCell className="text-center">{o.mora ? 'Si' : 'No'}</TableCell>
+                                <TableCell>{fmtDate(o.apartir_de)}</TableCell>
+                                <TableCell>{o.aplicar_hasta && o.aplicar_hasta !== '1900-01-01' ? fmtDate(o.aplicar_hasta) : '—'}</TableCell>
+                              </TableRow>
+                            )
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    <p className="px-1 text-xs text-muted-foreground">
                       {otros.length} registro{otros.length !== 1 ? 's' : ''}
                     </p>
                   </>
@@ -2097,7 +2149,15 @@ export function PromesasClient({
           </DialogHeader>
 
           {esAlta ? (
-            <FormWizard steps={PASOS_ALTA} value={activeTab} onValueChange={setActiveTab} maxIndice={wizard.maxIndice} className="mt-0.5 flex flex-col flex-1 min-h-0" contenidoClassName="mt-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
+            <FormWizard
+              steps={PASOS_ALTA}
+              value={activeTab}
+              onValueChange={setActiveTab}
+              maxIndice={wizard.maxIndice}
+              className="min-h-0 flex-1"
+              navClassName={`-mx-4 -mt-4 border-b px-4 py-2 ${FRANJA_BLANCA}`}
+              contenidoClassName="pt-3"
+            >
               {activeTab === 'general' ? pasoGeneral() : pasoOtros()}
             </FormWizard>
           ) : (
@@ -2245,7 +2305,7 @@ export function PromesasClient({
           </Tabs>
           )}
 
-          <DialogFooter className={`mt-4 shrink-0 ${FRANJA_BLANCA}`}>
+          <DialogFooter className={esAlta ? `${FRANJA_BLANCA} border-border/60 px-4 py-3` : `mt-4 shrink-0 ${FRANJA_BLANCA}`}>
             {!isEditing ? (
               <div className="flex w-full items-center gap-1">
                 <Button variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setAuditTarget(viewTarget)}>
@@ -2286,6 +2346,11 @@ export function PromesasClient({
                 pending={isPending}
                 pendingLabel="Guardando..."
                 className={CLASE_BOTON_MODAL}
+                leading={
+                  <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={cancelEdit} disabled={isPending}>
+                    <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+                  </Button>
+                }
               />
             )}
           </DialogFooter>

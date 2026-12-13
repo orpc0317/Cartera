@@ -41,9 +41,12 @@ const ICONOS: Record<string, LucideIcon> = {
   CONFIGURACION: Settings,
   'DOCUMENTOS ELECTRONICOS': FileDigit,
   LOTE: LandPlot,
+  'SELECCION LOTE': LandPlot,
   ENGANCHE: HandCoins,
   FINANCIAMIENTO: Landmark,
+  PAGO: Banknote,
   'FORMA PAGO': CreditCard,
+  GENERALES: User,
 }
 
 export function SegmentCard({
