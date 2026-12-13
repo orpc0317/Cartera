@@ -851,8 +851,8 @@ LEFT JOIN cartera.t_vendedor ven
  AND ven.cuenta = p.cuenta AND ven.empresa = p.empresa AND ven.proyecto = p.proyecto AND ven.codigo = p.vendedor;
 
 -- ── Renegociaciones ─────────────────────────────────────────────────────────
--- Las columnas de saldo viven en scripts/fn_renegociar_promesa.sql.
--- Correr ese script antes de esta vista en una base que todavía no las tiene.
+-- La misma vista está en scripts/fn_renegociar_promesa.sql.
+-- Los nombres son los de cartera.t_promesa_parametros.
 
 DROP VIEW IF EXISTS cartera.v_renegociacion_lista;
 CREATE VIEW cartera.v_renegociacion_lista
@@ -863,15 +863,21 @@ SELECT
   pp.proyecto,
   pp.promesa,
   pp.apartir_de,
-  pp.forma_financiamiento,
-  pp.monto_financiamiento,
-  pp.plazo_financiamiento,
-  pp.interes_anual,
-  pp.forma_mora,
-  pp.interes_mora,
-  pp.fijo_mora,
-  pp.dias_afectos,
-  pp.dias_gracia,
+  pp.enganche_condiciones,
+  pp.enganche_monto,
+  pp.enganche_primer,
+  pp.enganche_plazo,
+  pp.enganche_mora,
+  pp.financiamiento_forma,
+  pp.financiamiento_monto,
+  pp.financiamiento_plazo,
+  pp.financiamiento_fecha_primera_cuota,
+  pp.financiamiento_tasa_interes,
+  pp.mora_forma,
+  pp.mora_tasa_interes,
+  pp.mora_fijo,
+  pp.mora_dias_afectos,
+  pp.mora_dias_gracia,
   pp.version,
   pp.estado,
   pp.incluye_capital,
@@ -880,13 +886,7 @@ SELECT
   pp.saldo_capital,
   pp.saldo_interes,
   pp.saldo_mora,
-  pp.fecha_primera_cuota,
   pp.saldos,
-  pp.condiciones_enganche,
-  pp.monto_enganche,
-  pp.primer_enganche,
-  pp.plazo_enganche,
-  pp.mora_enganche,
   pr.moneda,
   pr.manzana,
   pr.lote,

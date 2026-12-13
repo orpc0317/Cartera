@@ -354,9 +354,9 @@ export function RenegociacionesClient({
     promesa: String(row.promesa),
     cliente: row.cliente_nombre ?? '',
     proyecto: row.proyecto_nombre || proyectoMap.get(`${row.empresa}-${row.proyecto}`) || '',
-    monto: fmt(Number(row.monto_financiamiento)),
-    plazo: String(row.plazo_financiamiento),
-    tasa: fmt(Number(row.interes_anual)),
+    monto: fmt(Number(row.financiamiento_monto)),
+    plazo: String(row.financiamiento_plazo),
+    tasa: fmt(Number(row.financiamiento_tasa_interes)),
     empresa: row.empresa_nombre || empresaMap.get(row.empresa) || '',
   }), [empresaMap, proyectoMap])
 
@@ -1318,25 +1318,25 @@ export function RenegociacionesClient({
                   <ViewField label="Interes Devengado" value={viewTarget.incluye_interes === 1 ? fmt(viewTarget.saldos?.incluye_enganche == null ? Number(viewTarget.saldo_interes) : grupoDe(viewTarget.saldos, 'financiamiento').interes) : 'No'} />
                   <ViewField label="Mora Devengada" value={viewTarget.incluye_mora === 1 ? fmt(viewTarget.saldos?.incluye_enganche == null ? Number(viewTarget.saldo_mora) : grupoDe(viewTarget.saldos, 'financiamiento').mora) : 'No'} />
                   <ViewField label="Otros" value={fmt(Number(viewTarget.saldos?.otros ?? 0))} />
-                  <ViewField label="Nuevo Saldo" value={`${viewTarget.moneda} ${fmt(nuevoSaldoGuardado(Number(viewTarget.monto_financiamiento), viewTarget.saldos?.nuevo_saldo))}`} />
-                  <ViewField label="Monto Financiamiento" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.monto_financiamiento))}`} />
+                  <ViewField label="Nuevo Saldo" value={`${viewTarget.moneda} ${fmt(nuevoSaldoGuardado(Number(viewTarget.financiamiento_monto), viewTarget.saldos?.nuevo_saldo))}`} />
+                  <ViewField label="Monto Financiamiento" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.financiamiento_monto))}`} />
                 </SegmentCard>
                 <SegmentCard label="NUEVAS CONDICIONES">
-                  <ViewField label="Monto Enganche" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.monto_enganche))}`} />
-                  <ViewField label="1er Pago" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.primer_enganche))}`} />
-                  <ViewField label="Plazo Enganche" value={String(viewTarget.plazo_enganche ?? 0)} />
-                  <ViewField label="Mora Enganche" value={viewTarget.mora_enganche === 1 ? 'Si' : 'No'} />
-                  <ViewField label="Forma Calculo" value={FORMAS_CALCULO[viewTarget.forma_financiamiento] ?? String(viewTarget.forma_financiamiento)} />
-                  <ViewField label="Interes Anual (%)" value={fmt(Number(viewTarget.interes_anual))} />
-                  <ViewField label="Plazo" value={String(viewTarget.plazo_financiamiento)} />
-                  <ViewField label="Fecha Pago" value={fmtDate(viewTarget.fecha_primera_cuota)} />
-                  <ViewField label="Forma Mora" value={viewTarget.forma_mora === 1 ? 'Diario' : 'Mensual'} />
-                  <ViewField label="Tipo Calculo" value={Number(viewTarget.fijo_mora) > 0 ? 'Valor Fijo' : 'Tasa'} />
-                  {Number(viewTarget.fijo_mora) > 0
-                    ? <ViewField label="Monto" value={fmt(Number(viewTarget.fijo_mora))} />
-                    : <ViewField label="Tasa (%)" value={fmt(Number(viewTarget.interes_mora))} />}
-                  <ViewField label="Dias Gracia" value={String(viewTarget.dias_gracia)} />
-                  <ViewField label="Dias Afectos" value={viewTarget.dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
+                  <ViewField label="Monto Enganche" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.enganche_monto))}`} />
+                  <ViewField label="1er Pago" value={`${viewTarget.moneda} ${fmt(Number(viewTarget.enganche_primer))}`} />
+                  <ViewField label="Plazo Enganche" value={String(viewTarget.enganche_plazo ?? 0)} />
+                  <ViewField label="Mora Enganche" value={viewTarget.enganche_mora === 1 ? 'Si' : 'No'} />
+                  <ViewField label="Forma Calculo" value={FORMAS_CALCULO[viewTarget.financiamiento_forma] ?? String(viewTarget.financiamiento_forma)} />
+                  <ViewField label="Interes Anual (%)" value={fmt(Number(viewTarget.financiamiento_tasa_interes))} />
+                  <ViewField label="Plazo" value={String(viewTarget.financiamiento_plazo)} />
+                  <ViewField label="Fecha Pago" value={fechaIso(viewTarget.financiamiento_fecha_primera_cuota) === '1900-01-01' ? '' : fmtDate(viewTarget.financiamiento_fecha_primera_cuota)} />
+                  <ViewField label="Forma Mora" value={viewTarget.mora_forma === 1 ? 'Diario' : 'Mensual'} />
+                  <ViewField label="Tipo Calculo" value={Number(viewTarget.mora_fijo) > 0 ? 'Valor Fijo' : 'Tasa'} />
+                  {Number(viewTarget.mora_fijo) > 0
+                    ? <ViewField label="Monto" value={fmt(Number(viewTarget.mora_fijo))} />
+                    : <ViewField label="Tasa (%)" value={fmt(Number(viewTarget.mora_tasa_interes))} />}
+                  <ViewField label="Dias Gracia" value={String(viewTarget.mora_dias_gracia)} />
+                  <ViewField label="Dias Afectos" value={viewTarget.mora_dias_afectos === 1 ? 'Un Mes' : 'Todos Los Dias'} />
                 </SegmentCard>
               </>
             ) : (
