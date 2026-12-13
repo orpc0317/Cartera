@@ -909,7 +909,10 @@ export function RenegociacionesClient({
     const fijo = form.fijoMora > 0
     const muestraEnganche = saldo != null && saldo.enganche.total > 0
     const engancheVista = cuotasEnganche(Number(c.monto_enganche), c.plazo_enganche, Number(c.primer_enganche))
-    const engancheNuevo = cuotasEnganche(form.montoEnganche, form.plazoEnganche, form.primerEnganche)
+    const engancheEnBlanco = !(form.montoEnganche > 0)
+    const engancheNuevo = engancheEnBlanco
+      ? { cuotas: 0, montoCuota: 0, ultimaCuota: 0 }
+      : cuotasEnganche(form.montoEnganche, form.plazoEnganche, form.primerEnganche)
     return (
       <>
         {muestraEnganche && !renegociaEnganche && (
@@ -942,12 +945,23 @@ export function RenegociacionesClient({
                   if (texto !== '' && !/^\d*\.?\d{0,2}$/.test(texto)) return
                   setMontoEngancheTexto(texto)
                   const n = texto === '' || texto === '.' ? 0 : Number(texto)
-                  setForm((prev) => ({ ...prev, montoEnganche: Number.isFinite(n) ? n : 0 }))
+                  const monto = Number.isFinite(n) ? n : 0
+                  if (!(monto > 0)) setPrimerEngancheTexto('')
+                  setForm((prev) => ({
+                    ...prev,
+                    montoEnganche: monto,
+                    plazoEnganche: monto > 0 ? prev.plazoEnganche : 0,
+                    primerEnganche: monto > 0 ? prev.primerEnganche : 0,
+                  }))
                   if (campoInvalido?.id === 'monto_enganche') limpiarCampoInvalido()
                 }}
                 onBlur={() => {
                   const monto = round2(form.montoEnganche)
                   setMontoEngancheTexto(monto.toFixed(2))
+                  if (!(monto > 0)) {
+                    setPrimerEngancheTexto('')
+                    setForm((prev) => ({ ...prev, plazoEnganche: 0, primerEnganche: 0 }))
+                  }
                   if (monto > montoNuevo) rechazar('monto_enganche', 'El monto de enganche no puede ser mayor al nuevo saldo.', 'condiciones')
                 }}
               />
@@ -961,7 +975,7 @@ export function RenegociacionesClient({
                 type="number"
                 min={0}
                 step={1}
-                value={form.plazoEnganche || ''}
+                value={engancheEnBlanco ? '' : (form.plazoEnganche || '')}
                 aria-invalid={campoInvalido?.id === 'plazo_enganche' || undefined}
                 onChange={(e) => {
                   if (campoInvalido?.id === 'plazo_enganche') limpiarCampoInvalido()
@@ -977,7 +991,7 @@ export function RenegociacionesClient({
                 variant="l-border"
                 type="text"
                 inputMode="decimal"
-                value={primerEngancheTexto}
+                value={engancheEnBlanco ? '' : primerEngancheTexto}
                 aria-invalid={campoInvalido?.id === 'primer_enganche' || undefined}
                 onChange={(e) => {
                   const texto = e.target.value
@@ -987,7 +1001,13 @@ export function RenegociacionesClient({
                   setForm((prev) => ({ ...prev, primerEnganche: Number.isFinite(n) ? n : 0 }))
                   if (campoInvalido?.id === 'primer_enganche') limpiarCampoInvalido()
                 }}
-                onBlur={() => setPrimerEngancheTexto(round2(form.primerEnganche).toFixed(2))}
+                onBlur={() => {
+                  if (!(form.montoEnganche > 0)) {
+                    setPrimerEngancheTexto('')
+                    return
+                  }
+                  setPrimerEngancheTexto(round2(form.primerEnganche).toFixed(2))
+                }}
               />
               <MensajeCampo id="primer_enganche" campo={campoInvalido} />
             </div>
