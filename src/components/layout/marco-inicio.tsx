@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowRight, Home } from 'lucide-react'
@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { MarcoPortalProvider } from '@/components/layout/marco-portal'
-import { irAlModulo, soltarModuloPedido, useModuloPedido } from '@/lib/modulo-pedido'
+import { irAlModulo, leerPedido, soltarModuloPedido, useModuloPedido } from '@/lib/modulo-pedido'
 import {
   estiloItem,
   gruposDe,
@@ -46,6 +46,28 @@ function moduloDeRuta(modulos: MenuModulo[], pathname: string): string {
 
 function esRutaPortada(pathname: string): boolean {
   return pathname === '/dashboard' || pathname === '/dashboard/home'
+}
+
+function rectanguloVisible(control: HTMLElement): { left: number, top: number, right: number, bottom: number } | null {
+  const rect = control.getBoundingClientRect()
+  let left = rect.left
+  let top = rect.top
+  let right = rect.right
+  let bottom = rect.bottom
+  let nodo = control.parentElement
+  while (nodo) {
+    const estilo = getComputedStyle(nodo)
+    if (estilo.overflowX !== 'visible' || estilo.overflowY !== 'visible') {
+      const limite = nodo.getBoundingClientRect()
+      left = Math.max(left, limite.left)
+      top = Math.max(top, limite.top)
+      right = Math.min(right, limite.right)
+      bottom = Math.min(bottom, limite.bottom)
+    }
+    nodo = nodo.parentElement
+  }
+  if (right - left < 1 || bottom - top < 1) return null
+  return { left, top, right, bottom }
 }
 
 function hashActual(): string {
@@ -147,18 +169,47 @@ export function MarcoInicio({
     window.dispatchEvent(new HashChangeEvent('hashchange'))
   }, [activaId, esPortada, hashId, visibles])
 
+  const enPortadaPrevia = useRef(esPortada)
   useEffect(() => {
-    if (!esPortada || !pedido) return
-    const destino = `#${pedido}`
-    if (window.location.hash !== destino) {
+    if (enPortadaPrevia.current && !esPortada) soltarModuloPedido()
+    enPortadaPrevia.current = esPortada
+  }, [esPortada])
+
+  useEffect(() => {
+    if (!esPortada) return
+    const id = leerPedido()
+    if (!id) return
+    const destino = `#${id}`
+    const llegado = window.location.hash
+    let escrito = false
+    const escribir = () => {
+      if (leerPedido() !== id) return false
+      const actual = window.location.hash
+      if (actual === destino) {
+        escrito = true
+        return true
+      }
+      if (escrito && actual !== llegado) return false
       window.history.replaceState(window.history.state, '', destino)
       window.dispatchEvent(new HashChangeEvent('hashchange'))
+      escrito = true
+      return true
     }
-    const timer = window.setTimeout(() => {
-      if (window.location.hash === destino) soltarModuloPedido()
-    }, 1500)
-    return () => window.clearTimeout(timer)
-  }, [esPortada, pedido, hashId])
+    const intervalo = window.setInterval(() => {
+      if (escribir()) return
+      window.clearInterval(intervalo)
+      if (leerPedido() === id) soltarModuloPedido()
+    }, 50)
+    escribir()
+    const fin = window.setTimeout(() => {
+      window.clearInterval(intervalo)
+      if (leerPedido() === id) soltarModuloPedido()
+    }, 400)
+    return () => {
+      window.clearInterval(intervalo)
+      window.clearTimeout(fin)
+    }
+  }, [esPortada, pedido])
 
   const seleccionarModulo = useCallback((id: string) => {
     if (consulta && !esPortada) {
@@ -169,24 +220,51 @@ export function MarcoInicio({
   }, [consulta, esPortada, router])
 
   useEffect(() => {
-    function alPulsar(event: PointerEvent) {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      if (event.target instanceof Element && event.target.closest('[role="listbox"], [role="menu"], [data-slot="select-content"]')) return
+    let pendiente: { id: string, x: number, y: number } | null = null
+
+    function moduloEn(x: number, y: number): string {
       const controles = document.querySelectorAll<HTMLElement>('[data-ir-modulo]')
       for (const control of controles) {
-        const rect = control.getBoundingClientRect()
-        if (rect.width < 1 || rect.height < 1) continue
-        const x = event.clientX
-        const y = event.clientY
+        const rect = rectanguloVisible(control)
+        if (!rect) continue
         if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue
-        const id = control.dataset.irModulo
-        if (!id) return
-        seleccionarModulo(id)
-        return
+        return control.dataset.irModulo ?? ''
       }
+      return ''
     }
-    document.addEventListener('pointerdown', alPulsar, true)
-    return () => document.removeEventListener('pointerdown', alPulsar, true)
+
+    function alBajar(event: PointerEvent) {
+      pendiente = null
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (event.target instanceof Element && event.target.closest('[role="listbox"], [role="menu"], [data-slot="select-content"]')) return
+      const id = moduloEn(event.clientX, event.clientY)
+      if (!id) return
+      const control = document.querySelector<HTMLElement>(`[data-ir-modulo="${CSS.escape(id)}"]`)
+      if (control && event.target instanceof Node && control.contains(event.target)) return
+      pendiente = { id, x: event.clientX, y: event.clientY }
+    }
+
+    function alSubir(event: PointerEvent) {
+      const guardado = pendiente
+      pendiente = null
+      if (!guardado) return
+      if (Math.hypot(event.clientX - guardado.x, event.clientY - guardado.y) > 8) return
+      if (moduloEn(event.clientX, event.clientY) !== guardado.id) return
+      seleccionarModulo(guardado.id)
+    }
+
+    function alCancelar() {
+      pendiente = null
+    }
+
+    document.addEventListener('pointerdown', alBajar, true)
+    document.addEventListener('pointerup', alSubir, true)
+    document.addEventListener('pointercancel', alCancelar, true)
+    return () => {
+      document.removeEventListener('pointerdown', alBajar, true)
+      document.removeEventListener('pointerup', alSubir, true)
+      document.removeEventListener('pointercancel', alCancelar, true)
+    }
   }, [seleccionarModulo])
 
   return (

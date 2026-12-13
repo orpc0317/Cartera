@@ -23,7 +23,7 @@ import {
 import { cn } from '@/lib/utils'
 import { logout, switchCuenta, type Cuenta } from '@/app/actions/auth'
 import { iconoModulo, type MenuModulo } from '@/lib/navigation'
-import { irAlModulo } from '@/lib/modulo-pedido'
+import { irAlModulo, soltarModuloPedido } from '@/lib/modulo-pedido'
 
 function moduloActivo(modulo: MenuModulo, pathname: string, hash: string): boolean {
   if (hash === `#${modulo.id}` && (pathname === '/dashboard/home' || pathname === '/dashboard')) {
@@ -141,8 +141,9 @@ export function AppSidebar({
             href="/dashboard/home"
             title="Inicio"
             onClick={() => {
+              soltarModuloPedido()
               if (window.location.pathname === '/dashboard/home' && window.location.hash) {
-                window.history.pushState(null, '', '/dashboard/home')
+                window.history.pushState(window.history.state, '', '/dashboard/home')
                 window.dispatchEvent(new HashChangeEvent('hashchange'))
               }
             }}
