@@ -246,6 +246,8 @@ Eliminar siempre pide comentario, dentro de la misma caja, debajo de la oración
 
 `handleDelete` no corre si el comentario está vacío. Manda el comentario y `deleteTarget.modifico_fecha` a `delete*`. Anular usa el mismo cascarón. El icono del confirmar es `Ban` y el texto pendiente es `Anulando…`. Desistir usa `Ban` y `Desistiendo…`. El título lleva signos de interrogación: `¿Anular <entidad>?`. Desistir no pide comentario.
 
+La escritura de Anular y de Eliminar de una transacción no usa `.update()` ni `.delete()` en la acción. Va en una función de Supabase, con el lock y el historial dentro. La regla está en `.cursor/rules/server-actions.mdc`, sección "Anular y Eliminar de una transacción".
+
 ```tsx
 <div className="mt-3 grid gap-1">
   <Label htmlFor="anular-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
