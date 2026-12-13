@@ -107,7 +107,7 @@ declare
   v_monto_eng            numeric := 0;
   v_primer_eng           numeric := 0;
   v_plazo_eng            integer := 0;
-  v_mora_eng             smallint := 0;
+  v_marca_mora           smallint := 0;
   v_fin                  numeric := 0;
   v_base_monto           numeric := 0;
   v_divisor              integer := 0;
@@ -315,7 +315,7 @@ begin
     v_monto_eng := round(coalesce(p_monto_enganche, 0), 2);
     v_primer_eng := round(coalesce(p_primer_enganche, 0), 2);
     v_plazo_eng := coalesce(p_plazo_enganche, 0);
-    v_mora_eng := case when coalesce(p_mora_enganche, 0) = 1 then 1 else 0 end;
+    v_marca_mora := case when coalesce(p_mora_enganche, 0) = 1 then 1 else 0 end;
     if v_monto_eng < 0 then
       return jsonb_build_object('ok', false, 'error', 'El monto de enganche debe ser mayor o igual a cero.');
     end if;
@@ -348,7 +348,7 @@ begin
       'monto', case when v_reescribe_enganche then v_monto_eng else 0 end,
       'primer', case when v_reescribe_enganche then v_primer_eng else 0 end,
       'plazo', case when v_reescribe_enganche then v_plazo_eng else 0 end,
-      'mora', case when v_reescribe_enganche then v_mora_eng else 0 end
+      'mora', case when v_reescribe_enganche then v_marca_mora else 0 end
     )
   );
 
@@ -456,7 +456,7 @@ begin
       v_promesa.monto_enganche is distinct from v_monto_eng
       or v_promesa.primer_enganche is distinct from v_primer_eng
       or v_promesa.plazo_enganche is distinct from v_plazo_eng
-      or v_promesa.mora_enganche is distinct from v_mora_eng
+      or v_promesa.mora_enganche is distinct from v_marca_mora
     )
     then 1 else 0 end;
   v_cond_mora := case
@@ -477,7 +477,7 @@ begin
       monto_enganche = case when v_reescribe_enganche then v_monto_eng else monto_enganche end,
       primer_enganche = case when v_reescribe_enganche then v_primer_eng else primer_enganche end,
       plazo_enganche = case when v_reescribe_enganche then v_plazo_eng else plazo_enganche end,
-      mora_enganche = case when v_reescribe_enganche then v_mora_eng else mora_enganche end,
+      mora_enganche = case when v_reescribe_enganche then v_marca_mora else mora_enganche end,
       fecha_financiamiento = case when v_fin > 0 then p_fecha_pago else fecha_financiamiento end,
       forma_mora = v_forma_mora,
       interes_mora = v_interes_mora,
