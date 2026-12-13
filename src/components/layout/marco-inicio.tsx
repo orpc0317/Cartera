@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowRight, Home } from 'lucide-react'
@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
+import { MarcoPortalProvider } from '@/components/layout/marco-portal'
+import { irAlModulo, soltarModuloPedido, useModuloPedido } from '@/lib/modulo-pedido'
 import {
   estiloItem,
   gruposDe,
@@ -102,6 +104,7 @@ export function MarcoInicio({
   const hashId = useSyncExternalStore(suscribirHash, hashActual, () => '')
   const [busqueda, setBusqueda] = useState('')
   const [pestana, setPestana] = useState(moduloFijo)
+  const [portal, setPortal] = useState<HTMLElement | null>(null)
   const hora = useSyncExternalStore(() => () => {}, horaCliente, () => -1)
   const saludo = hora < 0 ? 'Hola' : saludoDe(hora)
   const consulta = normalizar(busqueda)
@@ -111,8 +114,9 @@ export function MarcoInicio({
       .filter((modulo) => modulo.items.length > 0),
     [modulos, consulta],
   )
+  const pedido = useModuloPedido()
   const preferida = esPortada
-    ? hashId
+    ? (pedido || hashId)
     : (consulta ? pestana : moduloFijo)
   const activaId = visibles.some((modulo) => modulo.id === preferida)
     ? preferida
@@ -143,22 +147,50 @@ export function MarcoInicio({
     window.dispatchEvent(new HashChangeEvent('hashchange'))
   }, [activaId, esPortada, hashId, visibles])
 
-  function seleccionarModulo(id: string) {
-    if (esPortada) {
-      const destino = `#${id}`
-      if (window.location.hash === destino) return
-      window.history.pushState(null, '', destino)
+  useEffect(() => {
+    if (!esPortada || !pedido) return
+    const destino = `#${pedido}`
+    if (window.location.hash !== destino) {
+      window.history.replaceState(window.history.state, '', destino)
       window.dispatchEvent(new HashChangeEvent('hashchange'))
+    }
+    const timer = window.setTimeout(() => {
+      if (window.location.hash === destino) soltarModuloPedido()
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [esPortada, pedido, hashId])
+
+  const seleccionarModulo = useCallback((id: string) => {
+    if (consulta && !esPortada) {
+      setPestana(id)
       return
     }
-    if (!consulta) {
-      router.push(`/dashboard/home#${id}`)
-      return
+    irAlModulo(router, id)
+  }, [consulta, esPortada, router])
+
+  useEffect(() => {
+    function alPulsar(event: PointerEvent) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (event.target instanceof Element && event.target.closest('[role="listbox"], [role="menu"], [data-slot="select-content"]')) return
+      const controles = document.querySelectorAll<HTMLElement>('[data-ir-modulo]')
+      for (const control of controles) {
+        const rect = control.getBoundingClientRect()
+        if (rect.width < 1 || rect.height < 1) continue
+        const x = event.clientX
+        const y = event.clientY
+        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue
+        const id = control.dataset.irModulo
+        if (!id) return
+        seleccionarModulo(id)
+        return
+      }
     }
-    setPestana(id)
-  }
+    document.addEventListener('pointerdown', alPulsar, true)
+    return () => document.removeEventListener('pointerdown', alPulsar, true)
+  }, [seleccionarModulo])
 
   return (
+    <MarcoPortalProvider nodo={portal}>
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="shrink-0 px-6 pt-6 md:px-8 md:pt-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
@@ -217,7 +249,7 @@ export function MarcoInicio({
                   if (typeof value !== 'string' || !value) return
                   seleccionarModulo(value)
                 }}
-                className="shrink-0 gap-0"
+                className="relative z-[60] shrink-0 gap-0"
               >
                 <div className="-mx-1 overflow-x-auto px-1">
                   <TabsList
@@ -230,6 +262,7 @@ export function MarcoInicio({
                         <TabsTrigger
                           key={modulo.id}
                           value={modulo.id}
+                          data-ir-modulo={modulo.id}
                           className="h-auto flex-none gap-2 rounded-none border-b-2 border-transparent bg-transparent px-3 py-2.5 text-sm after:hidden data-active:border-primary data-active:bg-transparent data-active:text-primary data-active:shadow-none"
                           onClick={() => {
                             if (esPortada || consulta || modulo.id !== moduloFijo) return
@@ -247,7 +280,10 @@ export function MarcoInicio({
             )}
 
             {!esPortada ? (
-              <div className={cn('-mx-6 mt-6 flex min-h-0 flex-1 flex-col overflow-hidden md:-mx-8', consulta && 'hidden')}>
+              <div
+                ref={setPortal}
+                className={cn('relative -mx-6 mt-6 flex min-h-0 flex-1 flex-col overflow-hidden md:-mx-8', consulta && 'hidden')}
+              >
                 {children}
               </div>
             ) : null}
@@ -263,6 +299,7 @@ export function MarcoInicio({
         )}
       </div>
     </div>
+    </MarcoPortalProvider>
   )
 }
 
