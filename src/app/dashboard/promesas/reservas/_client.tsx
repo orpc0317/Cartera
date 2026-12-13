@@ -18,7 +18,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   ClipboardList, MapPin, Download,
-  Plus, Search, X, Settings2,
+  Plus, Search, X, Settings2, List,
   ChevronDown, ChevronUp, Eye, History,
   ChevronLeft, ChevronRight, Ban,
 } from 'lucide-react'
@@ -44,7 +44,7 @@ import {
   SelectTrigger, SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { FormWizard, PASOS_GENERAL, useWizardNav, WizardAltaActions } from '@/components/ui/form-wizard'
+import { FormWizard, useWizardNav, WizardAltaActions, type WizardStep } from '@/components/ui/form-wizard'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
@@ -74,6 +74,14 @@ const FORMAS_PAGO: Record<number, string> = {
   3: 'Deposito',
   4: 'Transferencia',
 }
+
+const PASOS_RESERVA: readonly WizardStep[] = [
+  { id: 'seleccionar', label: 'Seleccionar', icon: Search },
+  { id: 'lote', label: 'Lote', icon: MapPin },
+]
+
+const LABEL_CAMPO = 'font-semibold tracking-wider text-muted-foreground'
+const LABEL_STYLE = { fontSize: 'var(--ui-form-label)' } as const
 
 type ReservaForm = {
   empresa:         number
@@ -436,21 +444,12 @@ function filterSeries(all: SerieRecibo[], empresa: number, proyecto: number): Se
   )
 }
 
-/** Calcula la primera fase disponible (que tenga lotes disponibles) para empresa+proyecto */
-function firstFaseId(lotes: Lote[], fasesList: Fase[], empresa: number, proyecto: number): number {
-  const ids = new Set(lotes.filter((l) => l.empresa === empresa && l.proyecto === proyecto).map((l) => l.fase))
-  return fasesList.find((f) => f.empresa === empresa && f.proyecto === proyecto && ids.has(f.codigo))?.codigo ?? 0
+function claveManzana(fase: number, codigo: string) {
+  return `${fase}|${codigo}`
 }
 
-/** Calcula la primera manzana disponible para empresa+proyecto+fase */
-function firstManzanaCodigo(lotes: Lote[], manzanasList: Manzana[], empresa: number, proyecto: number, fase: number): string {
-  const ids = new Set(lotes.filter((l) => l.empresa === empresa && l.proyecto === proyecto && l.fase === fase).map((l) => l.manzana))
-  return manzanasList.find((m) => m.empresa === empresa && m.proyecto === proyecto && m.fase === fase && ids.has(m.codigo))?.codigo ?? ''
-}
-
-/** Calcula el primer lote disponible para empresa+proyecto+fase+manzana */
-function firstLoteCodigo(lotes: Lote[], empresa: number, proyecto: number, fase: number, manzana: string): string {
-  return lotes.find((l) => l.empresa === empresa && l.proyecto === proyecto && l.fase === fase && l.manzana === manzana)?.codigo ?? ''
+function textoFiltro(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
 }
 
 /** Mapea ReservaRow (BD) al tipo local Reserva */
@@ -521,7 +520,10 @@ export function ReservasClient({
   const [isEditing, setIsEditing] = useState(false)
   const [viewTarget, setViewTarget] = useState<(Reserva & NombresVer) | null>(null)
   const esAlta = isEditing && !viewTarget
-  const wizard = useWizardNav(PASOS_GENERAL, activeTab, setActiveTab, esAlta)
+  const wizard = useWizardNav(PASOS_RESERVA, activeTab, setActiveTab, esAlta)
+  const [filtroFase, setFiltroFase] = useState(0)
+  const [filtroManzana, setFiltroManzana] = useState('')
+  const [filtroLote, setFiltroLote] = useState('')
   const [auditTarget, setAuditTarget] = useState<Reserva | null>(null)
   const [desistirConfirmOpen, setDesistirConfirmOpen] = useState(false)
 
@@ -557,29 +559,35 @@ export function ReservasClient({
     [lotesDisponibles, form.empresa, form.proyecto],
   )
 
-  // Fases que tienen al menos un lote disponible en el proyecto elegido
-  const fasesConLotes = useMemo(() => {
+  const fasesFiltro = useMemo(() => {
     const fasesIds = new Set(lotesEnProyecto.map((l) => l.fase))
     return fases.filter((f) => f.empresa === form.empresa && f.proyecto === form.proyecto && fasesIds.has(f.codigo))
   }, [fases, lotesEnProyecto, form.empresa, form.proyecto])
 
-  // Manzanas que tienen al menos un lote disponible en la fase elegida
-  const manzanasConLotes = useMemo(() => {
-    if (!form.fase) return []
-    const manzIds = new Set(lotesEnProyecto.filter((l) => l.fase === form.fase).map((l) => l.manzana))
-    return manzanas.filter((m) => m.empresa === form.empresa && m.proyecto === form.proyecto && m.fase === form.fase && manzIds.has(m.codigo))
-  }, [manzanas, lotesEnProyecto, form.empresa, form.proyecto, form.fase])
+  const manzanasFiltro = useMemo(() => {
+    const base = filtroFase ? lotesEnProyecto.filter((l) => l.fase === filtroFase) : lotesEnProyecto
+    const ids = new Set(base.map((l) => claveManzana(l.fase, l.manzana)))
+    return manzanas.filter((m) => m.empresa === form.empresa && m.proyecto === form.proyecto && ids.has(claveManzana(m.fase, m.codigo)))
+  }, [manzanas, lotesEnProyecto, form.empresa, form.proyecto, filtroFase])
 
-  // Lotes disponibles en la manzana elegida
-  const lotesEnManzana = useMemo(() => {
-    if (!form.manzana) return []
-    return lotesEnProyecto.filter((l) => l.fase === form.fase && l.manzana === form.manzana)
-  }, [lotesEnProyecto, form.fase, form.manzana])
+  const lotesLista = useMemo(() => {
+    const texto = filtroLote.trim()
+    return lotesEnProyecto
+      .filter((l) => {
+        if (filtroFase && l.fase !== filtroFase) return false
+        if (filtroManzana && claveManzana(l.fase, l.manzana) !== filtroManzana) return false
+        if (texto && !l.codigo.toUpperCase().includes(texto)) return false
+        return true
+      })
+      .sort((a, b) => a.fase - b.fase || a.manzana.localeCompare(b.manzana) || a.codigo.localeCompare(b.codigo))
+  }, [lotesEnProyecto, filtroFase, filtroManzana, filtroLote])
 
-  // Lote seleccionado (para mostrar detalle)
   const loteSeleccionado = useMemo(
-    () => lotesEnManzana.find((l) => l.codigo === form.lote) ?? null,
-    [lotesEnManzana, form.lote],
+    () => lotesDisponibles.find((l) =>
+      l.empresa === form.empresa && l.proyecto === form.proyecto &&
+      l.fase === form.fase && l.manzana === form.manzana && l.codigo === form.lote,
+    ) ?? null,
+    [lotesDisponibles, form.empresa, form.proyecto, form.fase, form.manzana, form.lote],
   )
 
   // Capturar modifico_fecha del lote elegido para control de concurrencia optimista.
@@ -680,49 +688,6 @@ export function ReservasClient({
     limpiarCampoInvalido()
     setForm((prev) => {
       const next = { ...prev, [key]: value }
-      // Cascada: al cambiar empresa, resetear desde proyecto hacia abajo
-      if (key === 'empresa') {
-        const emp  = Number(value)
-        const proy = proyectos.find((p) => p.empresa === emp)?.codigo ?? 0
-        const fase = firstFaseId(lotesDisponibles, fases, emp, proy)
-        const manz = firstManzanaCodigo(lotesDisponibles, manzanas, emp, proy, fase)
-        next.proyecto        = proy
-        next.fase            = fase
-        next.manzana         = manz
-        next.lote            = firstLoteCodigo(lotesDisponibles, emp, proy, fase, manz)
-        next.moneda          = ''
-        next.vendedor        = vendedores.find((v) => v.empresa === emp && v.proyecto === proy)?.codigo ?? 0
-        next.cobrador        = cobradores.find((c) => c.empresa === emp && c.proyecto === proy)?.codigo ?? 0
-        next.banco           = 0
-        next.cuenta_bancaria = 0
-        next.serie_recibo    = getDefaultSerie(filterSeries(seriesRecibo, emp, proy))
-      }
-      // Al cambiar proyecto, resetear fase → manzana → lote
-      if (key === 'proyecto') {
-        const emp  = prev.empresa
-        const proy = Number(value)
-        const fase = firstFaseId(lotesDisponibles, fases, emp, proy)
-        const manz = firstManzanaCodigo(lotesDisponibles, manzanas, emp, proy, fase)
-        next.fase            = fase
-        next.manzana         = manz
-        next.lote            = firstLoteCodigo(lotesDisponibles, emp, proy, fase, manz)
-        next.moneda          = ''
-        next.vendedor        = vendedores.find((v) => v.empresa === emp && v.proyecto === proy)?.codigo ?? 0
-        next.cobrador        = cobradores.find((c) => c.empresa === emp && c.proyecto === proy)?.codigo ?? 0
-        next.banco           = 0
-        next.cuenta_bancaria = 0
-        next.serie_recibo    = getDefaultSerie(filterSeries(seriesRecibo, emp, proy))
-      }
-      // Al cambiar fase, pre-seleccionar primera manzana y primer lote
-      if (key === 'fase') {
-        const manz = firstManzanaCodigo(lotesDisponibles, manzanas, prev.empresa, prev.proyecto, Number(value))
-        next.manzana = manz
-        next.lote    = firstLoteCodigo(lotesDisponibles, prev.empresa, prev.proyecto, Number(value), manz)
-      }
-      // Al cambiar manzana, pre-seleccionar primer lote
-      if (key === 'manzana') {
-        next.lote = firstLoteCodigo(lotesDisponibles, prev.empresa, prev.proyecto, prev.fase, String(value))
-      }
       // Al cambiar forma_pago, pre-seleccionar primer banco / primera cuenta bancaria segun aplique
       if (key === 'forma_pago') {
         const fp = Number(value)
@@ -882,30 +847,113 @@ export function ReservasClient({
 
   // ── Acciones de dialogo ───────────────────────────────────────────────
 
+  function datosProyecto(empresa: number, proyecto: number): Pick<ReservaForm, 'empresa' | 'proyecto' | 'fase' | 'manzana' | 'lote' | 'moneda' | 'vendedor' | 'cobrador' | 'banco' | 'cuenta_bancaria' | 'serie_recibo'> {
+    return {
+      empresa,
+      proyecto,
+      fase: 0,
+      manzana: '',
+      lote: '',
+      moneda: '',
+      vendedor: vendedores.find((v) => v.empresa === empresa && v.proyecto === proyecto)?.codigo ?? 0,
+      cobrador: cobradores.find((c) => c.empresa === empresa && c.proyecto === proyecto)?.codigo ?? 0,
+      banco: 0,
+      cuenta_bancaria: 0,
+      serie_recibo: getDefaultSerie(filterSeries(seriesRecibo, empresa, proyecto)),
+    }
+  }
+
+  function limpiarFiltrosLote() {
+    setFiltroFase(0)
+    setFiltroManzana('')
+    setFiltroLote('')
+  }
+
+  function soltarLoteFueraDeFiltro(fase: number, manzana: string, texto: string) {
+    setForm((prev) => {
+      if (!prev.lote) return prev
+      if (fase && prev.fase !== fase) return { ...prev, fase: 0, manzana: '', lote: '', moneda: '' }
+      if (manzana && claveManzana(prev.fase, prev.manzana) !== manzana) return { ...prev, fase: 0, manzana: '', lote: '', moneda: '' }
+      if (texto && !prev.lote.toUpperCase().includes(texto)) return { ...prev, fase: 0, manzana: '', lote: '', moneda: '' }
+      return prev
+    })
+  }
+
+  function cambiarEmpresa(empresa: number) {
+    limpiarCampoInvalido()
+    const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
+    limpiarFiltrosLote()
+    setForm((prev) => ({ ...prev, ...datosProyecto(empresa, proyecto) }))
+  }
+
+  function cambiarProyecto(proyecto: number) {
+    limpiarCampoInvalido()
+    limpiarFiltrosLote()
+    setForm((prev) => ({ ...prev, ...datosProyecto(prev.empresa, proyecto) }))
+  }
+
+  function cambiarFiltroFase(fase: number) {
+    limpiarCampoInvalido()
+    const manzana = fase && filtroManzana && !filtroManzana.startsWith(`${fase}|`) ? '' : filtroManzana
+    setFiltroFase(fase)
+    if (manzana !== filtroManzana) setFiltroManzana(manzana)
+    soltarLoteFueraDeFiltro(fase, manzana, filtroLote)
+  }
+
+  function cambiarFiltroManzana(manzana: string) {
+    limpiarCampoInvalido()
+    setFiltroManzana(manzana)
+    soltarLoteFueraDeFiltro(filtroFase, manzana, filtroLote)
+  }
+
+  function cambiarFiltroLote(texto: string) {
+    limpiarCampoInvalido()
+    const limpio = textoFiltro(texto)
+    setFiltroLote(limpio)
+    soltarLoteFueraDeFiltro(filtroFase, filtroManzana, limpio)
+  }
+
+  function loteMarcado() {
+    return Boolean(form.empresa && form.proyecto && form.fase && form.manzana && form.lote)
+  }
+
+  function marcarLote(lote: Lote, marcada: boolean) {
+    limpiarCampoInvalido()
+    if (!marcada) {
+      setForm((prev) => ({ ...prev, fase: 0, manzana: '', lote: '', moneda: '' }))
+      return
+    }
+    setForm((prev) => ({
+      ...prev,
+      fase: lote.fase,
+      manzana: lote.manzana,
+      lote: lote.codigo,
+      moneda: lote.moneda,
+    }))
+  }
+
+  function medidaLote(fase: number) {
+    return fases.find((f) => f.empresa === form.empresa && f.proyecto === form.proyecto && f.codigo === fase)?.medida ?? ''
+  }
+
   function openCreate() {
     limpiarCampoInvalido()
-    setActiveTab('general')
     setViewTarget(null)
     setIsEditing(true)
-    const emp  = empresas[0]?.codigo ?? 0
+    const emp = empresas[0]?.codigo ?? 0
     const proy = proyectos.find((p) => p.empresa === emp)?.codigo ?? 0
-    const fase = firstFaseId(lotesDisponibles, fases, emp, proy)
-    const manz = firstManzanaCodigo(lotesDisponibles, manzanas, emp, proy, fase)
-    const lote = firstLoteCodigo(lotesDisponibles, emp, proy, fase, manz)
-    const vend = vendedores.find((v) => v.empresa === emp && v.proyecto === proy)?.codigo ?? 0
-    const cobr = cobradores.find((c) => c.empresa === emp && c.proyecto === proy)?.codigo ?? 0
     const fpago = Number(Object.keys(FORMAS_PAGO)[0])
     const banco1 = fpago === 2 ? (bancos.find((b) => b.empresa === emp && b.proyecto === proy)?.codigo ?? 0) : 0
-    const cb1   = (fpago === 3 || fpago === 4) ? (cuentasBancarias.find((cb) => cb.activo === 1 && cb.empresa === emp && cb.proyecto === proy)?.codigo ?? 0) : 0
-    const series = filterSeries(seriesRecibo, emp, proy)
+    const cb1 = (fpago === 3 || fpago === 4) ? (cuentasBancarias.find((cb) => cb.activo === 1 && cb.empresa === emp && cb.proyecto === proy)?.codigo ?? 0) : 0
+    limpiarFiltrosLote()
     setForm({
       ...EMPTY_FORM,
-      empresa: emp, proyecto: proy,
-      fase, manzana: manz, lote,
-      vendedor: vend, cobrador: cobr,
-      forma_pago: fpago, banco: banco1, cuenta_bancaria: cb1,
-      serie_recibo: getDefaultSerie(series),
+      ...datosProyecto(emp, proy),
+      forma_pago: fpago,
+      banco: banco1,
+      cuenta_bancaria: cb1,
     })
+    wizard.reiniciar()
     setDialogOpen(true)
   }
 
@@ -981,31 +1029,31 @@ export function ReservasClient({
   // ── Guardar ────────────────────────────────────────────────────────────────
 
   async function handleSave() {
-    if (!form.empresa)  { rechazar('res-empresa', 'Selecciona una empresa.');  return }
-    if (!form.proyecto) { rechazar('res-proyecto', 'Selecciona un proyecto.');  return }
-    if (!form.fase)     { rechazar('res-fase', 'Selecciona una fase.');     return }
-    if (!form.manzana)  { rechazar('res-manzana', 'Selecciona una manzana.');  return }
-    if (!form.lote)     { rechazar('res-lote', 'Selecciona un lote.');      return }
-    if (!form.vendedor)  { rechazar('res-vendedor', 'Selecciona un vendedor.');                     return }
-    if (!form.cliente)    { rechazar('res-cliente', 'Selecciona un cliente.');                     return }
-    if (!form.fecha)      { rechazar('res-fecha', 'La fecha es requerida.');                     return }
-    if (!form.moneda)     { rechazar('res-moneda', 'Selecciona la moneda.');                      return }
-    if (form.moneda !== monedaBase && !tasaCambio) { rechazar('res-moneda', 'No hay tasa de cambio registrada para esa moneda en esta fecha.'); return }
+    if (!form.empresa)  { rechazar('res-empresa', 'Selecciona una empresa.', 'seleccionar');  return }
+    if (!form.proyecto) { rechazar('res-proyecto', 'Selecciona un proyecto.', 'seleccionar');  return }
+    if (!form.fase)     { rechazar('res-fase', 'Selecciona una fase.', 'seleccionar');     return }
+    if (!form.manzana)  { rechazar('res-manzana', 'Selecciona una manzana.', 'seleccionar');  return }
+    if (!form.lote)     { rechazar('res-lote', 'Selecciona un lote.', 'seleccionar');      return }
+    if (!form.vendedor)  { rechazar('res-vendedor', 'Selecciona un vendedor.', 'lote');                     return }
+    if (!form.cliente)    { rechazar('res-cliente', 'Selecciona un cliente.', 'lote');                     return }
+    if (!form.fecha)      { rechazar('res-fecha', 'La fecha es requerida.', 'lote');                     return }
+    if (!form.moneda)     { rechazar('res-moneda', 'Selecciona la moneda.', 'lote');                      return }
+    if (form.moneda !== monedaBase && !tasaCambio) { rechazar('res-moneda', 'No hay tasa de cambio registrada para esa moneda en esta fecha.', 'lote'); return }
     const montoNum = parseFloat(form.monto.replace(',', '.'))
-    if (isNaN(montoNum) || montoNum <= 0) { rechazar('res-monto', 'El monto debe ser mayor a 0.'); return }
+    if (isNaN(montoNum) || montoNum <= 0) { rechazar('res-monto', 'El monto debe ser mayor a 0.', 'lote'); return }
     if (loteSeleccionado && montoNum > loteSeleccionado.valor) {
-      rechazar('res-monto', `El monto no puede ser mayor al valor del lote (${loteSeleccionado.moneda} ${fmt(loteSeleccionado.valor)}).`)
+      rechazar('res-monto', `El monto no puede ser mayor al valor del lote (${loteSeleccionado.moneda} ${fmt(loteSeleccionado.valor)}).`, 'lote')
       return
     }
-    if (!form.serie_recibo) { rechazar('res-serie-recibo', 'Selecciona la serie de recibo.');           return }
-    if (!reciboAutomatico && !form.recibo.trim()) { rechazar('res-recibo', 'Ingresa el numero de recibo.'); return }
-    if (!form.forma_pago) { rechazar('res-forma-pago', 'Selecciona la forma de pago.');               return }
-    if (form.forma_pago === 2 && !form.banco)           { rechazar('res-banco', 'Selecciona el banco.');            return }
-    if (form.forma_pago === 2 && !form.num_cuenta.trim()) { rechazar('res-num-cuenta', 'Ingresa el numero de cuenta.');  return }
-    if (form.forma_pago === 2 && !form.num_documento.trim()) { rechazar('res-num-doc-cheque', 'Ingresa el numero de documento.'); return }
-    if ((form.forma_pago === 3 || form.forma_pago === 4) && !form.cuenta_bancaria) { rechazar('res-cuenta-bancaria', 'Selecciona la cuenta bancaria.'); return }
-    if ((form.forma_pago === 3 || form.forma_pago === 4) && !form.num_documento.trim()) { rechazar('res-num-doc', 'Ingresa el numero de documento.'); return }
-    if (!form.cobrador) { rechazar('res-cobrador', 'Selecciona un cobrador.'); return }
+    if (!form.serie_recibo) { rechazar('res-serie-recibo', 'Selecciona la serie de recibo.', 'lote');           return }
+    if (!reciboAutomatico && !form.recibo.trim()) { rechazar('res-recibo', 'Ingresa el numero de recibo.', 'lote'); return }
+    if (!form.forma_pago) { rechazar('res-forma-pago', 'Selecciona la forma de pago.', 'lote');               return }
+    if (form.forma_pago === 2 && !form.banco)           { rechazar('res-banco', 'Selecciona el banco.', 'lote');            return }
+    if (form.forma_pago === 2 && !form.num_cuenta.trim()) { rechazar('res-num-cuenta', 'Ingresa el numero de cuenta.', 'lote');  return }
+    if (form.forma_pago === 2 && !form.num_documento.trim()) { rechazar('res-num-doc-cheque', 'Ingresa el numero de documento.', 'lote'); return }
+    if ((form.forma_pago === 3 || form.forma_pago === 4) && !form.cuenta_bancaria) { rechazar('res-cuenta-bancaria', 'Selecciona la cuenta bancaria.', 'lote'); return }
+    if ((form.forma_pago === 3 || form.forma_pago === 4) && !form.num_documento.trim()) { rechazar('res-num-doc', 'Ingresa el numero de documento.', 'lote'); return }
+    if (!form.cobrador) { rechazar('res-cobrador', 'Selecciona un cobrador.', 'lote'); return }
 
     // ── Creacion con persistencia en BD ────────────────────────────────────
     setIsSaving(true)
@@ -1053,254 +1101,205 @@ export function ReservasClient({
   const iconBadgeBg = 'bg-teal-100'
   const iconColor   = 'text-teal-600'
 
-  function pasoGeneral() {
+
+  function irAPaso(id: string) {
+    if (id === activeTab) return
+    if (id === 'seleccionar') {
+      setActiveTab('seleccionar')
+      return
+    }
+    if (!loteMarcado()) return
+    setActiveTab(id)
+  }
+
+  function irSiguiente() {
+    if (activeTab !== 'seleccionar') {
+      wizard.siguiente()
+      return
+    }
+    if (!form.empresa) { rechazar('res-empresa', 'Selecciona una empresa.', 'seleccionar'); return }
+    if (!form.proyecto) { rechazar('res-proyecto', 'Selecciona un proyecto.', 'seleccionar'); return }
+    if (!form.fase) { rechazar('res-fase', 'Selecciona una fase.', 'seleccionar'); return }
+    if (!form.manzana) { rechazar('res-manzana', 'Selecciona una manzana.', 'seleccionar'); return }
+    if (!form.lote) { rechazar('res-lote', 'Selecciona un lote.', 'seleccionar'); return }
+    wizard.siguiente()
+  }
+
+
+  function pasoSeleccionar() {
     return (
-    <>
+      <div className="flex h-full min-h-0 items-stretch gap-6">
+        <div className="flex w-[22rem] shrink-0 flex-col gap-3">
+          <SegmentCard label="LOTE" icon={Search} bodyClassName="grid-cols-1">
+            <div className="grid gap-1">
+              <Label htmlFor="res-empresa" className={LABEL_CAMPO} style={LABEL_STYLE}>Empresa <RequiredMark /></Label>
+              <Select value={form.empresa ? String(form.empresa) : ''} onValueChange={(v) => cambiarEmpresa(Number(v))}>
+                <SelectTrigger variant="l-border" id="res-empresa" aria-invalid={campoInvalido?.id === 'res-empresa' || undefined} className="w-full">
+                  <SelectValue placeholder="Selecciona empresa">{(v: string) => v ? (empresaMap.get(Number(v)) ?? v) : null}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {empresas.map((e) => (
+                    <SelectItem key={e.codigo} value={String(e.codigo)}>{e.nombre}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <MensajeCampo id="res-empresa" campo={campoInvalido} />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="res-proyecto" className={LABEL_CAMPO} style={LABEL_STYLE}>Proyecto <RequiredMark /></Label>
+              <Select value={form.proyecto ? String(form.proyecto) : ''} onValueChange={(v) => cambiarProyecto(Number(v))} disabled={!form.empresa}>
+                <SelectTrigger variant="l-border" id="res-proyecto" aria-invalid={campoInvalido?.id === 'res-proyecto' || undefined} className="w-full">
+                  <SelectValue placeholder={form.empresa ? 'Selecciona proyecto' : 'Primero selecciona empresa'}>{(v: string) => v ? (proyectoMap.get(`${form.empresa}-${Number(v)}`) ?? v) : null}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {proyectosPorEmpresa.map((proy) => (
+                    <SelectItem key={proy.codigo} value={String(proy.codigo)}>{proy.nombre}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <MensajeCampo id="res-proyecto" campo={campoInvalido} />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="res-fase" className={LABEL_CAMPO} style={LABEL_STYLE}>Fase</Label>
+              <Select value={filtroFase ? String(filtroFase) : '__all__'} onValueChange={(v) => cambiarFiltroFase(!v || v === '__all__' ? 0 : Number(v))} disabled={!form.proyecto}>
+                <SelectTrigger variant="l-border" id="res-fase" aria-invalid={campoInvalido?.id === 'res-fase' || undefined} className="w-full">
+                  <SelectValue placeholder="Todas">{(v: string) => !v || v === '__all__' ? 'Todas' : (faseMap.get(`${form.empresa}-${form.proyecto}-${Number(v)}`) ?? v)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todas</SelectItem>
+                  {fasesFiltro.map((fa) => (
+                    <SelectItem key={fa.codigo} value={String(fa.codigo)}>{fa.nombre}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <MensajeCampo id="res-fase" campo={campoInvalido} />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="res-manzana" className={LABEL_CAMPO} style={LABEL_STYLE}>Manzana</Label>
+              <Select value={filtroManzana || '__all__'} onValueChange={(v) => cambiarFiltroManzana(!v || v === '__all__' ? '' : v)} disabled={!form.proyecto}>
+                <SelectTrigger variant="l-border" id="res-manzana" aria-invalid={campoInvalido?.id === 'res-manzana' || undefined} className="w-full">
+                  <SelectValue placeholder="Todas">{(v: string) => {
+                    if (!v || v === '__all__') return 'Todas'
+                    const sep = v.indexOf('|')
+                    return sep >= 0 ? v.slice(sep + 1) : v
+                  }}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">Todas</SelectItem>
+                  {manzanasFiltro.map((m) => {
+                    const nombreFase = faseMap.get(`${form.empresa}-${form.proyecto}-${m.fase}`) ?? String(m.fase)
+                    return (
+                      <SelectItem key={claveManzana(m.fase, m.codigo)} value={claveManzana(m.fase, m.codigo)}>
+                        {filtroFase ? m.codigo : `${nombreFase} ${m.codigo}`}
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+              <MensajeCampo id="res-manzana" campo={campoInvalido} />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="filtro-lote" className={LABEL_CAMPO} style={LABEL_STYLE}>Lote</Label>
+              <Input
+                id="filtro-lote"
+                variant="l-border"
+                value={filtroLote}
+                placeholder="Codigo de lote"
+                onChange={(e) => cambiarFiltroLote(e.target.value)}
+              />
+            </div>
+          </SegmentCard>
+        </div>
+        <div className="w-px self-stretch bg-primary/30" />
+        <div className="relative min-w-0 flex-1">
+          <div className="absolute inset-0 flex min-h-0 flex-col">
+            <SegmentCard label="LOTES DISPONIBLES" icon={List} className="flex h-full min-h-0 flex-col" bodyClassName="block min-h-0 flex-1 overflow-auto p-0">
+              <div id="res-lote" tabIndex={-1} className="min-h-full outline-none" aria-invalid={campoInvalido?.id === 'res-lote' || undefined}>
+                {lotesLista.length === 0 ? (
+                  <p className="p-3 text-sm text-muted-foreground">No hay lotes disponibles con esos criterios.</p>
+                ) : (
+                  <Table scrollable={false}>
+                    <TableHeader className="sticky top-0 z-10 bg-popover">
+                      <TableRow className="bg-muted/30">
+                        <TableHead>Fase</TableHead>
+                        <TableHead>Manzana</TableHead>
+                        <TableHead>Lote</TableHead>
+                        <TableHead className="text-right">Extension</TableHead>
+                        <TableHead className="text-right">Precio Venta</TableHead>
+                        <TableHead className="text-center">Seleccionar</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {lotesLista.map((lote) => {
+                        const activa = form.fase === lote.fase && form.manzana === lote.manzana && form.lote === lote.codigo
+                        const medida = medidaLote(lote.fase)
+                        return (
+                          <TableRow key={`${lote.fase}|${lote.manzana}|${lote.codigo}`} className={activa ? 'bg-teal-50 dark:bg-teal-950/30' : undefined}>
+                            <TableCell>{faseMap.get(`${lote.empresa}-${lote.proyecto}-${lote.fase}`) ?? lote.fase}</TableCell>
+                            <TableCell>{lote.manzana}</TableCell>
+                            <TableCell className="font-mono text-xs">{lote.codigo}</TableCell>
+                            <TableCell className="text-right tabular-nums">{fmt(lote.extension)}{medida ? ` ${medida}` : ''}</TableCell>
+                            <TableCell className="text-right tabular-nums">{lote.moneda} {fmt(lote.valor)}</TableCell>
+                            <TableCell>
+                              <div className="flex justify-center">
+                                <Checkbox
+                                  checked={activa}
+                                  aria-label={`Lote ${lote.codigo}`}
+                                  onCheckedChange={(checked) => marcarLote(lote, checked === true)}
+                                />
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })}
+                    </TableBody>
+                  </Table>
+                )}
+              </div>
+            </SegmentCard>
+            <MensajeCampo id="res-lote" campo={campoInvalido} />
+          </div>
+        </div>
+      </div>
+    )
+  }
 
-              {!isEditing && viewTarget ? (
-                <div className="flex gap-6 items-start">
 
-                  {/* Columna izquierda */}
-                  <div className="flex-1 grid grid-cols-2 gap-2">
-
-                    <SegmentCard label="Identificacion">
-                  <div className="col-span-2">
-                    <ViewField label="Empresa"  value={nombreLeido(viewTarget.empresa_nombre, empresaMap.get(viewTarget.empresa))} />
-                  </div>
-                  <div className="col-span-2">
-                    <ViewField label="Proyecto" value={nombreLeido(viewTarget.proyecto_nombre, proyectoMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}`))} />
-                  </div>
-                  <div className="col-span-2 grid grid-cols-3 gap-2">
-                    <ViewField label="Numero" value={String(viewTarget.numero)} />
-                  </div>
-                  </SegmentCard>
-
-                  <SegmentCard label="General">
-                  <div className="col-span-2 grid grid-cols-3 gap-2">
-                    <ViewField label="Fecha" value={viewTarget.fecha ? viewTarget.fecha.split('-').reverse().join('/') : ''} />
-                    <div />{/* spacer */}
-                    <div className="grid gap-1">
-                      <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Estado</span>
-                      <div className="h-8 flex items-center px-1">
-                        {(() => {
-                          const est = RESERVA_ESTADOS[viewTarget.estado]
-                          return est
-                            ? <Badge variant="outline" className={`font-normal ${est.cls}`}>{est.label}</Badge>
-                            : <Badge variant="outline" className="font-normal">{viewTarget.estado}</Badge>
-                        })()}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="col-span-2">
-                    <ViewField label="Cliente" value={nombreLeido(viewTarget.cliente_nombre, clienteMap.get(viewTarget.cliente))} />
-                  </div>
-                  <ViewField label="Vendedor" value={nombreLeido(viewTarget.vendedor_nombre, vendedorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.vendedor}`))} />
-                  </SegmentCard>
-
-                  <SegmentCard label="Lote">
-                  <div className="col-span-2 grid grid-cols-3 gap-2">
-                    <ViewField label="Fase"    value={nombreLeido(viewTarget.fase_nombre, faseMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.fase}`))} />
-                    <ViewField label="Manzana" value={viewTarget.manzana} />
-                    <ViewField label="Lote"    value={viewTarget.lote} />
-                  </div>
-                  </SegmentCard>
-
-                  </div>
-
-                  {/* Separador vertical */}
-                  <div className="w-px self-stretch bg-primary/30" />
-
-                  {/* Columna derecha — PAGO */}
-                  <div className="flex-1 grid grid-cols-2 gap-2">
-
-                    <SegmentCard label="PAGO">
-                    <ViewField label="Serie"  value={viewTarget.serie_recibo} />
-                    <ViewField label="Numero" value={viewTarget.recibo} />
-                    <div className="grid gap-1">
-                      <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Moneda</span>
-                      <div className="flex items-center rounded-none bg-transparent border-0 border-b border-primary/50 px-2 gap-1.5" style={{ height: 'var(--ui-field-height)' }}>
-                        {(() => {
-                          const flag = CURRENCY_FLAG_MAP.get(viewTarget.moneda)
-                          return (
-                            <>
-                              {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={viewTarget.moneda} className="rounded-[2px] shrink-0" />}
-                              <span className="font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{viewTarget.moneda}</span>
-                            </>
-                          )
-                        })()}
-                      </div>
-                    </div>
-                    <ViewField label="Monto" value={viewTarget.monto ? fmt(viewTarget.monto) : ''} />
-                    <div className="col-span-2">
-                      <ViewField label="Cobrador" value={nombreLeido(viewTarget.cobrador_nombre, cobradorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.cobrador}`))} />
-                    </div>
-                    </SegmentCard>
-
-                    {viewTarget.forma_pago !== 1 && (
-                      <SegmentCard label="Forma Pago">
-                        <div className="col-span-2">
-                          <ViewField label="Forma Pago" value={FORMAS_PAGO[viewTarget.forma_pago] ?? `#${viewTarget.forma_pago}`} />
-                        </div>
-                        {viewTarget.forma_pago === 2 && (
-                          <>
-                            <ViewField label="Banco"         value={nombreLeido(viewTarget.banco_nombre, bancoMap.get(viewTarget.banco))} />
-                            <ViewField label="No. Cuenta"    value={viewTarget.num_cuenta} />
-                            <div className="col-span-2">
-                              <ViewField label="No. Documento" value={viewTarget.num_documento} />
-                            </div>
-                          </>
-                        )}
-                        {(viewTarget.forma_pago === 3 || viewTarget.forma_pago === 4) && (
-                          <>
-                            <div className="col-span-2">
-                              <ViewField label="Cuenta Bancaria" value={cuentaBancariaMap.get(viewTarget.cuenta_bancaria)} />
-                            </div>
-                            <div className="col-span-2">
-                              <ViewField label="No. Documento" value={viewTarget.num_documento} />
-                            </div>
-                          </>
-                        )}
-                      </SegmentCard>
-                    )}
-
-                  </div>
-
-                </div>
-
-              ) : (
-              /* Creacion */
-                <div className="flex gap-6 items-start">
-
-                  {/* Columna izquierda */}
-                  <div className="flex-1 grid grid-cols-2 gap-2">
-
-                    <SegmentCard label="Identificacion">
-
-                  {/* Empresa */}
-                  <div className="col-span-2 grid gap-1">
-                    <Label htmlFor="res-empresa" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Empresa <RequiredMark /></Label>
-                    <Select
-                      value={form.empresa ? String(form.empresa) : ''}
-                      onValueChange={(v) => f('empresa', Number(v))}
-                    >
-                      <SelectTrigger variant="l-border" id="res-empresa" aria-invalid={campoInvalido?.id === 'res-empresa' || undefined} className="w-full">
-                        <SelectValue placeholder="Selecciona empresa">{(v: string) => v ? (empresaMap.get(Number(v)) ?? v) : null}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {empresas.map((e) => (
-                          <SelectItem key={e.codigo} value={String(e.codigo)}>{e.nombre}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <MensajeCampo id="res-empresa" campo={campoInvalido} />
-                  </div>
-
-                  {/* Proyecto */}
-                  <div className="col-span-2 grid gap-1">
-                    <Label htmlFor="res-proyecto" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Proyecto <RequiredMark /></Label>
-                    <Select
-                      value={form.proyecto ? String(form.proyecto) : ''}
-                      onValueChange={(v) => f('proyecto', Number(v))}
-                      disabled={!form.empresa}
-                    >
-                      <SelectTrigger variant="l-border" id="res-proyecto" aria-invalid={campoInvalido?.id === 'res-proyecto' || undefined} className="w-full">
-                        <SelectValue placeholder={form.empresa ? 'Selecciona proyecto' : 'Primero selecciona empresa'}>{(v: string) => v ? (proyectoMap.get(`${form.empresa}-${Number(v)}`) ?? v) : null}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {proyectosPorEmpresa.map((p) => (
-                          <SelectItem key={p.codigo} value={String(p.codigo)}>{p.nombre}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <MensajeCampo id="res-proyecto" campo={campoInvalido} />
-                  </div>
-                  </SegmentCard>
-
-                  {/* Seleccion de lote */}
-                  <SegmentCard label="Seleccion Lote">
-
-                  {/* Fase + Manzana + Lote en una fila (4 cols: Fase=2, Manzana=1, Lote=1) */}
-                  <div className="col-span-2 grid grid-cols-4 gap-2">
-
-                    {/* Fase */}
-                    <div className="col-span-2 grid gap-1">
-                      <Label htmlFor="res-fase" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Fase <RequiredMark /></Label>
-                      <Select
-                        value={form.fase ? String(form.fase) : ''}
-                        onValueChange={(v) => f('fase', Number(v))}
-                        disabled={!form.proyecto}
-                      >
-                        <SelectTrigger variant="l-border" id="res-fase" aria-invalid={campoInvalido?.id === 'res-fase' || undefined} className="w-full">
-                          <SelectValue placeholder={form.proyecto ? fasesConLotes.length === 0 ? 'Sin fases' : 'Selecciona fase' : '—'}>
-                            {(v: string) => v ? (faseMap.get(`${form.empresa}-${form.proyecto}-${Number(v)}`) ?? v) : null}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {fasesConLotes.map((fa) => (
-                            <SelectItem key={fa.codigo} value={String(fa.codigo)}>{fa.nombre}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <MensajeCampo id="res-fase" campo={campoInvalido} />
-                    </div>
-
-                    {/* Manzana */}
-                    <div className="grid gap-1">
-                      <Label htmlFor="res-manzana" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Manzana <RequiredMark /></Label>
-                      <Select
-                        value={form.manzana}
-                        onValueChange={(v) => f('manzana', v ?? '')}
-                        disabled={!form.fase}
-                      >
-                        <SelectTrigger variant="l-border" id="res-manzana" aria-invalid={campoInvalido?.id === 'res-manzana' || undefined} className="w-full">
-                          <SelectValue placeholder={form.fase ? manzanasConLotes.length === 0 ? '—' : 'Manzana' : '—'} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {manzanasConLotes.map((m) => (
-                            <SelectItem key={m.codigo} value={m.codigo}>{m.codigo}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <MensajeCampo id="res-manzana" campo={campoInvalido} />
-                    </div>
-
-                    {/* Lote */}
-                    <div className="grid gap-1">
-                      <Label htmlFor="res-lote" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Lote <RequiredMark /></Label>
-                      <Select
-                        value={form.lote}
-                        onValueChange={(v) => f('lote', v ?? '')}
-                        disabled={!form.manzana}
-                      >
-                        <SelectTrigger variant="l-border" id="res-lote" aria-invalid={campoInvalido?.id === 'res-lote' || undefined} className="w-full">
-                          <SelectValue placeholder={form.manzana ? lotesEnManzana.length === 0 ? '—' : 'Lote' : '—'} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {lotesEnManzana.map((l) => (
-                            <SelectItem key={l.codigo} value={l.codigo}>{l.codigo}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <MensajeCampo id="res-lote" campo={campoInvalido} />
-                    </div>
-
-                  </div>{/* fin fila Fase/Manzana/Lote */}
-
-                  {/* Resumen del lote seleccionado */}
-                  {loteSeleccionado && (
-                    <div className="col-span-2 rounded-lg border border-teal-200 bg-teal-50/60 px-4 py-3 grid grid-cols-2 gap-2">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-teal-600/70">Extension</p>
-                        <p className="text-sm font-semibold text-teal-900">{loteSeleccionado.extension} m²</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-teal-600/70">Precio Venta</p>
-                        <p className="text-sm font-semibold text-teal-900">{loteSeleccionado.moneda} {fmt(loteSeleccionado.valor)}</p>
-                      </div>
-                    </div>
-                  )}
-                  </SegmentCard>
-
+  function pasoReserva() {
+    const lote = loteSeleccionado
+    const medida = medidaLote(form.fase)
+    return (
+      <div className="flex items-start gap-6">
+        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+          <SegmentCard label="LOTE" icon={MapPin}>
+            <div className="col-span-2">
+              <ViewField label="Empresa" value={empresaMap.get(form.empresa) ?? ''} />
+            </div>
+            <div className="col-span-2">
+              <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? ''} />
+            </div>
+            <ViewField label="Fase" value={faseMap.get(`${form.empresa}-${form.proyecto}-${form.fase}`) ?? ''} />
+            <ViewField label="Manzana" value={form.manzana} />
+            <ViewField label="Lote" value={form.lote} />
+            <ViewField label="Extension" value={lote ? `${fmt(lote.extension)}${medida ? ` ${medida}` : ''}` : ''} />
+            <ViewField label="Precio Venta" value={lote ? `${lote.moneda} ${fmt(lote.valor)}` : ''} />
+            <ViewField label="Moneda" value={lote?.moneda ?? ''} />
+            <ViewField label="Finca" value={lote?.finca ?? ''} />
+            <ViewField label="Folio" value={lote?.folio ?? ''} />
+            <ViewField label="Libro" value={lote?.libro ?? ''} />
+          </SegmentCard>
+          <SegmentCard label="COLINDANCIAS">
+            <ViewField label="Norte" value={lote?.norte ?? ''} />
+            <ViewField label="Sur" value={lote?.sur ?? ''} />
+            <ViewField label="Este" value={lote?.este ?? ''} />
+            <ViewField label="Oeste" value={lote?.oeste ?? ''} />
+            <div className="col-span-2">
+              <ViewField label="Otros" value={lote?.otro ?? ''} />
+            </div>
+          </SegmentCard>
+        </div>
+        <div className="w-px self-stretch bg-primary/30" />
+        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
                   <SegmentCard label="Generales">
 
                   {/* Fecha + Moneda + Monto en 3 columnas */}
@@ -1426,14 +1425,6 @@ export function ReservasClient({
                     <MensajeCampo id="res-vendedor" campo={campoInvalido} />
                   </div>
                   </SegmentCard>
-
-                  </div>
-
-                  {/* Separador vertical */}
-                  <div className="w-px self-stretch bg-primary/30" />
-
-                  {/* Columna derecha — PAGO */}
-                  <div className="flex-1 grid grid-cols-2 gap-2">
 
                     <SegmentCard label="PAGO">
 
@@ -1607,13 +1598,122 @@ export function ReservasClient({
                     )}
                     </SegmentCard>
 
+        </div>
+      </div>
+    )
+  }
+
+  function pasoGeneral() {
+    if (!viewTarget) return null
+    return (
+                <div className="flex gap-6 items-start">
+
+                  {/* Columna izquierda */}
+                  <div className="flex-1 grid grid-cols-2 gap-2">
+
+                    <SegmentCard label="Identificacion">
+                  <div className="col-span-2">
+                    <ViewField label="Empresa"  value={nombreLeido(viewTarget.empresa_nombre, empresaMap.get(viewTarget.empresa))} />
+                  </div>
+                  <div className="col-span-2">
+                    <ViewField label="Proyecto" value={nombreLeido(viewTarget.proyecto_nombre, proyectoMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}`))} />
+                  </div>
+                  <div className="col-span-2 grid grid-cols-3 gap-2">
+                    <ViewField label="Numero" value={String(viewTarget.numero)} />
+                  </div>
+                  </SegmentCard>
+
+                  <SegmentCard label="General">
+                  <div className="col-span-2 grid grid-cols-3 gap-2">
+                    <ViewField label="Fecha" value={viewTarget.fecha ? viewTarget.fecha.split('-').reverse().join('/') : ''} />
+                    <div />{/* spacer */}
+                    <div className="grid gap-1">
+                      <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Estado</span>
+                      <div className="h-8 flex items-center px-1">
+                        {(() => {
+                          const est = RESERVA_ESTADOS[viewTarget.estado]
+                          return est
+                            ? <Badge variant="outline" className={`font-normal ${est.cls}`}>{est.label}</Badge>
+                            : <Badge variant="outline" className="font-normal">{viewTarget.estado}</Badge>
+                        })()}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="col-span-2">
+                    <ViewField label="Cliente" value={nombreLeido(viewTarget.cliente_nombre, clienteMap.get(viewTarget.cliente))} />
+                  </div>
+                  <ViewField label="Vendedor" value={nombreLeido(viewTarget.vendedor_nombre, vendedorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.vendedor}`))} />
+                  </SegmentCard>
+
+                  <SegmentCard label="Lote">
+                  <div className="col-span-2 grid grid-cols-3 gap-2">
+                    <ViewField label="Fase"    value={nombreLeido(viewTarget.fase_nombre, faseMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.fase}`))} />
+                    <ViewField label="Manzana" value={viewTarget.manzana} />
+                    <ViewField label="Lote"    value={viewTarget.lote} />
+                  </div>
+                  </SegmentCard>
+
+                  </div>
+
+                  {/* Separador vertical */}
+                  <div className="w-px self-stretch bg-primary/30" />
+
+                  {/* Columna derecha — PAGO */}
+                  <div className="flex-1 grid grid-cols-2 gap-2">
+
+                    <SegmentCard label="PAGO">
+                    <ViewField label="Serie"  value={viewTarget.serie_recibo} />
+                    <ViewField label="Numero" value={viewTarget.recibo} />
+                    <div className="grid gap-1">
+                      <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Moneda</span>
+                      <div className="flex items-center rounded-none bg-transparent border-0 border-b border-primary/50 px-2 gap-1.5" style={{ height: 'var(--ui-field-height)' }}>
+                        {(() => {
+                          const flag = CURRENCY_FLAG_MAP.get(viewTarget.moneda)
+                          return (
+                            <>
+                              {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={viewTarget.moneda} className="rounded-[2px] shrink-0" />}
+                              <span className="font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{viewTarget.moneda}</span>
+                            </>
+                          )
+                        })()}
+                      </div>
+                    </div>
+                    <ViewField label="Monto" value={viewTarget.monto ? fmt(viewTarget.monto) : ''} />
+                    <div className="col-span-2">
+                      <ViewField label="Cobrador" value={nombreLeido(viewTarget.cobrador_nombre, cobradorMap.get(`${viewTarget.empresa}-${viewTarget.proyecto}-${viewTarget.cobrador}`))} />
+                    </div>
+                    </SegmentCard>
+
+                    {viewTarget.forma_pago !== 1 && (
+                      <SegmentCard label="Forma Pago">
+                        <div className="col-span-2">
+                          <ViewField label="Forma Pago" value={FORMAS_PAGO[viewTarget.forma_pago] ?? `#${viewTarget.forma_pago}`} />
+                        </div>
+                        {viewTarget.forma_pago === 2 && (
+                          <>
+                            <ViewField label="Banco"         value={nombreLeido(viewTarget.banco_nombre, bancoMap.get(viewTarget.banco))} />
+                            <ViewField label="No. Cuenta"    value={viewTarget.num_cuenta} />
+                            <div className="col-span-2">
+                              <ViewField label="No. Documento" value={viewTarget.num_documento} />
+                            </div>
+                          </>
+                        )}
+                        {(viewTarget.forma_pago === 3 || viewTarget.forma_pago === 4) && (
+                          <>
+                            <div className="col-span-2">
+                              <ViewField label="Cuenta Bancaria" value={cuentaBancariaMap.get(viewTarget.cuenta_bancaria)} />
+                            </div>
+                            <div className="col-span-2">
+                              <ViewField label="No. Documento" value={viewTarget.num_documento} />
+                            </div>
+                          </>
+                        )}
+                      </SegmentCard>
+                    )}
+
                   </div>
 
                 </div>
-              )}
-
-            
-    </>
     )
   }
 
@@ -2047,7 +2147,7 @@ export function ReservasClient({
         setDialogOpen(open)
         if (!open) { setIsEditing(false); setDesistirConfirmOpen(false) }
       }}>
-        <DialogContent className={`flex flex-col w-[90vw] sm:max-w-[64rem] h-[700px] max-h-[90vh] overflow-hidden ${FONDO_MODAL}`}>
+        <DialogContent className={`grid h-[min(760px,90vh)] max-h-[90vh] w-[92vw] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
 
           <DialogHeader className="-mx-4 -mt-4 px-5 pt-4 pb-2 bg-gradient-to-br from-teal-50/70 to-transparent border-b border-border/50 shrink-0">
             <div className="flex items-center gap-3 pr-8">
@@ -2063,11 +2163,19 @@ export function ReservasClient({
           </DialogHeader>
 
           {esAlta ? (
-            <FormWizard steps={PASOS_GENERAL} value={activeTab} onValueChange={setActiveTab} maxIndice={wizard.maxIndice} className="mt-0.5 flex flex-col flex-1 min-h-0" contenidoClassName="mt-0 flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-1">
-              {pasoGeneral()}
+            <FormWizard
+              steps={PASOS_RESERVA}
+              value={activeTab}
+              onValueChange={irAPaso}
+              maxIndice={activeTab === 'seleccionar' && !loteMarcado() ? 0 : wizard.maxIndice}
+              className="min-h-0 self-stretch overflow-hidden"
+              navClassName={`-mx-4 border-b px-4 py-2 ${FRANJA_BLANCA}`}
+              contenidoClassName={activeTab === 'seleccionar' ? 'overflow-hidden pt-3' : 'pt-3'}
+            >
+              {activeTab === 'lote' ? pasoReserva() : pasoSeleccionar()}
             </FormWizard>
           ) : (
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-0.5 flex flex-col flex-1 min-h-0">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-0.5 flex min-h-0 flex-col self-stretch overflow-hidden">
             <div className={`-mx-4 -mt-4 shrink-0 border-b px-4 py-2 ${FRANJA_BLANCA}`}><TabsList variant="line" className="bg-transparent">
               <TabsTrigger value="general" className={CLASE_PESTANA_MODAL}>
                 <MapPin className="h-3.5 w-3.5" /> General
@@ -2103,11 +2211,12 @@ export function ReservasClient({
               </div>
             ) : (
               <WizardAltaActions
-                nav={wizard}
+                nav={{ esPrimero: wizard.esPrimero, esUltimo: wizard.esUltimo, anterior: wizard.anterior, siguiente: irSiguiente }}
                 onSave={() => void handleSave()}
                 pending={isSaving}
                 pendingLabel="Guardando…"
                 className={CLASE_BOTON_MODAL}
+                siguienteDeshabilitado={activeTab === 'seleccionar' && !loteMarcado()}
                 leading={(
                   <Button variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={cancelEdit} disabled={isSaving}>
                     <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
