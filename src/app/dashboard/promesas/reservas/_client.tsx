@@ -2148,7 +2148,10 @@ export function ReservasClient({
         setDialogOpen(open)
         if (!open) { setIsEditing(false); setDesistirConfirmOpen(false) }
       }}>
-        <DialogContent className={`grid h-[min(760px,90vh)] max-h-[90vh] w-[92vw] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
+        <DialogContent
+          overlayClassName="top-44 left-16 md:left-64"
+          className={`top-44 right-4 bottom-4 left-16 grid h-auto max-h-none w-auto max-w-none translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-none md:left-64 ${FONDO_MODAL}`}
+        >
 
           <DialogHeader className="-mx-4 -mt-4 px-5 pt-4 pb-2 bg-gradient-to-br from-teal-50/70 to-transparent border-b border-border/50 shrink-0">
             <div className="flex items-center gap-3 pr-8">
