@@ -180,31 +180,39 @@ export function MarcoInicio({
     const id = leerPedido()
     if (!id) return
     const destino = `#${id}`
-    const llegado = window.location.hash
-    let escrito = false
-    const escribir = () => {
-      if (leerPedido() !== id) return false
-      const actual = window.location.hash
-      if (actual === destino) {
-        escrito = true
-        return true
+    const inicio = Date.now()
+    const limite = 5000
+    const estable = 800
+    let intervalo = 0
+    let fin = 0
+    const soltarSiSigue = () => {
+      window.clearInterval(intervalo)
+      window.clearTimeout(fin)
+      if (leerPedido() === id) soltarModuloPedido()
+    }
+    const programarFin = () => {
+      window.clearTimeout(fin)
+      const queda = limite - (Date.now() - inicio)
+      if (queda <= 0) {
+        soltarSiSigue()
+        return
       }
-      if (escrito && actual !== llegado) return false
+      fin = window.setTimeout(soltarSiSigue, Math.min(estable, queda))
+    }
+    const escribir = () => {
+      if (leerPedido() !== id) {
+        window.clearInterval(intervalo)
+        window.clearTimeout(fin)
+        return
+      }
+      if (window.location.hash === destino) return
       window.history.replaceState(window.history.state, '', destino)
       window.dispatchEvent(new HashChangeEvent('hashchange'))
-      escrito = true
-      return true
+      programarFin()
     }
-    const intervalo = window.setInterval(() => {
-      if (escribir()) return
-      window.clearInterval(intervalo)
-      if (leerPedido() === id) soltarModuloPedido()
-    }, 50)
+    intervalo = window.setInterval(escribir, 50)
     escribir()
-    const fin = window.setTimeout(() => {
-      window.clearInterval(intervalo)
-      if (leerPedido() === id) soltarModuloPedido()
-    }, 400)
+    programarFin()
     return () => {
       window.clearInterval(intervalo)
       window.clearTimeout(fin)
