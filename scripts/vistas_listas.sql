@@ -850,6 +850,67 @@ LEFT JOIN cartera.t_vendedor ven
   ON p.vendedor > 0
  AND ven.cuenta = p.cuenta AND ven.empresa = p.empresa AND ven.proyecto = p.proyecto AND ven.codigo = p.vendedor;
 
+-- ── Renegociaciones ─────────────────────────────────────────────────────────
+-- Las columnas de saldo viven en scripts/fn_renegociar_promesa.sql.
+-- Correr ese script antes de esta vista en una base que todavía no las tiene.
+
+DROP VIEW IF EXISTS cartera.v_renegociacion_lista;
+CREATE VIEW cartera.v_renegociacion_lista
+WITH (security_invoker = true) AS
+SELECT
+  pp.cuenta,
+  pp.empresa,
+  pp.proyecto,
+  pp.promesa,
+  pp.apartir_de,
+  pp.forma_financiamiento,
+  pp.monto_financiamiento,
+  pp.plazo_financiamiento,
+  pp.interes_anual,
+  pp.forma_mora,
+  pp.interes_mora,
+  pp.fijo_mora,
+  pp.dias_afectos,
+  pp.dias_gracia,
+  pp.version,
+  pp.estado,
+  pp.incluye_capital,
+  pp.incluye_interes,
+  pp.incluye_mora,
+  pp.saldo_capital,
+  pp.saldo_interes,
+  pp.saldo_mora,
+  pp.fecha_primera_cuota,
+  pp.saldos,
+  pp.condiciones_enganche,
+  pp.monto_enganche,
+  pp.primer_enganche,
+  pp.plazo_enganche,
+  pp.mora_enganche,
+  pr.moneda,
+  pr.manzana,
+  pr.lote,
+  emp.nombre AS empresa_nombre,
+  pry.nombre AS proyecto_nombre,
+  cli.nombre AS cliente_nombre
+FROM cartera.t_promesa_parametros pp
+INNER JOIN cartera.t_promesa pr
+  ON pr.cuenta = pp.cuenta
+ AND pr.empresa = pp.empresa
+ AND pr.proyecto = pp.proyecto
+ AND pr.numero = pp.promesa
+INNER JOIN cartera.t_empresa emp
+  ON emp.cuenta = pp.cuenta AND emp.codigo = pp.empresa
+INNER JOIN cartera.t_proyecto pry
+  ON pry.cuenta = pp.cuenta AND pry.empresa = pp.empresa AND pry.codigo = pp.proyecto
+LEFT JOIN cartera.t_cliente cli
+  ON pr.cliente > 0
+ AND cli.cuenta = pr.cuenta
+ AND cli.empresa = pr.empresa
+ AND cli.proyecto = pr.proyecto
+ AND cli.codigo = pr.cliente
+WHERE pp.inicial = 0;
+
 -- ── Permisos ────────────────────────────────────────────────────────────────
 
 REVOKE ALL ON TABLE cartera.v_empresa_lista FROM PUBLIC;
@@ -874,6 +935,7 @@ REVOKE ALL ON TABLE cartera.v_transaccion_bancaria_lista FROM PUBLIC;
 REVOKE ALL ON TABLE cartera.v_recibo_caja_lista FROM PUBLIC;
 REVOKE ALL ON TABLE cartera.v_reserva_lista FROM PUBLIC;
 REVOKE ALL ON TABLE cartera.v_promesa_lista FROM PUBLIC;
+REVOKE ALL ON TABLE cartera.v_renegociacion_lista FROM PUBLIC;
 
 GRANT SELECT ON TABLE cartera.v_empresa_lista TO authenticated, service_role;
 GRANT SELECT ON TABLE cartera.v_proyecto_lista TO authenticated, service_role;
@@ -897,6 +959,7 @@ GRANT SELECT ON TABLE cartera.v_transaccion_bancaria_lista TO authenticated, ser
 GRANT SELECT ON TABLE cartera.v_recibo_caja_lista TO authenticated, service_role;
 GRANT SELECT ON TABLE cartera.v_reserva_lista TO authenticated, service_role;
 GRANT SELECT ON TABLE cartera.v_promesa_lista TO authenticated, service_role;
+GRANT SELECT ON TABLE cartera.v_renegociacion_lista TO authenticated, service_role;
 
 -- ── Índices del segmento de las pantallas grandes ───────────────────────────
 

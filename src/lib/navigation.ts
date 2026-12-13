@@ -28,6 +28,7 @@ import {
   Network,
   Receipt,
   ReceiptText,
+  Repeat,
   Scale,
   ScrollText,
   Search,
@@ -232,6 +233,14 @@ const PRESENTACION: Record<string, Presentacion> = {
     orden: 20,
     icon: FileSignature,
     accent: 'bg-zinc-100 text-zinc-600',
+  },
+  'REN.OPE': {
+    href: '/dashboard/promesas/renegociaciones',
+    descripcion: 'Cambia las condiciones de una promesa y regenera su plan',
+    grupo: 'Operaciones',
+    orden: 30,
+    icon: Repeat,
+    accent: 'bg-sky-100 text-sky-700',
   },
   'SER.REC': {
     href: '/dashboard/cuentas-cobrar/series-recibos',
