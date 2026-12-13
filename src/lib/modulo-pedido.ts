@@ -21,6 +21,10 @@ export function soltarModuloPedido() {
   avisar()
 }
 
+export function leerPedido(): string {
+  return pedido
+}
+
 export function useModuloPedido(): string {
   return useSyncExternalStore(
     (alCambiar) => {
