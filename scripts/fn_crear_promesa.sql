@@ -185,8 +185,8 @@ begin
 
   end if;
 
-  -- Paso 5: INSERT t_promesa_parametros -- version inicial de las condiciones de
-  -- financiamiento y mora con las que nace la promesa.
+  -- Paso 5: INSERT t_promesa_parametros -- condiciones de financiamiento y mora
+  -- con las que nace la promesa.
   -- apartir_de es timestamptz. Se guarda la medianoche UTC del día de la promesa
   -- para que el prefijo de la fecha no cambie con la zona de la sesión.
   insert into cartera.t_promesa_parametros (
@@ -195,7 +195,7 @@ begin
     financiamiento_condiciones, financiamiento_forma, financiamiento_monto, financiamiento_plazo,
     financiamiento_fecha_primera_cuota, financiamiento_tasa_interes,
     mora_condiciones, mora_forma, mora_tasa_interes, mora_fijo, mora_dias_afectos, mora_dias_gracia,
-    inicial, estado, agrego_usuario, agrego_fecha, version,
+    inicial, estado, agrego_usuario, agrego_fecha,
     incluye_capital, incluye_interes, incluye_mora,
     saldo_capital, saldo_interes, saldo_mora, saldos
   ) values (
@@ -204,7 +204,7 @@ begin
     1, p_forma_financiamiento, p_monto_financiamiento, p_plazo_financiamiento,
     p_fecha_financiamiento, p_interes_anual,
     1, p_forma_mora, p_interes_mora, p_fijo_mora, p_dias_afectos, p_dias_gracia,
-    1, 1, p_agrego_usuario, now(), 1,
+    1, 1, p_agrego_usuario, now(),
     0, 0, 0,
     0, 0, 0, '{}'::jsonb
   );

@@ -878,7 +878,6 @@ SELECT
   pp.mora_fijo,
   pp.mora_dias_afectos,
   pp.mora_dias_gracia,
-  pp.version,
   pp.estado,
   pp.incluye_capital,
   pp.incluye_interes,

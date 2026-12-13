@@ -34,7 +34,6 @@ export type RenegociacionLista = {
   mora_fijo: number
   mora_dias_afectos: number
   mora_dias_gracia: number
-  version: number
   estado: number
   incluye_capital: number
   incluye_interes: number

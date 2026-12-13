@@ -111,7 +111,6 @@ declare
   v_monto                numeric := 0;
   v_piso_plan            date;
   v_piso_recibo          date;
-  v_version              integer;
   v_row                  cartera.t_plan_pago%rowtype;
   v_pagada               boolean;
   v_abono                boolean;
@@ -411,21 +410,16 @@ begin
       financiamiento_condiciones, financiamiento_forma, financiamiento_monto, financiamiento_plazo,
       financiamiento_fecha_primera_cuota, financiamiento_tasa_interes,
       mora_condiciones, mora_forma, mora_tasa_interes, mora_fijo, mora_dias_afectos, mora_dias_gracia,
-      inicial, estado, agrego_usuario, agrego_fecha, version
+      inicial, estado, agrego_usuario, agrego_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_promesa, (v_promesa.fecha::timestamp AT TIME ZONE 'UTC'),
       1, v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche, v_promesa.mora_enganche,
       1, v_promesa.forma_financiamiento, v_promesa.monto_financiamiento, v_promesa.plazo_financiamiento,
       coalesce(v_promesa.fecha_financiamiento, DATE '1900-01-01'), v_promesa.interes_anual,
       1, v_promesa.forma_mora, v_promesa.interes_mora, v_promesa.fijo_mora, v_promesa.dias_afectos, v_promesa.dias_gracia,
-      1, 1, p_usuario, now(), 1
+      1, 1, p_usuario, now()
     );
   end if;
-
-  select coalesce(max(version), 0) + 1
-    into v_version
-  from cartera.t_promesa_parametros
-  where cuenta = p_cuenta and empresa = p_empresa and proyecto = p_proyecto and promesa = p_promesa;
 
   v_cond_fin := case
     when v_promesa.forma_financiamiento is distinct from p_forma_financiamiento
@@ -488,7 +482,7 @@ begin
     financiamiento_condiciones, financiamiento_forma, financiamiento_monto, financiamiento_plazo,
     financiamiento_fecha_primera_cuota, financiamiento_tasa_interes,
     mora_condiciones, mora_forma, mora_tasa_interes, mora_fijo, mora_dias_afectos, mora_dias_gracia,
-    inicial, estado, agrego_usuario, agrego_fecha, version,
+    inicial, estado, agrego_usuario, agrego_fecha,
     incluye_capital, incluye_interes, incluye_mora,
     saldo_capital, saldo_interes, saldo_mora, saldos
   ) values (
@@ -497,7 +491,7 @@ begin
     v_cond_fin, p_forma_financiamiento, v_fin, p_plazo,
     case when v_fin > 0 then p_fecha_pago else DATE '1900-01-01' end, p_interes_anual,
     v_cond_mora, v_forma_mora, v_interes_mora, v_fijo_mora, v_dias_afectos, v_dias_gracia,
-    0, 1, p_usuario, now(), v_version,
+    0, 1, p_usuario, now(),
     p_incluye_capital, p_incluye_interes, p_incluye_mora,
     v_saldo_capital, v_saldo_interes, v_saldo_mora, v_saldos
   )
@@ -723,8 +717,7 @@ begin
     'monto', v_fin,
     'plazo', p_plazo,
     'cuota', v_pmt,
-    'apartir_de', p_fecha,
-    'version', v_version
+    'apartir_de', p_fecha
   );
 
 exception when others then
@@ -781,7 +774,6 @@ SELECT
   pp.mora_fijo,
   pp.mora_dias_afectos,
   pp.mora_dias_gracia,
-  pp.version,
   pp.estado,
   pp.incluye_capital,
   pp.incluye_interes,

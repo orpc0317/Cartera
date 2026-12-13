@@ -319,7 +319,6 @@ const ETIQUETAS: Record<string, string> = {
   monto_enganche: 'Monto Enganche',
   primer_enganche: '1er Pago',
   plazo_enganche: 'Plazo Enganche',
-  version: 'Version',
 }
 
 export type NombresAuditoria = Record<string, { antes?: string; despues?: string }>
