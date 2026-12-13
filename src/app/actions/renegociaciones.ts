@@ -22,7 +22,7 @@ function patronContiene(value: string) {
   return `%${literal}%`
 }
 
-const COLUMNAS_LISTA = 'cuenta, empresa, proyecto, promesa, apartir_de, forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual, forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia, version, estado, incluye_capital, incluye_interes, incluye_mora, saldo_capital, saldo_interes, saldo_mora, fecha_primera_cuota, saldos, condiciones_enganche, monto_enganche, primer_enganche, plazo_enganche, mora_enganche, moneda, manzana, lote, empresa_nombre, proyecto_nombre, cliente_nombre'
+const COLUMNAS_LISTA = 'cuenta, empresa, proyecto, promesa, apartir_de, enganche_condiciones, enganche_monto, enganche_primer, enganche_plazo, enganche_mora, financiamiento_forma, financiamiento_monto, financiamiento_plazo, financiamiento_fecha_primera_cuota, financiamiento_tasa_interes, mora_forma, mora_tasa_interes, mora_fijo, mora_dias_afectos, mora_dias_gracia, estado, incluye_capital, incluye_interes, incluye_mora, saldo_capital, saldo_interes, saldo_mora, saldos, moneda, manzana, lote, empresa_nombre, proyecto_nombre, cliente_nombre'
 
 const COLUMNAS_PROMESA = 'cuenta, empresa, proyecto, numero, fecha, cliente, manzana, lote, moneda, interes_anual, forma_mora, interes_mora, fijo_mora, mora_enganche, dias_gracia, dias_afectos, forma_financiamiento, fecha_financiamiento, monto_financiamiento, plazo_financiamiento, monto_enganche, primer_enganche, plazo_enganche, estado, modifico_fecha, cliente_nombre'
 

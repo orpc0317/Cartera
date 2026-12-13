@@ -19,16 +19,21 @@ export type RenegociacionLista = {
   proyecto: number
   promesa: number
   apartir_de: string
-  forma_financiamiento: number
-  monto_financiamiento: number
-  plazo_financiamiento: number
-  interes_anual: number
-  forma_mora: number
-  interes_mora: number
-  fijo_mora: number
-  dias_afectos: number
-  dias_gracia: number
-  version: number
+  enganche_condiciones: number
+  enganche_monto: number
+  enganche_primer: number
+  enganche_plazo: number
+  enganche_mora: number
+  financiamiento_forma: number
+  financiamiento_monto: number
+  financiamiento_plazo: number
+  financiamiento_fecha_primera_cuota: string
+  financiamiento_tasa_interes: number
+  mora_forma: number
+  mora_tasa_interes: number
+  mora_fijo: number
+  mora_dias_afectos: number
+  mora_dias_gracia: number
   estado: number
   incluye_capital: number
   incluye_interes: number
@@ -36,12 +41,6 @@ export type RenegociacionLista = {
   saldo_capital: number
   saldo_interes: number
   saldo_mora: number
-  fecha_primera_cuota: string | null
-  condiciones_enganche: number
-  monto_enganche: number
-  primer_enganche: number
-  plazo_enganche: number
-  mora_enganche: number
   saldos: {
     enganche?: GrupoSaldo
     financiamiento?: GrupoSaldo

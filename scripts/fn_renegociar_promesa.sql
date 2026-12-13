@@ -1,7 +1,7 @@
 -- Renegociación de una promesa.
 -- Copiar completo en el SQL Editor de Supabase y ejecutarlo.
--- Agrega columnas a t_promesa_parametros, la función, la vista de la lista
--- y la pantalla REN.OPE.
+-- Escribe t_promesa_parametros con los nombres actuales, recrea la vista
+-- de la lista y deja el acceso de la tabla reconstruida.
 --
 -- La fecha de la renegociación (apartir_de) es el corte del saldo.
 -- El saldo de enganche entra si el usuario lo incluye.
@@ -21,21 +21,6 @@
 
 ALTER TABLE cartera.t_plan_pago
   ADD COLUMN IF NOT EXISTS renegociada smallint NOT NULL DEFAULT 0;
-
-ALTER TABLE cartera.t_promesa_parametros
-  ADD COLUMN IF NOT EXISTS incluye_capital smallint NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS incluye_interes smallint NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS incluye_mora smallint NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS saldo_capital numeric(18,2) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS saldo_interes numeric(18,2) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS saldo_mora numeric(18,2) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS fecha_primera_cuota date NULL,
-  ADD COLUMN IF NOT EXISTS saldos jsonb NOT NULL DEFAULT '{}'::jsonb,
-  ADD COLUMN IF NOT EXISTS condiciones_enganche smallint NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS monto_enganche numeric(18,2) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS primer_enganche numeric(18,2) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS plazo_enganche integer NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS mora_enganche smallint NOT NULL DEFAULT 0;
 
 DROP FUNCTION IF EXISTS cartera.fn_renegociar_promesa(
   character varying, integer, integer, bigint, date, date,
@@ -126,7 +111,6 @@ declare
   v_monto                numeric := 0;
   v_piso_plan            date;
   v_piso_recibo          date;
-  v_version              integer;
   v_row                  cartera.t_plan_pago%rowtype;
   v_pagada               boolean;
   v_abono                boolean;
@@ -246,7 +230,7 @@ begin
       and empresa = p_empresa
       and proyecto = p_proyecto
       and promesa = p_promesa
-      and apartir_de = p_fecha
+      and apartir_de = (p_fecha::timestamp AT TIME ZONE 'UTC')
   ) then
     return jsonb_build_object('ok', false, 'error', 'Ya existe una renegociacion en esa fecha.');
   end if;
@@ -422,27 +406,20 @@ begin
   ) then
     insert into cartera.t_promesa_parametros (
       cuenta, empresa, proyecto, promesa, apartir_de,
-      forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual,
-      forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia,
-      inicial, condiciones_financiamiento, condiciones_enganche, condiciones_mora, version, estado,
-      fecha_primera_cuota,
-      monto_enganche, primer_enganche, plazo_enganche, mora_enganche,
-      agrego_usuario, usuario_fecha
+      enganche_condiciones, enganche_monto, enganche_primer, enganche_plazo, enganche_mora,
+      financiamiento_condiciones, financiamiento_forma, financiamiento_monto, financiamiento_plazo,
+      financiamiento_fecha_primera_cuota, financiamiento_tasa_interes,
+      mora_condiciones, mora_forma, mora_tasa_interes, mora_fijo, mora_dias_afectos, mora_dias_gracia,
+      inicial, estado, agrego_usuario, agrego_fecha
     ) values (
-      p_cuenta, p_empresa, p_proyecto, p_promesa, v_promesa.fecha,
-      v_promesa.forma_financiamiento, v_promesa.monto_financiamiento, v_promesa.plazo_financiamiento, v_promesa.interes_anual,
-      v_promesa.forma_mora, v_promesa.interes_mora, v_promesa.fijo_mora, v_promesa.dias_afectos, v_promesa.dias_gracia,
-      1, 1, 1, 1, 1, 1,
-      v_promesa.fecha_financiamiento,
-      v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche, v_promesa.mora_enganche,
-      p_usuario, now()
+      p_cuenta, p_empresa, p_proyecto, p_promesa, (v_promesa.fecha::timestamp AT TIME ZONE 'UTC'),
+      1, v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche, v_promesa.mora_enganche,
+      1, v_promesa.forma_financiamiento, v_promesa.monto_financiamiento, v_promesa.plazo_financiamiento,
+      coalesce(v_promesa.fecha_financiamiento, DATE '1900-01-01'), v_promesa.interes_anual,
+      1, v_promesa.forma_mora, v_promesa.interes_mora, v_promesa.fijo_mora, v_promesa.dias_afectos, v_promesa.dias_gracia,
+      1, 1, p_usuario, now()
     );
   end if;
-
-  select coalesce(max(version), 0) + 1
-    into v_version
-  from cartera.t_promesa_parametros
-  where cuenta = p_cuenta and empresa = p_empresa and proyecto = p_proyecto and promesa = p_promesa;
 
   v_cond_fin := case
     when v_promesa.forma_financiamiento is distinct from p_forma_financiamiento
@@ -501,22 +478,22 @@ begin
 
   insert into cartera.t_promesa_parametros (
     cuenta, empresa, proyecto, promesa, apartir_de,
-    forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual,
-    forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia,
-    inicial, condiciones_financiamiento, condiciones_enganche, condiciones_mora, version, estado,
+    enganche_condiciones, enganche_monto, enganche_primer, enganche_plazo, enganche_mora,
+    financiamiento_condiciones, financiamiento_forma, financiamiento_monto, financiamiento_plazo,
+    financiamiento_fecha_primera_cuota, financiamiento_tasa_interes,
+    mora_condiciones, mora_forma, mora_tasa_interes, mora_fijo, mora_dias_afectos, mora_dias_gracia,
+    inicial, estado, agrego_usuario, agrego_fecha,
     incluye_capital, incluye_interes, incluye_mora,
-    saldo_capital, saldo_interes, saldo_mora, fecha_primera_cuota, saldos,
-    monto_enganche, primer_enganche, plazo_enganche, mora_enganche,
-    agrego_usuario, usuario_fecha
+    saldo_capital, saldo_interes, saldo_mora, saldos
   ) values (
-    p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha,
-    p_forma_financiamiento, v_fin, p_plazo, p_interes_anual,
-    v_forma_mora, v_interes_mora, v_fijo_mora, v_dias_afectos, v_dias_gracia,
-    0, v_cond_fin, v_cond_eng, v_cond_mora, v_version, 1,
+    p_cuenta, p_empresa, p_proyecto, p_promesa, (p_fecha::timestamp AT TIME ZONE 'UTC'),
+    v_cond_eng, v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche, v_promesa.mora_enganche,
+    v_cond_fin, p_forma_financiamiento, v_fin, p_plazo,
+    case when v_fin > 0 then p_fecha_pago else DATE '1900-01-01' end, p_interes_anual,
+    v_cond_mora, v_forma_mora, v_interes_mora, v_fijo_mora, v_dias_afectos, v_dias_gracia,
+    0, 1, p_usuario, now(),
     p_incluye_capital, p_incluye_interes, p_incluye_mora,
-    v_saldo_capital, v_saldo_interes, v_saldo_mora, case when v_fin > 0 then p_fecha_pago else null end, v_saldos,
-    v_promesa.monto_enganche, v_promesa.primer_enganche, v_promesa.plazo_enganche, v_promesa.mora_enganche,
-    p_usuario, now()
+    v_saldo_capital, v_saldo_interes, v_saldo_mora, v_saldos
   )
   returning * into v_param_row;
 
@@ -740,8 +717,7 @@ begin
     'monto', v_fin,
     'plazo', p_plazo,
     'cuota', v_pmt,
-    'apartir_de', p_fecha,
-    'version', v_version
+    'apartir_de', p_fecha
   );
 
 exception when others then
@@ -783,16 +759,21 @@ SELECT
   pp.proyecto,
   pp.promesa,
   pp.apartir_de,
-  pp.forma_financiamiento,
-  pp.monto_financiamiento,
-  pp.plazo_financiamiento,
-  pp.interes_anual,
-  pp.forma_mora,
-  pp.interes_mora,
-  pp.fijo_mora,
-  pp.dias_afectos,
-  pp.dias_gracia,
-  pp.version,
+  pp.enganche_condiciones,
+  pp.enganche_monto,
+  pp.enganche_primer,
+  pp.enganche_plazo,
+  pp.enganche_mora,
+  pp.financiamiento_forma,
+  pp.financiamiento_monto,
+  pp.financiamiento_plazo,
+  pp.financiamiento_fecha_primera_cuota,
+  pp.financiamiento_tasa_interes,
+  pp.mora_forma,
+  pp.mora_tasa_interes,
+  pp.mora_fijo,
+  pp.mora_dias_afectos,
+  pp.mora_dias_gracia,
   pp.estado,
   pp.incluye_capital,
   pp.incluye_interes,
@@ -800,13 +781,7 @@ SELECT
   pp.saldo_capital,
   pp.saldo_interes,
   pp.saldo_mora,
-  pp.fecha_primera_cuota,
   pp.saldos,
-  pp.condiciones_enganche,
-  pp.monto_enganche,
-  pp.primer_enganche,
-  pp.plazo_enganche,
-  pp.mora_enganche,
   pr.moneda,
   pr.manzana,
   pr.lote,
@@ -833,6 +808,46 @@ WHERE pp.inicial = 0;
 
 REVOKE ALL ON TABLE cartera.v_renegociacion_lista FROM PUBLIC;
 GRANT SELECT ON TABLE cartera.v_renegociacion_lista TO authenticated, service_role;
+
+-- La tabla se reconstruyó: perdió GRANT y las políticas. service_role
+-- ignora RLS, pero sin GRANT el SELECT responde 42501.
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE cartera.t_promesa_parametros TO authenticated;
+GRANT ALL ON TABLE cartera.t_promesa_parametros TO service_role;
+
+ALTER TABLE cartera.t_promesa_parametros ENABLE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE
+  nombre text;
+BEGIN
+  FOR nombre IN
+    SELECT p.polname
+    FROM pg_policy AS p
+    JOIN pg_class AS c ON c.oid = p.polrelid
+    JOIN pg_namespace AS n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'cartera'
+      AND c.relname = 't_promesa_parametros'
+  LOOP
+    EXECUTE format('DROP POLICY %I ON cartera.t_promesa_parametros', nombre);
+  END LOOP;
+END $$;
+
+CREATE POLICY t_promesa_parametros_cuenta_select ON cartera.t_promesa_parametros
+  FOR SELECT TO authenticated
+  USING (cuenta = cartera.fn_cuenta_del_usuario());
+
+CREATE POLICY t_promesa_parametros_menu_insert ON cartera.t_promesa_parametros
+  FOR INSERT TO authenticated
+  WITH CHECK (cuenta = cartera.fn_cuenta_del_usuario() AND cartera.fn_puede('PRE.OPE', 'agregar'));
+
+CREATE POLICY t_promesa_parametros_menu_update ON cartera.t_promesa_parametros
+  FOR UPDATE TO authenticated
+  USING (cuenta = cartera.fn_cuenta_del_usuario() AND cartera.fn_puede('PRE.OPE', 'modificar'))
+  WITH CHECK (cuenta = cartera.fn_cuenta_del_usuario() AND cartera.fn_puede('PRE.OPE', 'modificar'));
+
+CREATE POLICY t_promesa_parametros_menu_delete ON cartera.t_promesa_parametros
+  FOR DELETE TO authenticated
+  USING (cuenta = cartera.fn_cuenta_del_usuario() AND cartera.fn_puede('PRE.OPE', 'eliminar'));
 
 INSERT INTO cartera.t_menu (
   indice, menu_array, nombre, tipo_pantalla, mantenimiento, agregar, modificar, eliminar, consultar
