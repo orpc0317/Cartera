@@ -23,6 +23,7 @@ import {
 import { cn } from '@/lib/utils'
 import { logout, switchCuenta, type Cuenta } from '@/app/actions/auth'
 import { iconoModulo, type MenuModulo } from '@/lib/navigation'
+import { irAlModulo } from '@/lib/modulo-pedido'
 
 function moduloActivo(modulo: MenuModulo, pathname: string, hash: string): boolean {
   if (hash === `#${modulo.id}` && (pathname === '/dashboard/home' || pathname === '/dashboard')) {
@@ -167,14 +168,11 @@ export function AppSidebar({
                 key={modulo.id}
                 href={`/dashboard/home#${modulo.id}`}
                 title={modulo.nombre}
+                data-ir-modulo={modulo.id}
                 onClick={(event) => {
                   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                  const enPantalla = modulo.items.some((item) =>
-                    !!item.href && (pathname === item.href || pathname.startsWith(`${item.href}/`)),
-                  )
-                  if (!enPantalla) return
                   event.preventDefault()
-                  router.push(`/dashboard/home#${modulo.id}`)
+                  irAlModulo(router, modulo.id)
                 }}
               >
                 <div
