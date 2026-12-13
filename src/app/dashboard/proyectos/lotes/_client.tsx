@@ -56,7 +56,7 @@ import type { Empresa, Proyecto, Fase, Manzana, Lote, LoteForm, Moneda, Proyecto
 import { ViewField, LockedField } from '@/components/ui/view-field'
 import { SegmentCard } from '@/components/ui/segment-card'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, FOCO_LINEA } from '@/lib/modal-look'
 
 // --- Constantes ---
 
@@ -243,6 +243,7 @@ export function LotesClient({
   const esAlta = isEditing && !viewTarget
   const wizard = useWizardNav(PASOS_GENERAL, activeTab, setActiveTab, esAlta)
   const [deleteTarget, setDeleteTarget] = useState<Lote | null>(null)
+  const [eliminarComentario, setEliminarComentario] = useState('')
   const [auditTarget, setAuditTarget] = useState<Lote | null>(null)
   const [form, setForm] = useState<LoteForm>(EMPTY_FORM)
   const [valorStr, setValorStr] = useState('')
@@ -607,12 +608,13 @@ export function LotesClient({
   // --- Eliminar ---
 
   function handleDelete() {
-    if (!deleteTarget) return
+    if (!deleteTarget || !eliminarComentario.trim()) return
     startTransition(async () => {
-      const res = await deleteLote(deleteTarget.empresa, deleteTarget.proyecto, deleteTarget.fase, deleteTarget.manzana, deleteTarget.codigo)
+      const res = await deleteLote(deleteTarget.empresa, deleteTarget.proyecto, deleteTarget.fase, deleteTarget.manzana, deleteTarget.codigo, eliminarComentario, deleteTarget.modifico_fecha)
       if (res.error) { toast.error(res.error); return }
       toast.success('Lote eliminado.')
       setDeleteTarget(null)
+      setEliminarComentario('')
       router.refresh()
     })
   }
@@ -898,15 +900,12 @@ export function LotesClient({
     <div className={LIST_SHELL}>
 
       {/* -- Header -- */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-rose-100 p-2.5">
             <MapPin className="h-5 w-5 text-rose-600" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Lotes</h1>
-            <p className="text-sm text-muted-foreground">Administra los lotes dentro de las manzanas de cada proyecto</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Lotes</h1>
         </div>
         {puedeAgregar && (
           <Button onClick={openCreate} className="gap-2 bg-rose-600 hover:bg-rose-700 text-white">
@@ -1217,7 +1216,7 @@ export function LotesClient({
       </Dialog>
 
       {/* Dialog eliminar */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) { setDeleteTarget(null); setEliminarComentario('') } }}>
         <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
           <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar lote?</AlertDialogTitle>
@@ -1227,6 +1226,22 @@ export function LotesClient({
             >
               <div>
                 El lote <strong className="font-semibold text-foreground">{deleteTarget?.codigo}</strong> se eliminará.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="eliminar-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="eliminar-comentario"
+                  value={eliminarComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setEliminarComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la eliminacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1238,7 +1253,7 @@ export function LotesClient({
               variant="ghost"
               size="sm"
               onClick={handleDelete}
-              disabled={isPending}
+              disabled={isPending || !eliminarComentario.trim()}
               className={CLASE_BOTON_PELIGRO}
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}

@@ -84,6 +84,7 @@ async function eliminarSerie(page: Page, serie: string) {
   const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: serie, exact: true }) })
   await dialog.getByRole('button', { name: 'Eliminar' }).click()
   const aviso = page.getByRole('alertdialog').filter({ hasText: 'Eliminar serie de recibos' })
+  await aviso.getByPlaceholder('Motivo de la eliminacion').fill('PRUEBA')
   await aviso.getByRole('button', { name: 'Eliminar' }).click()
   await expect(aviso).toBeHidden()
   const ok = page.getByText('Serie eliminada.')

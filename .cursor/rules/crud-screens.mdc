@@ -83,7 +83,7 @@ La firma de `<SelectValue>` y la excepción en la que `codigo` ya es el texto vi
 
 ## Diálogo de baja
 
-El JSX está en `.cursor/skills/crud-screen/references/modal.md` § K y el contrato visual en `.cursor/rules/ui-conventions.mdc` (Confirmación de Anular y Eliminar). `AlertDialogDescription` usa `render={<div />}` y no `asChild`. El detalle está en `.cursor/rules/base-ui-gotchas.mdc`. Eliminar vive en el pie del modal, no en la fila, y solo si `puedeEliminar`. La ventana y el botón del pie usan `CLASE_BOTON_PELIGRO`. El confirmar lleva icono (`Trash2` o `Ban`) sobre `FONDO_MODAL`.
+El JSX está en `.cursor/skills/crud-screen/references/modal.md` § K y el contrato visual en `.cursor/rules/ui-conventions.mdc` (Confirmación de Anular y Eliminar). `AlertDialogDescription` usa `render={<div />}` y no `asChild`. El detalle está en `.cursor/rules/base-ui-gotchas.mdc`. Eliminar vive en el pie del modal, no en la fila, y solo si `puedeEliminar`. La confirmación incluye `Comentario` obligatorio y la acción manda `modifico_fecha` del registro abierto. La ventana y el botón del pie usan `CLASE_BOTON_PELIGRO`. El confirmar lleva icono (`Trash2` o `Ban`) sobre `FONDO_MODAL`.
 
 ---
 

@@ -55,7 +55,7 @@ import { useCampoInvalido } from '@/lib/campo-invalido'
 import { ViewField } from '@/components/ui/view-field'
 import { SegmentCard } from '@/components/ui/segment-card'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, FOCO_LINEA } from '@/lib/modal-look'
 
 // ─── Constants ────────────────────────────────────────────────────────────
 
@@ -223,6 +223,7 @@ export function SeriesRecibosClient({
   const esAlta = isEditing && !viewTarget
   const wizard = useWizardNav(PASOS_GENERAL, activeTab, setActiveTab, esAlta)
   const [deleteTarget, setDeleteTarget] = useState<SerieRecibo | null>(null)
+  const [eliminarComentario, setEliminarComentario] = useState('')
   const [auditTarget, setAuditTarget]   = useState<SerieRecibo | null>(null)
   const [form, setForm]                 = useState<SerieReciboForm>(EMPTY_FORM)
   const [colFilters, setColFilters]     = useState<ColFilters>({})
@@ -497,12 +498,13 @@ export function SeriesRecibosClient({
   }
 
   function handleDelete() {
-    if (!deleteTarget) return
+    if (!deleteTarget || !eliminarComentario.trim()) return
     startTransition(async () => {
-      const result = await deleteSerieRecibo(deleteTarget.empresa, deleteTarget.proyecto, deleteTarget.serie)
+      const result = await deleteSerieRecibo(deleteTarget.empresa, deleteTarget.proyecto, deleteTarget.serie, eliminarComentario, deleteTarget.modifico_fecha)
       if (result.error) toast.error(result.error)
       else { toast.success('Serie eliminada.'); router.refresh() }
       setDeleteTarget(null)
+      setEliminarComentario('')
     })
   }
 
@@ -674,15 +676,12 @@ export function SeriesRecibosClient({
     <div className={LIST_SHELL}>
 
       {/* Header */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-green-100 p-2.5">
             <Receipt className="h-5 w-5 text-green-700" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Series de Recibos</h1>
-            <p className="text-sm text-muted-foreground">Catalogo de series de recibos por proyecto</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Series de Recibos</h1>
         </div>
         {puedeAgregar && (
           <Button onClick={openCreate} className="gap-2" disabled={proyectos.length === 0}>
@@ -905,7 +904,7 @@ export function SeriesRecibosClient({
       </Dialog>
 
       {/* Delete */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) { setDeleteTarget(null); setEliminarComentario('') } }}>
         <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
           <AlertDialogHeader className="w-full">
             <AlertDialogTitle>¿Eliminar serie de recibos?</AlertDialogTitle>
@@ -915,6 +914,22 @@ export function SeriesRecibosClient({
             >
               <div>
                 La serie <strong className="font-semibold text-foreground">{deleteTarget?.serie}</strong> se eliminará.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="eliminar-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="eliminar-comentario"
+                  value={eliminarComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setEliminarComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la eliminacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -926,7 +941,7 @@ export function SeriesRecibosClient({
               variant="ghost"
               size="sm"
               onClick={handleDelete}
-              disabled={isPending}
+              disabled={isPending || !eliminarComentario.trim()}
               className={CLASE_BOTON_PELIGRO}
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}

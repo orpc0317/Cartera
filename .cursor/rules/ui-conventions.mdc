@@ -166,7 +166,7 @@ Toda ventana que confirma Anular, Eliminar o Desistir copia el diálogo de Trans
 - Fondo `FONDO_MODAL` (`sm:max-w-md`). Pie y caja de texto con `FRANJA_BLANCA`.
 - Título `¿Eliminar {entidad}?`, `¿Anular {entidad}?` o `¿Desistir {entidad}?`.
 - Una oración. Los datos del registro van en `<strong className="font-semibold text-foreground">`. Eliminar cierra con `se eliminará.` Anular y Desistir cierran con `cambiará a estado` y el estado destino en strong.
-- Si Anular pide motivo, el campo `Comentario` (obligatorio, mayúsculas, sin tildes, 255) va dentro de esa caja. El textarea lleva `text-foreground` para que lo escrito no herede el gris de la descripción. El confirmar queda deshabilitado mientras está vacío.
+- Eliminar siempre pide `Comentario` (obligatorio, mayúsculas, sin tildes, 255) dentro de esa caja. Anular lo pide cuando el flujo exige motivo. El textarea lleva `text-foreground` para que lo escrito no herede el gris de la descripción. Placeholder de Eliminar: `Motivo de la eliminacion`. El confirmar queda deshabilitado mientras está vacío.
 - Cancelar: `variant="ghost" size="sm"`, icono `X`, `CLASE_BOTON_MODAL`.
 - Confirmar: `variant="ghost" size="sm"`, `CLASE_BOTON_PELIGRO`, icono `Trash2` (Eliminar) o `Ban` (Anular, Desistir). Mientras corre: `Eliminando…`, `Anulando…` o `Desistiendo…`.
 - `AlertDialogDescription` usa `render={<div />}`. No se anida `<p>`.

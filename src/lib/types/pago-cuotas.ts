@@ -34,10 +34,10 @@ export type CuotaPendiente = {
   otros:       CuotaOtroSaldo[]
   saldo_mora:  number   // mora - mora_pagado
   saldo_total: number   // saldo_cuota + suma(otros) + saldo_mora
-  // Control de concurrencia optimista (t_plan_pago.fecha_modifico) — se carga
+  // Control de concurrencia optimista (t_plan_pago.modifico_fecha) — se carga
   // de forma invisible junto con la cuota y viaja con el pago al grabar el
   // recibo; nunca se muestra en la UI.
-  fecha_modifico: string
+  modifico_fecha: string
 }
 
 export type PlanPagoPendiente = {
@@ -70,10 +70,10 @@ export type RegistrarPagoCuotasPayload = {
   cliente_nombre:     string
   // Set completo de cuotas pendientes que la pantalla tenia cargadas al
   // momento de grabar — usado para la validacion de concurrencia optimista
-  // (fecha_modifico) de TODO el Plan de Pagos, no solo de las cuotas afectadas.
+  // (modifico_fecha) de TODO el Plan de Pagos, no solo de las cuotas afectadas.
   cuotas: Array<{
     tipo_cuota:     number
     cuota:          number
-    fecha_modifico: string
+    modifico_fecha: string
   }>
 }

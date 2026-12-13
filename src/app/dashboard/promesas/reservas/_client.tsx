@@ -1621,15 +1621,12 @@ export function ReservasClient({
     <div className={LIST_SHELL}>
 
       {/* ── Header ── */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-teal-100 p-2.5">
             <ClipboardList className="h-5 w-5 text-teal-700" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Reservas</h1>
-            <p className="text-sm text-muted-foreground">Registro de reservas de lotes por proyecto</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Reservas</h1>
         </div>
         {puedeAgregar && (
           <div className="flex flex-col items-end gap-1">

@@ -25,8 +25,6 @@ export type ActionState = { error: string } | null
 
 const MAX_INTENTOS_FALLIDOS = 5   // intentos fallidos antes de lockout temporal
 const VENTANA_LOCKOUT_MIN   = 15  // ventana de tiempo para contar intentos (minutos)
-const UMBRAL_ALERTA         = 10  // intentos fallidos en VENTANA_ALERTA_MIN → genera alerta
-const VENTANA_ALERTA_MIN    = 60  // ventana de tiempo para alerta (minutos)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers privados
@@ -122,51 +120,32 @@ async function registrarIntento(
   exitoso: boolean
 ): Promise<void> {
   const admin = createAdminClient()
-
   const ipGuardada = ipDeLockout(ip) ?? ip
-  await admin.schema('cartera').from('t_login_attempt').insert({
-    email,
-    ip: ipGuardada,
-    exitoso,
+  const { data, error } = await admin.schema('cartera').rpc('fn_registrar_intento_login', {
+    p_email: email,
+    p_ip: ipGuardada,
+    p_exitoso: exitoso,
+    p_contar_ip: ipDeLockout(ipGuardada) !== null,
   })
-
-  // Housekeeping: eliminar registros con más de 7 días
-  const limite7d = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString()
-  await admin.schema('cartera').from('t_login_attempt').delete().lt('fecha', limite7d)
-
-  if (!exitoso) {
-    const desde = new Date(Date.now() - VENTANA_ALERTA_MIN * 60_000).toISOString()
-    await alertarSiUmbral(admin, email, ipGuardada, 'email', email, desde)
-    if (ipDeLockout(ipGuardada)) {
-      await alertarSiUmbral(admin, email, ipGuardada, 'ip', ipGuardada, desde)
-    }
+  if (error) {
+    console.error('[SECURITY] No se pudo registrar el intento de login.', error.message)
+    return
   }
-}
-
-async function alertarSiUmbral(
-  admin: ReturnType<typeof createAdminClient>,
-  email: string,
-  ip: string,
-  columna: 'email' | 'ip',
-  valor: string,
-  desde: string,
-): Promise<void> {
-  const count = await contarFallos(columna, valor, desde)
-  if (count < UMBRAL_ALERTA || count % UMBRAL_ALERTA !== 0) return
-
-  const registroId = columna === 'email' ? { email } : { ip }
-  await admin.schema('cartera').from('t_audit_log').insert({
-    tabla: 'auth',
-    operacion: 'SECURITY_ALERT',
-    cuenta: null,
-    registro_id: registroId,
-    datos_antes: null,
-    datos_despues: { ip, intentos_en_ventana: count },
-    usuario_email: email,
-  })
-  console.error(
-    `[SECURITY] Alerta: ${count} intentos fallidos por ${columna} en ${VENTANA_ALERTA_MIN} minutos (IP: ${ip})`
-  )
+  const result = data as {
+    ok?: boolean
+    error?: string
+    ventana_minutos?: number
+    alertas?: { columna: string; intentos: number }[]
+  } | null
+  if (!result?.ok) {
+    console.error('[SECURITY] No se pudo registrar el intento de login.', result?.error)
+    return
+  }
+  for (const alerta of result.alertas ?? []) {
+    console.error(
+      `[SECURITY] Alerta: ${alerta.intentos} intentos fallidos por ${alerta.columna} en ${result.ventana_minutos ?? 60} minutos (IP: ${ipGuardada})`
+    )
+  }
 }
 
 async function verificarTurnstile(token: string): Promise<boolean> {

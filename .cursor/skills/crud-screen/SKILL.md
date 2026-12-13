@@ -1,6 +1,6 @@
 ---
 name: crud-screen
-description: 'Build a complete catalog CRUD screen for the Cartera ERP project. USE FOR: a new catalog CRUD (list, modal, create, update, delete) with Clientes as the required first reference; implementing create/read/update/delete from a request or a prompts/crud-*.md spec. Covers: Clientes structure, the main grid as one read of cartera.v_*_lista, getCuentaActiva, requirePermiso, writeAudit, optimistic concurrency with modifico_fecha, re-read of the open record on Ver (obtener* + useRegistroVer), permission-gated UI, campo con error al grabar, and the Playwright file in test/definidas. DO NOT USE FOR: pagos, depósitos, promesas, KPI dashboards, or schema migrations. Do not edit the spec after building or updating the screen.'
+description: 'Build a complete catalog CRUD screen for the Cartera ERP project. USE FOR: a new catalog CRUD (list, modal, create, update, delete) with Clientes as the required first reference; implementing create/read/update/delete from a request or a prompts/crud-*.md spec. Covers: Clientes structure, the main grid as one read of cartera.v_*_lista, getCuentaActiva, requirePermiso, fn_agregar, fn_actualizar, fn_eliminar, optimistic concurrency with modifico_fecha, re-read of the open record on Ver (obtener* + useRegistroVer), permission-gated UI, campo con error al grabar, and the Playwright file in test/definidas. DO NOT USE FOR: pagos, depósitos, promesas, KPI dashboards, or schema migrations. Do not edit the spec after building or updating the screen.'
 ---
 
 # CRUD Screen Builder
@@ -31,7 +31,7 @@ Before writing a new catalog CRUD, read these files:
 
 Follow that structure: list, modal, create, update, delete. Do not move `Cliente` out of `proyectos.ts`.
 
-The list fills the free height of the screen. Vertical and horizontal scroll stay inside the table, and the column titles stay fixed. Copy that from Clientes and from `.cursor/rules/data-tables.mdc`: `LIST_SHELL`, `LIST_SCROLLPORT`, `<Table scrollable={false}>`, and the `LIST_HEAD*` classes in `src/lib/list-table.ts`. Do not give the page the scroll, and do not pin headers of tables that live inside a modal.
+The list fills the free height under the menu tabs. Vertical and horizontal scroll stay inside the table, and the column titles stay fixed. Copy that from Clientes and from `.cursor/rules/data-tables.mdc`: `LIST_SHELL`, `LIST_SCROLLPORT`, `<Table scrollable={false}>`, and the `LIST_HEAD*` classes in `src/lib/list-table.ts`. Do not give the page the scroll, and do not pin headers of tables that live inside a modal. The screen does not replace the menu: `.cursor/rules/pantalla-en-menu.mdc`. The modal title is unchanged.
 
 Table, fields, route, permission, and relations come from the request or from a new spec. They do not come from copying Clientes' columns.
 
@@ -124,8 +124,8 @@ Create `src/app/actions/<entity>.ts`. Required exports:
 |----------|-------------|
 | `getEntities()` | One read of `cartera.v_<entidad>_lista` for the grid, scoped with `restringirProyecto`. See below |
 | `obtenerEntity(...pk)` | Re-read one row when Ver opens. `requirePermiso(..., 'consultar')` first, then `getCuentaActiva`, then one row with reference names. See `server-actions.mdc` |
-| `createEntity(form: EntityForm)` | Insert with audit fields |
-| `updateEntity(pk, form, lastModified?)` | Update with optimistic concurrency and return `{ row }` |
+| `createEntity(form: EntityForm)` | Alta vía `fn_agregar_*`. La función graba la fila y el historial |
+| `updateEntity(pk, form, lastModified?)` | Cambio vía `fn_actualizar_*`. La función graba la fila, el lock y el historial, y devuelve `{ row }` |
 | `deleteEntity(pk)` | Hard delete |
 | `getRelation()` | One per FK in RELACIONES; call the existing action from `page.tsx` if it already exists — do not re-export values from a `"use server"` file |
 
@@ -134,8 +134,8 @@ Rules (from `.cursor/rules/server-actions.mdc`):
 - Import `getCuentaActiva` and `requirePermiso` from `@/app/actions/permisos`. Never redeclare `getCuentaActiva`.
 - Every write (`create*`, `update*`, `delete*`, `upload*`): `requirePermiso(...)` is the first instruction. If it returns `{ error }`, return that immediately.
 - Then `const cuenta = await getCuentaActiva(); if (!cuenta) return { error: 'Sesión no válida.' }`
-- `updateEntity` must use `modifico_fecha` for optimistic concurrency and return `{ row: data[0] }` — see the rule for the exact query pattern. The client puts that row back into `viewTarget`.
-- Call `writeAudit(...)` after every successful mutation (import from `src/app/actions/audit.ts`)
+- `updateEntity` llama `fn_actualizar_*` con `createAdminClient()`. No hace `.update()` ni `writeAudit`: el historial y el lock de `modifico_fecha` quedan en la función. Devuelve `{ row }` y el cliente lo pone en `viewTarget`.
+- Alta llama `fn_agregar_*` con `createAdminClient()`. No hace `.insert()` ni `writeAudit`: el historial queda en la función. Baja llama `fn_eliminar_*`.
 - Do not re-export values from a `"use server"` file. In `page.tsx`, import FK helpers from their source action file.
 
 `getEntities()` reads `v_<entidad>_lista`, not the base table. Add that view to `scripts/vistas_listas.sql` in the same change: named columns, no `SELECT *`, `security_invoker = true`, `GRANT SELECT` to `authenticated` and `service_role`, `INNER JOIN` to empresa and proyecto when those columns are part of the key, and `LEFT JOIN` for the other names. A code `0` means unassigned: that join requires the code to be greater than `0`. The view does not filter `t_usuario_proyecto`. `restringirProyecto` does that in the action. The full pattern is in `.cursor/rules/server-actions.mdc` under "Listas principales".
@@ -232,7 +232,7 @@ Follow `.cursor/rules/crud-screens.mdc` § Campo con error al grabar. Copy the w
 #### AlertDialog
 
 - [ ] **`<AlertDialogDescription>` uses `render={<div />}`** when its content includes block-level elements — never `asChild` (Base UI does not support it). Never nest `<p>` inside it; use `<div>` to avoid hydration errors.
-- [ ] **Anular, Eliminar y Desistir** copian `references/modal.md` § K: `FONDO_MODAL`, caja `FRANJA_BLANCA`, oración con datos en strong, Cancelar con `X` y confirmar con `CLASE_BOTON_PELIGRO`. En una transacción, la escritura de Anular y Eliminar va en una función. La regla está en `.cursor/rules/server-actions.mdc`.
+- [ ] **Anular, Eliminar y Desistir** copian `references/modal.md` § K: `FONDO_MODAL`, caja `FRANJA_BLANCA`, oración con datos en strong, Cancelar con `X` y confirmar con `CLASE_BOTON_PELIGRO`. Eliminar incluye `Comentario` obligatorio. La baja llama `fn_eliminar_*` y manda `modifico_fecha`. En una transacción, la escritura de Anular y Eliminar va en una función. La regla está en `.cursor/rules/server-actions.mdc`.
 
 #### Table & Export
 
@@ -339,7 +339,7 @@ Run these before reporting the screen finished.
 
 - [ ] `npx tsc --noEmit` if any TypeScript or TSX file was touched
 - [ ] `npx eslint` on the touched files
-- [ ] Writes call `requirePermiso` as the first instruction, then `getCuentaActiva`, then `writeAudit` after success. A coded field (hardcoded catalog or foreign key) is registered in `src/lib/audit-codigos.ts` so Historial shows its name. See `references/modal.md` § AF, "Nombres de los códigos".
+- [ ] Writes call `requirePermiso` as the first instruction, then `getCuentaActiva`. Alta llama `fn_agregar_*`: el historial queda dentro de la función. Cambio llama `fn_actualizar_*`: el historial y el lock de `modifico_fecha` quedan dentro de la función, y la acción devuelve `{ row }`. Eliminar llama `fn_eliminar_*`: el historial queda dentro de la función, con el comentario, y compara `modifico_fecha`. A coded field (hardcoded catalog or foreign key) is registered in `src/lib/audit-codigos.ts` so Historial shows its name. See `references/modal.md` § AF, "Nombres de los códigos".
 - [ ] JSX comments are closed (`{/* ... */}`)
 - [ ] `src/lib/types/<entity>.ts` created with `Entity` and `EntityForm`
 - [ ] `src/app/actions/<entity>.ts` created; all functions exported

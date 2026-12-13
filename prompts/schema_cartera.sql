@@ -142,7 +142,7 @@ CREATE TABLE IF NOT EXISTS cartera.t_cuenta (
   name                varchar(100)  NOT NULL,
   correo              varchar(100)  NOT NULL,
   activo              smallint      NOT NULL DEFAULT 0,
-  fecha_agrego        timestamptz   NOT NULL DEFAULT '1900-01-01 00:00:00+00',
+  agrego_fecha        timestamptz   NOT NULL DEFAULT '1900-01-01 00:00:00+00',
   PRIMARY KEY (id)
 );
 
@@ -310,10 +310,10 @@ CREATE TABLE IF NOT EXISTS cartera.t_factura (
   anular_gface              smallint      NOT NULL DEFAULT 0,
   anulada_nc                smallint      NOT NULL DEFAULT 0,
   estado                    smallint      NOT NULL DEFAULT 0,
-  usuario_agrego            uuid          NOT NULL,
-  fecha_agrego              timestamptz   NOT NULL DEFAULT now(),
-  usuario_modifico          uuid          NOT NULL,
-  fecha_modifico            timestamptz   NOT NULL DEFAULT now(),
+  agrego_usuario            uuid          NOT NULL,
+  agrego_fecha              timestamptz   NOT NULL DEFAULT now(),
+  modifico_usuario          uuid          NOT NULL,
+  modifico_fecha            timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (empresa, proyecto, serie, factura)
 );
 
@@ -522,8 +522,8 @@ CREATE TABLE IF NOT EXISTS cartera.t_parametros_promesa (
   condiciones_mora          smallint      NOT NULL DEFAULT 0,
   version                   integer       NOT NULL DEFAULT 0,
   estado                    smallint      NOT NULL DEFAULT 0,
-  usuario_agrego            uuid          NOT NULL,
-  fecha_agrego              timestamptz   NOT NULL DEFAULT now(),
+  agrego_usuario            uuid          NOT NULL,
+  agrego_fecha              timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (empresa, proyecto, promesa, version)
 );
 
@@ -557,6 +557,7 @@ CREATE TABLE IF NOT EXISTS cartera.t_plan_pago (
   mora_pagado         numeric(18,2) NOT NULL DEFAULT 0,
   otros               numeric(18,2) NOT NULL DEFAULT 0,
   estado              smallint      NOT NULL DEFAULT 0,
+  modifico_fecha      timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (empresa, proyecto, promesa, tipo_cuota, cuota)
 );
 
@@ -762,10 +763,10 @@ CREATE TABLE IF NOT EXISTS cartera.t_servicio (
   unidad_medida       varchar(5)    NOT NULL,
   tipo_item           smallint      NOT NULL DEFAULT 0,
   activo              smallint      NOT NULL DEFAULT 0,
-  usuario_agrego      uuid          NOT NULL,
-  fecha_agrego        timestamptz   NOT NULL DEFAULT now(),
-  usuario_modifico    uuid          NOT NULL,
-  fecha_modifico      timestamptz   NOT NULL DEFAULT now(),
+  agrego_usuario      uuid          NOT NULL,
+  agrego_fecha        timestamptz   NOT NULL DEFAULT now(),
+  modifico_usuario    uuid          NOT NULL,
+  modifico_fecha      timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (empresa, proyecto, codigo)
 );
 
@@ -835,10 +836,10 @@ CREATE TABLE IF NOT EXISTS cartera.t_transaccion_bancaria (
   cuenta_transferencia      integer       NOT NULL DEFAULT 0,
   transaccion_transferencia varchar(11)   NULL,
   estado                    smallint      NOT NULL DEFAULT 0,
-  usuario_agrego            uuid          NOT NULL,
-  fecha_agrego              timestamptz   NOT NULL DEFAULT now(),
-  usuario_modifico          uuid          NOT NULL,
-  fecha_modifico            timestamptz   NOT NULL DEFAULT now(),
+  agrego_usuario            uuid          NOT NULL,
+  agrego_fecha              timestamptz   NOT NULL DEFAULT now(),
+  modifico_usuario          uuid          NOT NULL,
+  modifico_fecha            timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (cuenta, empresa, proyecto, cuenta_bancaria, numero_transaccion)
 );
 
@@ -899,12 +900,14 @@ CREATE TABLE IF NOT EXISTS cartera.t_vendedor (
 --   no tiene filas en t_menu_usuario.
 -- * La secuencia t_audit_log_id_seq debe existir antes del CREATE TABLE.
 -- * t_audit_log.operacion puede ser 'INSERT'|'UPDATE'|'DELETE'|'SECURITY_ALERT'.
---   Los registros SECURITY_ALERT los genera auth.ts cuando hay >=10 intentos
---   fallidos de login en 60 minutos para el mismo email.
+--   SECURITY_ALERT lo graba cartera.fn_registrar_intento_login al llegar a
+--   10, 20, 30… fallos en 60 minutos, por correo y por IP válida.
 -- * t_login_attempt: registra cada intento de login (exitoso o fallido).
 --   El lockout se activa con 5 fallos en 15 minutos, por email y por IP válida.
---   Se auto-purga entradas con más de 7 días en cada intento.
---   service_role necesita SELECT, INSERT y DELETE. Ver scripts/login_attempt_acceso.sql.
+--   El intento, la purga de más de 7 días y la alerta van en
+--   cartera.fn_registrar_intento_login. Ver scripts/fn_registrar_intento_login.sql.
+--   El conteo del lockout lee la tabla. service_role necesita SELECT.
+--   Ver scripts/login_attempt_acceso.sql.
 -- * cartera_cuentas_usuario_by_id (RPC pública): REVOKE EXECUTE FROM anon.
 --   Solo authenticated y service_role pueden invocarla.
 -- * La función cartera.fn_genera_cuentaid() debe existir antes del

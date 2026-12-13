@@ -194,10 +194,10 @@ Estado: `const [deleteTarget, setDeleteTarget] = useState<<Entity> | null>(null)
 
 La descripción es una sola oración. Los datos que identifican el registro van en `<strong className="font-semibold text-foreground">`. Eliminar termina en `se eliminará.` Anular y Desistir terminan en `cambiará a estado` y el estado destino también va en strong.
 
-Si Anular exige motivo, el campo va dentro de la misma caja, debajo de la oración. El label es `Comentario` con `<RequiredMark />`. El textarea lleva `text-foreground`: la descripción pinta el resto en gris y, sin esa clase, lo escrito se ve como si no se pudiera editar. El texto se guarda en mayúsculas y sin tildes, con tope de 255. El botón Anular queda deshabilitado mientras el comentario está vacío. Placeholder: `Motivo de la anulacion`.
+Eliminar siempre pide comentario, dentro de la misma caja, debajo de la oración. Anular lo pide cuando el flujo exige motivo. El label es `Comentario` con `<RequiredMark />`. El textarea lleva `text-foreground`: la descripción pinta el resto en gris y, sin esa clase, lo escrito se ve como si no se pudiera editar. El texto se guarda en mayúsculas y sin tildes, con tope de 255. El confirmar queda deshabilitado mientras el comentario está vacío. Placeholder de Eliminar: `Motivo de la eliminacion`. Placeholder de Anular: `Motivo de la anulacion`. La acción manda ese texto y, si la tabla lo tiene, `modifico_fecha` del registro abierto. La baja llama `fn_eliminar_*`.
 
 ```tsx
-<AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
+<AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open) { setDeleteTarget(null); setEliminarComentario('') } }}>
   <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
     <AlertDialogHeader className="w-full">
       <AlertDialogTitle>¿Eliminar <entidad>?</AlertDialogTitle>
@@ -207,6 +207,22 @@ Si Anular exige motivo, el campo va dentro de la misma caja, debajo de la oraci�
       >
         <div>
           La <entidad> <strong className="font-semibold text-foreground">{deleteTarget?.<nombre>}</strong> se eliminará.
+        </div>
+        <div className="mt-3 grid gap-1">
+          <Label htmlFor="eliminar-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+          <textarea
+            id="eliminar-comentario"
+            value={eliminarComentario}
+            maxLength={255}
+            rows={3}
+            onChange={(e) => {
+              const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+              setEliminarComentario(limpio.slice(0, 255))
+            }}
+            placeholder="Motivo de la eliminacion"
+            className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+            style={{ fontSize: 'var(--ui-input)' }}
+          />
         </div>
       </AlertDialogDescription>
     </AlertDialogHeader>
@@ -218,7 +234,7 @@ Si Anular exige motivo, el campo va dentro de la misma caja, debajo de la oraci�
         variant="ghost"
         size="sm"
         onClick={handleDelete}
-        disabled={isPending}
+        disabled={isPending || !eliminarComentario.trim()}
         className={CLASE_BOTON_PELIGRO}
       >
         <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
@@ -228,7 +244,7 @@ Si Anular exige motivo, el campo va dentro de la misma caja, debajo de la oraci�
 </AlertDialog>
 ```
 
-Anular usa el mismo cascarón. El icono del confirmar es `Ban` y el texto pendiente es `Anulando…`. Desistir usa `Ban` y `Desistiendo…`. El título lleva signos de interrogación: `¿Anular <entidad>?`.
+`handleDelete` no corre si el comentario está vacío. Manda el comentario y `deleteTarget.modifico_fecha` a `delete*`. Anular usa el mismo cascarón. El icono del confirmar es `Ban` y el texto pendiente es `Anulando…`. Desistir usa `Ban` y `Desistiendo…`. El título lleva signos de interrogación: `¿Anular <entidad>?`. Desistir no pide comentario.
 
 La escritura de Anular y de Eliminar de una transacción no usa `.update()` ni `.delete()` en la acción. Va en una función de Supabase, con el lock y el historial dentro. La regla está en `.cursor/rules/server-actions.mdc`, sección "Anular y Eliminar de una transacción".
 
@@ -400,9 +416,7 @@ ver § R. Pantalla de referencia: `promesas/promesas/_client.tsx`.
 
 Mostrar en **todas** las pantallas CRUD. Permite ver el historial completo de INSERT/UPDATE/DELETE de un registro.
 
-> **Requisito del lado del servidor:** este botón solo funciona si la Server Action que crea/edita/elimina
-> el registro llama a `writeAudit` — ver la regla obligatoria en `.cursor/rules/server-actions.mdc § writeAudit`
-> (incluye el caso de creación vía función RPC `SECURITY DEFINER`, donde este paso se escapa fácil).
+> **Requisito del lado del servidor:** el alta graba el historial dentro de `fn_agregar_*`, el cambio dentro de `fn_actualizar_*` y la baja dentro de `fn_eliminar_*`. El detalle está en `.cursor/rules/server-actions.mdc`.
 
 ### Import
 
@@ -444,7 +458,7 @@ Agregar **antes** del `</div>` de cierre del componente, después del AlertDialo
 
 ### Campo `registroId` según jerarquía de la entidad
 
-Debe coincidir **exactamente** con lo que `writeAudit` almacena en la action de la entidad.
+Debe coincidir **exactamente** con el `registro_id` que guarda el historial de esa entidad.
 
 | Entidad | `registroId` |
 |---------|-------------|

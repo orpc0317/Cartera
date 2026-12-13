@@ -192,7 +192,7 @@ begin
     forma_financiamiento, monto_financiamiento, plazo_financiamiento, interes_anual,
     forma_mora, interes_mora, fijo_mora, dias_afectos, dias_gracia,
     inicial, condiciones_financiamiento, condiciones_mora, version, estado,
-    usuario_agrego, fecha_agrego
+    agrego_usuario, agrego_fecha
   ) values (
     p_cuenta, p_empresa, p_proyecto, v_promesa_row.numero, p_fecha,
     p_forma_financiamiento, p_monto_financiamiento, p_plazo_financiamiento, p_interes_anual,
