@@ -449,7 +449,7 @@ function claveManzana(fase: number, codigo: string) {
 }
 
 function textoFiltro(value: string) {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim()
 }
 
 /** Mapea ReservaRow (BD) al tipo local Reserva */
@@ -870,11 +870,12 @@ export function ReservasClient({
   }
 
   function soltarLoteFueraDeFiltro(fase: number, manzana: string, texto: string) {
+    const criterio = texto.trim()
     setForm((prev) => {
       if (!prev.lote) return prev
       if (fase && prev.fase !== fase) return { ...prev, fase: 0, manzana: '', lote: '', moneda: '' }
       if (manzana && claveManzana(prev.fase, prev.manzana) !== manzana) return { ...prev, fase: 0, manzana: '', lote: '', moneda: '' }
-      if (texto && !prev.lote.toUpperCase().includes(texto)) return { ...prev, fase: 0, manzana: '', lote: '', moneda: '' }
+      if (criterio && !prev.lote.toUpperCase().includes(criterio)) return { ...prev, fase: 0, manzana: '', lote: '', moneda: '' }
       return prev
     })
   }
