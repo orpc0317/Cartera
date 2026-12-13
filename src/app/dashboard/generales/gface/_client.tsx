@@ -781,15 +781,12 @@ export function GfaceClient({
     <div className={LIST_SHELL}>
 
       {/* -- Header -- */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-gray-100 p-2.5">
             <ShieldCheck className="h-5 w-5 text-gray-600" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">GFACE</h1>
-            <p className="text-sm text-muted-foreground">Administra el catalogo de certificadores de documentos electronicos</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">GFACE</h1>
         </div>
         <Button
           onClick={openCreate}

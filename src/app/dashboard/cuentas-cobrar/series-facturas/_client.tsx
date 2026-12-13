@@ -721,15 +721,12 @@ export function SeriesFacturasClient({
 
   return (
     <div className={LIST_SHELL}>
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-neutral-100 p-2.5">
             <FileSpreadsheet className="h-5 w-5 text-neutral-600" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Serie Facturas</h1>
-            <p className="text-sm text-muted-foreground">Catalogo de series de facturas por proyecto</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Serie Facturas</h1>
         </div>
         {puedeAgregar && (
           <Button onClick={openCreate} className="gap-2 bg-neutral-600 text-white hover:bg-neutral-700" disabled={proyectos.length === 0}>

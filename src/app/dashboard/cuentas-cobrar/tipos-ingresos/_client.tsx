@@ -1035,15 +1035,12 @@ export function TiposIngresosClient({
     <div className={LIST_SHELL}>
 
       {/* ── Header ── */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-yellow-100 p-2.5">
             <Tags className="h-5 w-5 text-yellow-600" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Tipos Ingresos</h1>
-            <p className="text-sm text-muted-foreground">Catalogo de tipos de ingresos por proyecto</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Tipos Ingresos</h1>
         </div>
         {puedeAgregar && (
           <Button

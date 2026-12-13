@@ -68,21 +68,15 @@ export default async function KpisPage() {
   ]
 
   return (
-    <div className="flex flex-col gap-8 p-6 md:p-8">
+    <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto px-6 pb-6 md:px-8 md:pb-8">
       {/* Header */}
       <div className="flex items-center gap-3">
         <div className="rounded-xl bg-primary/10 p-2.5">
           <BarChart3 className="h-5 w-5 text-primary" />
         </div>
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground">
-            Dashboard
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Indicadores generales de{' '}
-            <span className="font-medium text-foreground">{cuentaActiva}</span>
-          </p>
-        </div>
+        <h1 className="text-xl font-bold tracking-tight text-foreground">
+          Dashboard
+        </h1>
       </div>
 
       {/* KPI Cards */}

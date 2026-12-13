@@ -593,15 +593,12 @@ export function TiposDocumentoClient({
     <div className={LIST_SHELL}>
 
       {/* -- Header -- */}
-      <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-slate-100 p-2.5">
             <IdCard className="h-5 w-5 text-slate-600" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Tipos Documento</h1>
-            <p className="text-sm text-muted-foreground">Administra el catalogo de tipos de documento por proyecto</p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Tipos Documento</h1>
         </div>
         <Button
           onClick={openCreate}

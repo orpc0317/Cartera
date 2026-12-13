@@ -1,5 +1,5 @@
-/** Alto de la lista: ocupa el espacio libre del dashboard y no crece con las filas. */
-export const LIST_SHELL = 'flex min-h-0 flex-1 flex-col gap-6 overflow-hidden p-6 md:p-8'
+/** Alto de la lista: ocupa el espacio libre bajo las pestañas. El hueco superior lo pone el marco. */
+export const LIST_SHELL = 'flex min-h-0 flex-1 flex-col gap-6 overflow-hidden px-6 pb-6 md:px-8 md:pb-8'
 
 /** Header, toolbar, filtros y contador: quedan fuera del scroll de la tabla. */
 export const LIST_BLOCK = 'shrink-0'

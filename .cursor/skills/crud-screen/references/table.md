@@ -127,15 +127,12 @@ return (
   <div className={LIST_SHELL}>
 
     {/* ── Header ── */}
-    <div className={`${LIST_BLOCK} flex items-start justify-between`}>
+    <div className={`${LIST_BLOCK} flex items-center justify-between`}>
       <div className="flex items-center gap-3">
         <div className="rounded-xl bg-<accent>-100 p-2.5">
           <<EntityIcon> className="h-5 w-5 text-<accent>-600" />
         </div>
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground"><Entidades en plural></h1>
-          <p className="text-sm text-muted-foreground"><Descripción breve></p>
-        </div>
+        <h1 className="text-xl font-bold tracking-tight text-foreground"><Entidades en plural></h1>
       </div>
       {puedeAgregar && (
         <Button onClick={openCreate} className="gap-2 bg-<accent>-600 hover:bg-<accent>-700 text-white">
@@ -156,6 +153,7 @@ return (
 
 **Reglas:**
 - La raíz de una lista es `LIST_SHELL` (`src/lib/list-table.ts`). El encabezado, la toolbar y el contador llevan `LIST_BLOCK`. La tabla de la lista es `LIST_SCROLLPORT` con el encabezado fijo — ver `data-tables.mdc`. No volver a `flex flex-col gap-6 p-6 md:p-8`.
+- El `h1` no lleva párrafo debajo. Icono, título y botón de alta van en la misma línea (`items-center`). La pantalla queda bajo las pestañas: `.cursor/rules/pantalla-en-menu.mdc`.
 - El `<Button>Nuevo</Button>` vive **solo** en el header — no duplicar en toolbar.
 - `h1` siempre `text-xl font-bold tracking-tight text-foreground` — nunca con color de acento.
 - Acento: ver tabla maestra en `.cursor/rules/ui-conventions.mdc`.

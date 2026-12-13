@@ -525,17 +525,12 @@ export function PagoCuotasClient({
     <div className={LIST_SHELL}>
 
       {/* ── Header ── */}
-      <div className={`${LIST_BLOCK} flex items-start`}>
+      <div className={`${LIST_BLOCK} flex items-center`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-red-100 p-2.5">
             <HandCoins className="h-5 w-5 text-red-600" />
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-foreground">Pago Cuotas</h1>
-            <p className="text-sm text-muted-foreground">
-              Registra el pago de cuotas sobre la Promesa de un cliente
-            </p>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Pago Cuotas</h1>
         </div>
       </div>
 

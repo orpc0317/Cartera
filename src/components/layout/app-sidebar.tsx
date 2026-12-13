@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import {
   ArrowLeftRight,
   Check,
@@ -46,6 +46,7 @@ export function AppSidebar({
   menu: MenuModulo[]
 }) {
   const pathname = usePathname()
+  const router = useRouter()
   const [switching, setSwitching] = useState(false)
   const [hash, setHash] = useState('')
 
@@ -162,7 +163,20 @@ export function AppSidebar({
             const Icono = iconoModulo(modulo.nombre)
             const activo = moduloActivo(modulo, pathname, hash)
             return (
-              <Link key={modulo.id} href={`/dashboard/home#${modulo.id}`} title={modulo.nombre}>
+              <Link
+                key={modulo.id}
+                href={`/dashboard/home#${modulo.id}`}
+                title={modulo.nombre}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                  const enPantalla = modulo.items.some((item) =>
+                    !!item.href && (pathname === item.href || pathname.startsWith(`${item.href}/`)),
+                  )
+                  if (!enPantalla) return
+                  event.preventDefault()
+                  router.push(`/dashboard/home#${modulo.id}`)
+                }}
+              >
                 <div
                   className={cn(
                     'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
