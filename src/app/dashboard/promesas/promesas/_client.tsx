@@ -1770,8 +1770,8 @@ export function PromesasClient({
                           </SelectContent>
                         </Select>
                       </div>
-                      <Button type="button" variant="outline" disabled={!otroSeleccion} onClick={handleAgregarOtro} className="shrink-0">
-                        <Plus className="mr-2 h-3.5 w-3.5" /> Agregar
+                      <Button type="button" variant="ghost" size="sm" className={`shrink-0 ${CLASE_BOTON_MODAL}`} disabled={!otroSeleccion} onClick={handleAgregarOtro}>
+                        <Plus className="mr-1.5 h-3.5 w-3.5" /> Agregar
                       </Button>
                     </div>
                   </SegmentCard>
