@@ -946,22 +946,21 @@ export function RenegociacionesClient({
                   setMontoEngancheTexto(texto)
                   const n = texto === '' || texto === '.' ? 0 : Number(texto)
                   const monto = Number.isFinite(n) ? n : 0
-                  if (!(monto > 0)) setPrimerEngancheTexto('')
+                  setForm((prev) => ({ ...prev, montoEnganche: monto }))
+                  if (campoInvalido?.id === 'monto_enganche') limpiarCampoInvalido()
+                }}
+                onBlur={(e) => {
+                  const texto = e.target.value
+                  const n = texto === '' || texto === '.' ? 0 : Number(texto)
+                  const monto = round2(Number.isFinite(n) ? n : 0)
+                  setMontoEngancheTexto(monto.toFixed(2))
                   setForm((prev) => ({
                     ...prev,
                     montoEnganche: monto,
                     plazoEnganche: monto > 0 ? prev.plazoEnganche : 0,
                     primerEnganche: monto > 0 ? prev.primerEnganche : 0,
                   }))
-                  if (campoInvalido?.id === 'monto_enganche') limpiarCampoInvalido()
-                }}
-                onBlur={() => {
-                  const monto = round2(form.montoEnganche)
-                  setMontoEngancheTexto(monto.toFixed(2))
-                  if (!(monto > 0)) {
-                    setPrimerEngancheTexto('')
-                    setForm((prev) => ({ ...prev, plazoEnganche: 0, primerEnganche: 0 }))
-                  }
+                  if (!(monto > 0)) setPrimerEngancheTexto('')
                   if (monto > montoNuevo) rechazar('monto_enganche', 'El monto de enganche no puede ser mayor al nuevo saldo.', 'condiciones')
                 }}
               />
@@ -1004,6 +1003,7 @@ export function RenegociacionesClient({
                 onBlur={() => {
                   if (!(form.montoEnganche > 0)) {
                     setPrimerEngancheTexto('')
+                    setForm((prev) => ({ ...prev, primerEnganche: 0 }))
                     return
                   }
                   setPrimerEngancheTexto(round2(form.primerEnganche).toFixed(2))
