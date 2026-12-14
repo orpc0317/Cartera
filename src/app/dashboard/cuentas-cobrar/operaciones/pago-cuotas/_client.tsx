@@ -298,6 +298,7 @@ export function PagoCuotasClient({
   }
 
   function resetPago() {
+    setFecha(hoy())
     setSerie('')
     setNumero('')
     setCobrador(0)
