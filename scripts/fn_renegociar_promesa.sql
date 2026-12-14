@@ -15,9 +15,9 @@
 -- fecha igual o posterior al corte. Un abono que esta renegociacion
 -- reduce al monto ya cobrado no cuenta como esa cuota: queda marcado
 -- en t_plan_pago.renegociada. Un recibo de la promesa tampoco.
--- Lo ya cobrado se conserva. El saldo abierto pasa al nuevo financiamiento
--- y el plan nuevo se numera a continuación, con cuota nivelada.
--- La primera cuota nueva queda corriente y las siguientes pendientes.
+-- Lo ya cobrado se conserva. El plan se rearma con fn_armar_estado_cuenta
+-- en la fecha de esta renegociación. La cuota que devuelve es la primera
+-- cuota de financiamiento que quedó abierta.
 
 ALTER TABLE cartera.t_plan_pago
   ADD COLUMN IF NOT EXISTS renegociada smallint NOT NULL DEFAULT 0;
@@ -94,14 +94,6 @@ declare
   v_plazo_eng            integer := 0;
   v_marca_mora           smallint := 0;
   v_fin                  numeric := 0;
-  v_base_monto           numeric := 0;
-  v_divisor              integer := 0;
-  v_raw                  numeric := 0;
-  v_regular              numeric := 0;
-  v_reg_count            integer := 0;
-  v_ultima               numeric := 0;
-  v_reg_usadas           integer := 0;
-  v_base_eng             integer := 0;
   v_reescribe_enganche   boolean := false;
   v_n_eng                integer := 0;
   v_p_eng                integer := 0;
@@ -111,20 +103,7 @@ declare
   v_monto                numeric := 0;
   v_piso_plan            date;
   v_piso_recibo          date;
-  v_row                  cartera.t_plan_pago%rowtype;
-  v_pagada               boolean;
-  v_abono                boolean;
-  v_base                 integer;
-  v_tasa                 numeric;
-  v_factor               numeric;
   v_pmt                  numeric;
-  v_saldo                numeric;
-  v_capital              numeric;
-  v_interes              numeric;
-  v_fecha                date;
-  v_dia                  integer;
-  v_i                    integer;
-  v_cuota                integer;
   v_cond_fin             smallint;
   v_cond_eng             smallint;
   v_cond_mora            smallint;
@@ -499,183 +478,32 @@ begin
 
   v_parametro := to_jsonb(v_param_row);
 
-  for v_row in
-    select *
-    from cartera.t_plan_pago
-    where cuenta = p_cuenta
-      and empresa = p_empresa
-      and proyecto = p_proyecto
-      and promesa = p_promesa
-    for update
-  loop
-    if v_row.tipo_cuota = 1 and not v_reescribe_enganche then
-      continue;
-    end if;
+  perform cartera.fn_armar_estado_cuenta(
+    p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha
+  );
 
-    v_pagada := v_row.capital_pagado >= v_row.capital
-      and v_row.interes_pagado >= v_row.interes
-      and v_row.mora_pagado >= v_row.mora;
-    v_abono := v_row.capital_pagado > 0
-      or v_row.interes_pagado > 0
-      or v_row.mora_pagado > 0
-      or exists (
-        select 1
-        from cartera.t_plan_otros o
-        where o.cuenta = v_row.cuenta
-          and o.empresa = v_row.empresa
-          and o.proyecto = v_row.proyecto
-          and o.promesa = v_row.promesa
-          and o.tipo_cuota = v_row.tipo_cuota
-          and o.cuota = v_row.cuota
-          and o.monto_pagado > 0
-      );
+  select * into v_promesa
+  from cartera.t_promesa
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and proyecto = p_proyecto
+    and numero = p_promesa;
 
-    if v_pagada then
-      null;
-    elsif v_abono then
-      update cartera.t_plan_pago
-      set capital = capital_pagado,
-          interes = interes_pagado,
-          mora = mora_pagado,
-          renegociada = 1,
-          estado = case when exists (
-            select 1
-            from cartera.t_plan_otros o
-            where o.cuenta = t_plan_pago.cuenta
-              and o.empresa = t_plan_pago.empresa
-              and o.proyecto = t_plan_pago.proyecto
-              and o.promesa = t_plan_pago.promesa
-              and o.tipo_cuota = t_plan_pago.tipo_cuota
-              and o.cuota = t_plan_pago.cuota
-              and o.monto > o.monto_pagado
-          ) then 0 else 2 end,
-          modifico_fecha = now()
-      where cuenta = v_row.cuenta
-        and empresa = v_row.empresa
-        and proyecto = v_row.proyecto
-        and promesa = v_row.promesa
-        and fecha = v_row.fecha
-        and tipo_cuota = v_row.tipo_cuota
-        and cuota = v_row.cuota;
-    else
-      delete from cartera.t_plan_otros
-      where cuenta = v_row.cuenta
-        and empresa = v_row.empresa
-        and proyecto = v_row.proyecto
-        and promesa = v_row.promesa
-        and tipo_cuota = v_row.tipo_cuota
-        and cuota = v_row.cuota
-        and monto_pagado = 0;
+  v_despues := to_jsonb(v_promesa);
 
-      delete from cartera.t_plan_pago
-      where cuenta = v_row.cuenta
-        and empresa = v_row.empresa
-        and proyecto = v_row.proyecto
-        and promesa = v_row.promesa
-        and fecha = v_row.fecha
-        and tipo_cuota = v_row.tipo_cuota
-        and cuota = v_row.cuota;
-    end if;
-  end loop;
-
-  if v_reescribe_enganche and v_monto_eng > 0 then
-    select coalesce(max(cuota), 0)
-      into v_base_eng
-    from cartera.t_plan_pago
-    where cuenta = p_cuenta
-      and empresa = p_empresa
-      and proyecto = p_proyecto
-      and promesa = p_promesa
-      and tipo_cuota = 1;
-
-    v_base_monto := case when v_primer_eng > 0 then round(v_monto_eng - v_primer_eng, 2) else v_monto_eng end;
-    v_divisor := case when v_primer_eng > 0 then v_plazo_eng - 1 else v_plazo_eng end;
-    v_regular := 0;
-    v_reg_count := 0;
-    v_ultima := 0;
-    if v_divisor > 0 then
-      v_raw := v_base_monto / v_divisor;
-      v_regular := trunc(v_raw, 2);
-      if abs(v_raw - v_regular) < 0.000000001 then
-        v_reg_count := v_divisor;
-      else
-        v_reg_count := v_divisor - 1;
-        v_ultima := round(v_base_monto - v_regular * v_reg_count, 2);
-      end if;
-    end if;
-
-    v_reg_usadas := 0;
-    v_fecha := p_fecha;
-    v_dia := extract(day from p_fecha)::integer;
-    for v_i in 1..v_plazo_eng loop
-      if v_primer_eng > 0 and v_i = 1 then
-        v_capital := v_primer_eng;
-      else
-        v_reg_usadas := v_reg_usadas + 1;
-        if v_ultima > 0 and v_reg_usadas > v_reg_count then
-          v_capital := v_ultima;
-        else
-          v_capital := v_regular;
-        end if;
-      end if;
-      v_cuota := v_base_eng + v_i;
-
-      insert into cartera.t_plan_pago (
-        cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
-        capital, capital_pagado, interes, interes_pagado, mora, mora_pagado, otros, estado, modifico_fecha
-      ) values (
-        p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 1, v_cuota,
-        v_capital, 0, 0, 0, 0, 0, 0, case when v_i = 1 then 0 else 3 end, now()
-      );
-
-      v_fecha := cartera.fn_plan_pago_sumar_mes(v_fecha, v_dia);
-    end loop;
-  end if;
-
-  v_pmt := 0;
-  if v_fin > 0 then
-  select coalesce(max(cuota), 0)
-    into v_base
+  select round(capital + interes, 2)
+    into v_pmt
   from cartera.t_plan_pago
   where cuenta = p_cuenta
     and empresa = p_empresa
     and proyecto = p_proyecto
     and promesa = p_promesa
-    and tipo_cuota = 2;
+    and tipo_cuota = 2
+    and estado <> 2
+  order by fecha, cuota
+  limit 1;
 
-  v_tasa := p_interes_anual / 100 / 12;
-  if v_tasa = 0 then
-    v_pmt := round(v_fin / p_plazo, 2);
-  else
-    v_factor := power(1 + v_tasa, p_plazo::numeric);
-    v_pmt := round(v_fin * v_tasa * v_factor / (v_factor - 1), 2);
-  end if;
-
-  v_saldo := round(v_fin, 2);
-  v_fecha := p_fecha_pago;
-  v_dia := extract(day from p_fecha_pago)::integer;
-
-  for v_i in 1..p_plazo loop
-    v_interes := round(v_saldo * v_tasa, 2);
-    if v_i = p_plazo then
-      v_capital := round(v_saldo, 2);
-    else
-      v_capital := round(v_pmt - v_interes, 2);
-    end if;
-    v_cuota := v_base + v_i;
-
-    insert into cartera.t_plan_pago (
-      cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
-      capital, capital_pagado, interes, interes_pagado, mora, mora_pagado, otros, estado, modifico_fecha
-    ) values (
-      p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 2, v_cuota,
-      v_capital, 0, v_interes, 0, 0, 0, 0, case when v_i = 1 then 0 else 3 end, now()
-    );
-
-    v_saldo := round(v_saldo - v_capital, 2);
-    v_fecha := cartera.fn_plan_pago_sumar_mes(v_fecha, v_dia);
-  end loop;
-  end if;
+  v_pmt := coalesce(v_pmt, 0);
 
   insert into cartera.t_audit_log (
     tabla, operacion, cuenta, registro_id, datos_antes, datos_despues,
