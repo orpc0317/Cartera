@@ -290,7 +290,7 @@ export function PagoCuotasClient({
   const claveElegida = elegida ? `${elegida.empresa}-${elegida.proyecto}-${elegida.numero}` : ''
 
   function promesaMarcada() {
-    return Boolean(elegida && empresa && proyecto && fecha)
+    return Boolean(elegida && empresa && proyecto)
   }
 
   function promesaIdentificada() {
@@ -413,7 +413,6 @@ export function PagoCuotasClient({
     if (!empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
     if (!proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
     if (!elegida) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
-    if (!fecha) { rechazar('fecha', 'La fecha es requerida.', 'promesa'); return }
     if (planClave === claveElegida && planPago) {
       wizard.siguiente()
       return
@@ -448,7 +447,7 @@ export function PagoCuotasClient({
 
   async function handleGuardar() {
     if (!elegida || !planPago) return
-    if (!fecha) { rechazar('fecha', 'La fecha es requerida.', 'promesa'); return }
+    if (!fecha) { rechazar('pc-fecha', 'La fecha de pago es requerida.', 'pago'); return }
     if (!serie) { rechazar('pc-serie', 'Selecciona la serie de recibo.', 'pago'); return }
     if (!reciboAutomatico && !numero.trim()) { rechazar('pc-numero', 'Ingresa el numero de recibo.', 'pago'); return }
     if (!cobrador) { rechazar('pc-cobrador', 'Selecciona el cobrador.', 'pago'); return }
@@ -532,7 +531,7 @@ export function PagoCuotasClient({
           <ViewField label="Referencia" value={elegida.referencia} />
         </div>
         <div className="col-span-2">
-          <ViewField label="Fecha" value={fmtDate(fecha)} />
+          <ViewField label="Fecha" value={fmtDate(elegida.fecha)} />
         </div>
         <div className="col-span-2">
           <ViewField label="Fase" value={elegida.fase_nombre} />
@@ -625,7 +624,7 @@ export function PagoCuotasClient({
                     onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
                   />
                 </div>
-                <div className="col-span-2 grid gap-1">
+                <div className="col-span-3 grid gap-1">
                   <Label htmlFor="filtro_promesa" className={labelCls} style={labelStyle}>Promesa</Label>
                   <Input
                     id="filtro_promesa"
@@ -644,7 +643,7 @@ export function PagoCuotasClient({
                   />
                   <MensajeCampo id="filtro_promesa" campo={campoInvalido} />
                 </div>
-                <div className="col-span-2 grid gap-1">
+                <div className="col-span-3 grid gap-1">
                   <Label htmlFor="filtro_referencia" className={labelCls} style={labelStyle}>Referencia</Label>
                   <Input
                     id="filtro_referencia"
@@ -660,21 +659,6 @@ export function PagoCuotasClient({
                     }}
                     onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
                   />
-                </div>
-                <div className="col-span-2 grid gap-1">
-                  <Label htmlFor="fecha" className={labelCls} style={labelStyle}>Fecha <RequiredMark /></Label>
-                  <Input
-                    id="fecha"
-                    variant="l-border"
-                    type="date"
-                    value={fecha}
-                    aria-invalid={campoInvalido?.id === 'fecha' || undefined}
-                    onChange={(e) => {
-                      limpiarCampoInvalido()
-                      setFecha(e.target.value)
-                    }}
-                  />
-                  <MensajeCampo id="fecha" campo={campoInvalido} />
                 </div>
                 <div className="col-span-6 min-h-5">
                   <MensajeCampo id="filtro_criterio" campo={campoInvalido} />
@@ -758,7 +742,7 @@ export function PagoCuotasClient({
             <div className="flex w-[28rem] shrink-0 flex-col gap-3 overflow-y-auto pr-1">
               {tarjetaPromesa()}
               <SegmentCard label="RECIBO" icon={Receipt} bodyClassName="grid-cols-6">
-                <div className="col-span-3 grid gap-1">
+                <div className="col-span-2 grid gap-1">
                   <Label htmlFor="pc-serie" className={labelCls} style={labelStyle}>Serie <RequiredMark /></Label>
                   <Select value={serie} onValueChange={(v) => { limpiarCampoInvalido(); setSerie(v ?? '') }}>
                     <SelectTrigger variant="l-border" id="pc-serie" aria-invalid={campoInvalido?.id === 'pc-serie' || undefined} className="w-full">
@@ -773,16 +757,31 @@ export function PagoCuotasClient({
                   <MensajeCampo id="pc-serie" campo={campoInvalido} />
                 </div>
                 {reciboAutomatico ? (
-                  <div className="col-span-3">
+                  <div className="col-span-2">
                     <LockedField label="Numero" value="Automatico" />
                   </div>
                 ) : (
-                  <div className="col-span-3 grid gap-1">
+                  <div className="col-span-2 grid gap-1">
                     <Label htmlFor="pc-numero" className={labelCls} style={labelStyle}>Numero <RequiredMark /></Label>
                     <Input variant="l-border" id="pc-numero" aria-invalid={campoInvalido?.id === 'pc-numero' || undefined} value={numero} onChange={(e) => { limpiarCampoInvalido(); setNumero(e.target.value) }} placeholder="No. recibo" />
                     <MensajeCampo id="pc-numero" campo={campoInvalido} />
                   </div>
                 )}
+                <div className="col-span-2 grid gap-1">
+                  <Label htmlFor="pc-fecha" className={labelCls} style={labelStyle}>Fecha Pago <RequiredMark /></Label>
+                  <Input
+                    id="pc-fecha"
+                    variant="l-border"
+                    type="date"
+                    value={fecha}
+                    aria-invalid={campoInvalido?.id === 'pc-fecha' || undefined}
+                    onChange={(e) => {
+                      limpiarCampoInvalido()
+                      setFecha(e.target.value)
+                    }}
+                  />
+                  <MensajeCampo id="pc-fecha" campo={campoInvalido} />
+                </div>
                 <div className="col-span-6 grid gap-1">
                   <Label htmlFor="pc-cobrador" className={labelCls} style={labelStyle}>Cobrador <RequiredMark /></Label>
                   <CobradorCombobox
