@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
-  AlertCircle, Banknote, ChevronDown, CreditCard, FileText, HandCoins, List, Loader2, Receipt, Search, X,
+  AlertCircle, Banknote, ChevronDown, FileText, HandCoins, List, Loader2, Receipt, Search, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -522,25 +522,25 @@ export function PagoCuotasClient({
     const cliente = elegida.cliente_codigo ? `${elegida.cliente_codigo} - ${elegida.cliente_nombre}` : elegida.cliente_nombre
     return (
       <SegmentCard label="PROMESA" icon={FileText} bodyClassName="grid-cols-6">
-        <div className="col-span-1">
-          <ViewField label="Promesa" value={String(elegida.numero)} />
-        </div>
-        <div className="col-span-3">
+        <div className="col-span-6">
           <ViewField label="Cliente" value={cliente} />
         </div>
         <div className="col-span-2">
-          <ViewField label="Fecha" value={fmtDate(fecha)} />
+          <ViewField label="Promesa" value={String(elegida.numero)} />
         </div>
         <div className="col-span-2">
           <ViewField label="Referencia" value={elegida.referencia} />
         </div>
         <div className="col-span-2">
+          <ViewField label="Fecha" value={fmtDate(fecha)} />
+        </div>
+        <div className="col-span-2">
           <ViewField label="Fase" value={elegida.fase_nombre} />
         </div>
-        <div className="col-span-1">
+        <div className="col-span-2">
           <ViewField label="Manzana" value={elegida.manzana} />
         </div>
-        <div className="col-span-1">
+        <div className="col-span-2">
           <ViewField label="Lote" value={elegida.lote} />
         </div>
       </SegmentCard>
@@ -797,7 +797,7 @@ export function PagoCuotasClient({
                 </div>
               </SegmentCard>
 
-              <SegmentCard label="FORMA PAGO" icon={CreditCard} bodyClassName="grid-cols-6">
+              <SegmentCard label="PAGO" icon={Banknote} bodyClassName="grid-cols-6">
                 <div className="col-span-6 grid gap-1">
                   <Label htmlFor="pc-forma-pago" className={labelCls} style={labelStyle}>Forma Pago <RequiredMark /></Label>
                   <Select value={formaPago ? String(formaPago) : ''} onValueChange={onFormaPagoChange}>
@@ -862,9 +862,6 @@ export function PagoCuotasClient({
                     </div>
                   </>
                 )}
-              </SegmentCard>
-
-              <SegmentCard label="MONTO" icon={Banknote} bodyClassName="grid-cols-6">
                 <div className="col-span-3 grid gap-1">
                   <Label htmlFor="pc-moneda" className={labelCls} style={labelStyle}>Moneda <RequiredMark /></Label>
                   <Select value={moneda} onValueChange={(v) => { limpiarCampoInvalido(); setMoneda(v ?? '') }}>
