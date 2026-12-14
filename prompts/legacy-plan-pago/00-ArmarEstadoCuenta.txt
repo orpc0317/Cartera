@@ -1,0 +1,12 @@
+Public Function ArmarEstadoCuenta(pFecha As Date, pEmpresa As Integer, pProyecto As Integer, pPromesa As Long) As Byte
+' rutina que arma los estados de cuenta
+' rutina de nivel superior que coordina la ejecucion de todas las rutinas que estan relacionadas con la estructura del Plan de Pagos y Estado de Cuenta de las Promesas
+Dim vX%
+    vX% = ArmarPlanPago(Format(pFecha, cgFecha$), pEmpresa, pProyecto, pPromesa)
+    If vX% = 1 Then vX% = ArmarPlanOtros(Format(pFecha, cgFecha$), pEmpresa, pProyecto, pPromesa)
+    If vX% = 1 Then vX% = AplicarRecibos(Format(pFecha, cgFecha$), pEmpresa, pProyecto, pPromesa)
+    If vX% = 1 Then vX% = AplicarRenegociacionesPendientes(Format(pFecha, cgFecha$), pEmpresa, pProyecto, pPromesa)
+    If vX% = 1 Then vX% = CuotasAtrasadas(Format(pFecha, cgFecha$), pEmpresa, pProyecto, pPromesa)
+    If vX% = 1 Then vX% = CalcularMora(Format(pFecha, cgFecha$), pEmpresa, pProyecto, pPromesa, 1)
+    ArmarEstadoCuenta = vX%
+End Function

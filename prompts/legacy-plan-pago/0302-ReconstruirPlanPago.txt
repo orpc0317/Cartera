@@ -1,0 +1,120 @@
+Public Function ReconstruirPlanPago(pEmpresa As Integer, pProyecto As Integer, pPromesa As Long) As Byte
+' rutina que recostruye el plan de pagos después de haberse registrado un abono de capital
+Dim vSql$, vRs As Recordset
+Dim vbEjecuto As Boolean, vbParcial As Boolean
+Dim vCapital#, vInteres#, vFecha As Date, vDia%
+Dim vNoCuota%, vFCuota As Date, vCapPagado#, vIntPagado#, vTasa!, vPagado#, vSaldo#, vCuota#
+                    
+    ' Inicia transaccion
+    vgWrkODBC.BeginTrans
+    vbEjecuto = True
+    
+    ' Obtiene datos de la promesa
+    vSql$ = "SELECT * FROM t_promesa WHERE empresa = " & pEmpresa & " AND proyecto = " & pProyecto & " AND numero = " & pPromesa
+    Set vRs = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+    If vRs.RecordCount > 0 Then
+        vTasa! = vRs("interes_anual")
+        If vRs("interes_anual") > 0 Then
+            vCuota# = Format((Val(Format(vRs("monto_financiamiento"), cgN2DS$)) * Val(Format(vRs("interes_anual"), cgNNDS$)) / 1200) / (1 - (1 / ((1 + Val(Format(vRs("interes_anual"), cgNNDS$)) / 1200) ^ vRs("plazo_financiamiento")))), cgN2DS$)
+        ElseIf vRs("plazo_financiamiento") > 0 Then
+            vCuota# = Format(Val(Format(vRs("monto_financiamiento"), cgN2DS$)) / vRs("plazo_financiamiento"), cgN2DS$)
+        Else: vCuota# = Format(Val(Format(vRs("valor_lote"), cgN2DS$)) - Val(Format(vRs("subsidio"), cgN2DS$)), cgN2DS$)
+        End If
+        vCapital# = Format(Val(Format(vRs("valor_lote"), cgN2DS$)) - Val(Format(vRs("subsidio"), cgN2DS$)), cgN2DS$)
+        If CDate(Format(vRs("fecha_financiamiento"), cgFecha$)) <> CDate(Format(cgFechaNull$, cgFecha$)) Then
+            vFecha = Format(vRs("fecha_financiamiento"), cgFecha)
+        Else: vFecha = Format(vRs("fecha"), cgFecha$)
+        End If
+        vDia = Day(Format(vFecha, cgFecha$))
+        vRs.Close: Set vRs = Nothing
+                
+        ' Inicializa variables
+        vbParcial = False
+        vPagado# = 0: vNoCuota% = 0
+        vCapPagado# = 0: vIntPagado# = 0
+        
+        ' Obtiene informacion del plan de pagos
+        vSql$ = "SELECT * FROM t_plan_pago WHERE empresa = " & pEmpresa & " AND proyecto = " & pProyecto & " AND promesa = " & pPromesa & " ORDER BY fecha, tipo_cuota, cuota"
+        Set vRs = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+        If vRs.RecordCount > 0 Then
+            Do While Not vRs.EOF
+                vPagado# = vPagado# + vRs("capital_pagado")
+                If vRs("estado") <> 2 And vNoCuota% = 0 Then
+                    vNoCuota% = vRs("cuota")
+                    vFCuota = Format(vRs("fecha"), cgFecha$)
+                    vSql$ = vRs("tipo_cuota")
+                    vCapPagado# = vRs("capital_pagado")
+                    vIntPagado# = vRs("interes_pagado")
+                    If Val(Format(vRs("capital"), cgN2DS$)) <> Val(Format(vRs("capital_pagado"), cgN2DS$)) Or Val(Format(vRs("interes"), cgN2DS$)) <> Val(Format(vRs("interes_pagado"), cgN2DS$)) Then
+                        vbParcial = True
+                    End If
+                End If
+                
+                ' Pasa al siguiente registro
+                vRs.MoveNext
+                DoEvents
+            Loop
+        End If
+        vRs.Close: Set vRs = Nothing
+        
+        ' Elimina registros del plan de pagos
+        vSql$ = "DELETE FROM t_plan_pago WHERE empresa = " & pEmpresa & " AND proyecto = " & pProyecto & " AND promesa = " & pPromesa & " AND estado <> 2"
+        vgConn.Execute vSql$, dbExecDirect
+        
+        ' Inicializa varialbes
+        vSaldo# = Format(vCapital# - vPagado#, cgN2DS$)
+        If vNoCuota% > 0 Then
+            If Not vbParcial Then
+                vNoCuota% = vNoCuota% + 1
+                vFecha = SumarMes(Format(vFCuota, cgFecha$), vDia%)
+            Else: vFecha = Format(vFCuota, cgFecha$)
+            End If
+        Else: vNoCuota% = 1
+        End If
+        
+        ' Arma el nuevo Plan de Pagos
+        If vSaldo# > 0 Then
+            Do While vSaldo# > 0 And vbEjecuto
+                vInteres# = Format(vSaldo# * vTasa! / 1200, cgN2DS$)
+                If vIntPagado# > 0 And vInteres# < vIntPagado# Then vInteres# = vIntPagado#
+                If Val(Format(vCuota# - vInteres#, cgN2DS$)) <= Val(Format(vSaldo#, cgN2DS$)) Then
+                    vCapital# = Val(Format(vCuota# - vInteres#, cgN2DS$))
+                Else: vCapital# = Val(Format(vSaldo#, cgN2DS$))
+                End If
+                vSaldo# = Val(Format(vSaldo# - vCapital# + vCapPagado#, cgN2DS$))
+                    
+                ' Grabar el registro del financiamiento
+                vSql$ = "INSERT INTO t_plan_pago (empresa,proyecto,promesa,tipo_cuota,cuota,fecha,capital,capital_pagado,interes,interes_pagado,estado)" & _
+                " VALUES (" & pEmpresa & "," & pProyecto & "," & pPromesa & ",2," & vNoCuota% & "," & f$ & Format(vFecha, vgFechaBase$) & f$ & _
+                "," & vCapital# & "," & vCapPagado# & "," & vInteres# & "," & vIntPagado# & ",3)"
+                vgConn.Execute vSql$, dbExecDirect
+                If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                    
+                ' Pasa a la siguiente cuota
+                vCapPagado# = 0: vIntPagado# = 0
+                vNoCuota% = vNoCuota% + 1
+                vFecha = SumarMes(Format(vFecha, cgFecha$), vDia%)
+                DoEvents
+            Loop
+        ElseIf (vCapPagado# + vIntPagado#) > 0 Then
+            ' Grabar el registro del financiamiento
+            vSql$ = "INSERT INTO t_plan_pago (empresa,proyecto,promesa,tipo_cuota,cuota,fecha,capital,capital_pagado,interes,interes_pagado,estado)" & _
+            " VALUES (" & pEmpresa & "," & pProyecto & "," & pPromesa & ",2," & vNoCuota% & "," & f$ & Format(vFecha, vgFechaBase$) & f$ & _
+            "," & vCapPagado# & "," & vCapPagado# & "," & vIntPagado# & "," & vIntPagado# & ",2)"
+            vgConn.Execute vSql$, dbExecDirect
+            If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+        End If
+    Else: ' No hay promesa
+        vbEjecuto = False
+    End If
+    
+    ' Finaliza la transacción
+    If vbEjecuto Then
+    	vgWrkODBC.CommitTrans 0
+        ReconstruirPlanPago = 1
+    Else: ' Deshacer transacción
+    	vgWrkODBC.Rollback
+        Call Critico("No se pudo Reconstruir Plan de Pagos.")
+        ReconstruirPlanPago = 0
+    End If
+End Function

@@ -1,0 +1,315 @@
+Public Function AplicarRecibos(pFecha As Date, pEmpresa As Integer, pProyecto As Integer, pPromesa As Long) As Byte
+' rutina que aplica los recibos (los pagos) a las promesas
+' la "filosofia" de esta rutina es agarrar todos los Recibos de una Promesa hasta una fecha, previo a aplicar el pago correspondiente al plan de pagos, se valida si hay renegociaciones con
+' fecha previa a la del recibo. Si la hay, primero reconstruye el plan de pagos a partir de la renegociacion y ya con un plan de pagos actualizado aplica el recibo.
+' esta rutina es parte de una rutina superior que Arma el Estado de Cuenta de una Promesa
+Dim vContador&, vbEjecuto As Boolean
+Dim vSql$, vRs As Recordset, vRs1 As Recordset, vRs2 As Recordset
+Dim vMonto#, vMora#, vCapital#, vInteres#, vOtro#, vOtros#, vOtrosPagado As Boolean, vEstado%, vSecuencia%
+    
+    ' Carga el termómetro
+    Load Termometro
+    Termometro!Label1 = "APLICANDO RECIBOS..."
+    Termometro!gauge1.Value = 0: Termometro!gauge1.Max = 100
+    vContador& = 0: DoEvents
+    
+    ' Inicia transaccion
+    vgWrkODBC.BeginTrans
+    vbEjecuto = True
+    
+    ' Inicializa las renogociaciones
+    ' Esta instruccion, descarta las condiciones iniciales de una promesa, marca todas las renegociaciones en 0 que para los efectos de esta rutina significa "pendiente de aplicar"
+    vSql$ = "UPDATE t_parametros_promesa SET estado = 0 WHERE inicial = 0"
+    If pEmpresa > 0 Then vSql$ = vSql$ & " AND empresa = " & pEmpresa
+    If pProyecto > 0 Then vSql$ = vSql$ & " AND proyecto = " & pProyecto
+    If pPromesa > 0 Then vSql$ = vSql$ & " AND promesa = " & pPromesa
+    vgConn.Execute vSql$, dbExecDirect
+    
+    ' Obtiene los recibos de caja
+    ' Aquí la rutina obtiene todos los recibos de pago asociados a la Promesa, pero cuya fecha de pago sea menor o igual a la fecha que se recibe como parametro
+    vSql$ = "SELECT a.*, b.mora_automatica, b.inicio_calculo_mora, b.inicio_abono_capital_estricto FROM t_recibo_caja a, t_proyecto b" & _
+    " WHERE a.empresa = b.empresa AND a.proyecto = b.codigo AND a.fecha_pago <= " & f$ & Format(pFecha, vgFechaBase$) & f$ & _
+    " AND a.promesa > 0 AND a.estado = 2 AND a.es_otros = 0"
+    If pEmpresa > 0 Then vSql$ = vSql$ & " AND a.empresa = " & pEmpresa
+    If pProyecto > 0 Then vSql$ = vSql$ & " AND a.proyecto = " & pProyecto
+    If pPromesa > 0 Then vSql$ = vSql$ & " AND a.promesa = " & pPromesa
+    vSql$ = vSql$ & " ORDER BY a.empresa, a.proyecto, a.promesa, a.fecha_pago, a.secuencia, a.serie, a.numero"
+    Set vRs = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+    If vRs.RecordCount > 0 Then
+        vRs.MoveLast 0: vRs.MoveFirst
+        Do While Not vRs.EOF And vbEjecuto
+            Termometro!Label1 = "APLICANDO RECIBOS PROMESA No. " & vRs("promesa") & "..."
+            DoEvents
+            
+            ' Determina si hay una renegociación
+            ' Aqui se obtienen las renegociaciones que puedan existir con fecha anterior o igual a la fecha del recibo de pago
+            ' La idea es reconstruir el plan de pagos antes de aplicar el recibo. Se aplica la condicion estado = 0 para evitar aplicar la reconstruccion varias veces
+            vSql$ = "SELECT * FROM t_parametros_promesa WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & _
+            " AND promesa = " & vRs("promesa") & " AND apartir_de <= " & f$ & Format(vRs("fecha_pago"), vgFechaBase$) & f$ & _
+            " AND inicial = 0 AND condiciones_financiamiento = 1 AND estado = 0"
+            Set vRs1 = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+            If vRs1.RecordCount > 0 Then
+                Do While Not vRs1.EOF And vbEjecuto
+                    ' Reconstruye Plan de Pagos
+                    vbEjecuto = (RenegociarPlanPago(vRs1("empresa"), vRs1("proyecto"), vRs1("promesa"), vRs1("forma_financiamiento"), vRs1("monto_financiamiento"), vRs1("plazo_financiamiento"), vRs1("interes_anual"), vRs1("apartir_de"), 1) = 1)
+                    
+                    ' Marca como ya actualizada la renegociacion
+                    If vbEjecuto Then
+                        vSql$ = "UPDATE t_parametros_promesa SET estado = 1 WHERE empresa = " & vRs1("empresa") & " AND proyecto = " & vRs1("proyecto") & _
+                        " AND promesa = " & vRs1("promesa") & " AND apartir_de = " & f$ & Format(vRs1("apartir_de"), vgFechaBase$) & f$
++                        vgConn.Execute vSql$, dbExecDirect
+                        If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                    End If
+                    
+                    ' Pasa al siguiente registro
+                    vRs1.MoveNext
+                    DoEvents
+                Loop
+            End If
+            vRs1.Close: Set vRs1 = Nothing
+
+	    ' A esta altura de la rutina ya se reconstruyo el plan de pagos de la promesa si tuvo renegociaciones que cambiaran las condiciones iniciales de la promesa
+            
+            ' Calcula las moras a la fecha del recibo
+            If vbEjecuto Then
+                If vRs("mora_automatica") = 1 And CDate(Format(vRs("fecha_pago"), cgFecha$)) >= CDate(Format(vRs("inicio_calculo_mora"), cgFecha$)) Then
+		    ' Si la mora está configurada para que el sistema la calcule automaticamente, antes de aplicar el recibo de pago, corre la rutina que calcula la mora
+                    ' de las cuotas para actualizar el plan de pagos. Si la promesa no cae en ninguna mora, no se calcula mora
+                    Call CalcularMora(Format(vRs("fecha_pago"), cgFecha$), vRs("empresa"), vRs("proyecto"), vRs("promesa"), 0, 1)
+                    vMonto# = Format(vRs("monto"), cgN2DS$)
+                    vMora# = 0
+                Else: vMonto# = Format(Val(Format(vRs("monto"), cgN2DS$)) - Val(Format(vRs("mora"), cgN2DS$)), cgN2DS$)
+                    vMora# = Format(vRs("mora"), cgN2DS$)
+                End If
+            
+                ' Eliminar el detalle del recibo
+		' En el detalle del recibo de especifica que cuotas se pagaron, que rubros se pagaron (capital, interes, mora, etc.)
+		' En este momento la rutina elimina el detalle que pudo haber tenido el Recibo de Caja porque va a volverlo a "aplicar"
+                vSql$ = "DELETE FROM t_detalle_recibo_caja WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & " AND serie_recibo = '" & vRs("serie") & "' AND recibo = " & vRs("numero")
+                vgConn.Execute vSql$, dbExecDirect
+            
+                ' Eliminar el detalle otros del recibo
+                vSql$ = "DELETE FROM t_detalle_recibo_otros WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & " AND serie_recibo = '" & vRs("serie") & "' AND recibo = " & vRs("numero")
+                vgConn.Execute vSql$, dbExecDirect
+            
+                ' Aplica el recibo
+		' En esta parte la rutina aplica el pago a las cuotas definidas en el plan de pagos
+		' Si las cuotas se vieron afectadas por renegociaciones y/o mora, a esta altura ya las cuotas están recalculadas con sus nuevos valores
+		' Por eso, a nivel de lógica del sistema, el MONTO TOTAL del pago registrado cuando se grabó el registro se guarda en el encabezado de la tabla t_recibo_caja
+		' Esto es lo que le da la gran flexibilidad a esta rutina porque garantiza, aunque se reconstruya el plan de pagos, se apliquen renegociaciones y moras, al final el
+		' monto pagado siempre es el mismo. La FECHA DE PAGO y el MONTO PAGADO nunca varian, pero si pude cambiar las cuotas y los montos pagados
+                ' Esta logica obedece a que en el sistema se pueden ingresar recibos de pago retroactivamente, o registrar renegociaciones que se debieron haber registrado antes del pago
+		' la rutina siempre se "acomodará" a la nueva información y aplicará los pagos tal cual se hubieran hecho si todo hubiera ido en orden
+                If Not vRs("abono_capital") Then
+                    vSql$ = "SELECT * FROM t_plan_pago WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & _
+                    " AND promesa = " & vRs("promesa") & " AND estado <> 2 ORDER BY tipo_cuota, fecha, cuota"
+                    Set vRs1 = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+                    If vRs1.RecordCount > 0 Then
+                        Do While Not vRs1.EOF And vMonto# > 0 And vbEjecuto
+                            ' Mora a pagar
+                            If vRs("mora_automatica") = 1 And CDate(Format(vRs("fecha_pago"), cgFecha$)) >= CDate(Format(vRs("inicio_calculo_mora"), cgFecha$)) Then
+                                If Val(Format(vMonto#, cgN2DS$)) > Val(Format(Val(Format(vRs1("mora"), cgN2DS$)) - Val(Format(vRs1("mora_pagado"), cgN2DS$)), cgN2DS$)) Then
+                                    vMora# = Format(Val(Format(vRs1("mora"), cgN2DS$)) - Val(Format(vRs1("mora_pagado"), cgN2DS$)), cgN2DS$)
+                                    vMonto# = Format(vMonto# - vMora#, cgN2DS$)
+                                Else: vMora# = Format(vMonto#, cgN2DS$)
+                                    vMonto# = 0
+                                End If
+                            End If
+                            
+                            ' Otros a pagar
+                            vSql$ = "SELECT SUM(a.monto - a.monto_pagado) AS otros FROM t_plan_otros a, t_promesa_otros b WHERE a.empresa = b.empresa AND a.proyecto = b.proyecto AND a.promesa = b.promesa AND a.secuencia = b.secuencia" & _
+                            " AND a.empresa = " & vRs1("empresa") & " AND a.proyecto = " & vRs1("proyecto") & " AND a.promesa = " & vRs1("promesa") & " AND a.fecha = " & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & " AND a.tipo_cuota = " & vRs1("tipo_cuota") & _
+                            " AND a.cuota = " & vRs1("cuota") & " AND (b.aplicar_hasta = " & f$ & Format(cgFechaNull$, vgFechaBase$) & f$ & " OR b.aplicar_hasta <= " & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & ")"
+                            vOtros# = Val(BuscarDato(vSql$, "otros"))
+                            If Val(Format(vMonto#, cgN2DS$)) >= Val(Format(vOtros#, cgN2DS$)) Then
+                                vMonto# = Format(vMonto# - vOtros#, cgN2DS$)
+                            Else: vOtros# = Format(vMonto#, cgN2DS$)
+                                vMonto# = 0
+                            End If
+                            
+                            ' Interes a pagar
+                            If Val(Format(vMonto#, cgN2DS$)) > Val(Format(Val(Format(vRs1("interes"), cgN2DS$)) - Val(Format(vRs1("interes_pagado"), cgN2DS$)), cgN2DS$)) Then
+                                vInteres# = Format(Val(Format(vRs1("interes"), cgN2DS$)) - Val(Format(vRs1("interes_pagado"), cgN2DS$)), cgN2DS$)
+                                vMonto# = Format(vMonto# - vInteres#, cgN2DS$)
+                            Else: vInteres# = Format(vMonto#, cgN2DS$)
+                                vMonto# = 0
+                            End If
+                            
+                            ' Capital a pagar
+                            If Val(Format(vMonto#, cgN2DS$)) > Val(Format(Val(Format(vRs1("capital"), cgN2DS$)) - Val(Format(vRs1("capital_pagado"), cgN2DS$)), cgN2DS$)) Then
+                                vCapital# = Format(Val(Format(vRs1("capital"), cgN2DS$)) - Val(Format(vRs1("capital_pagado"), cgN2DS$)), cgN2DS$)
+                                vMonto# = Format(vMonto# - vCapital#, cgN2DS$)
+                            Else: vCapital# = Format(vMonto#, cgN2DS$)
+                                vMonto# = 0
+                            End If
+                            
+                            ' Graba el detalle del recibo
+                            vSql$ = "INSERT INTO t_detalle_recibo_caja (empresa,proyecto,serie_recibo,recibo,fecha_cuota,tipo_cuota,cuota,capital,intereses,mora,otros)" & _
+                            " VALUES (" & vRs("empresa") & "," & vRs("proyecto") & ",'" & vRs("serie") & "'," & vRs("numero") & "," & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & _
+                            "," & vRs1("tipo_cuota") & "," & vRs1("cuota") & "," & Format(vCapital#, cgN2DS$) & "," & Format(vInteres#, cgN2DS$) & "," & Format(vMora#, cgN2DS$) & ",0)"
+                            vgConn.Execute vSql$, dbExecDirect
+                            If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                            
+                            ' Graba el detalle del recibo otros
+                            If vOtros# > 0 Then
+                                ' Inicializa variables
+                                vOtrosPagado = False
+                                
+                                ' Obtiene la cuota de otros
+                                vSql$ = "SELECT * FROM t_plan_otros WHERE empresa = " & vRs1("empresa") & " AND proyecto = " & vRs1("proyecto") & " AND promesa = " & vRs1("promesa") & _
+                                " AND fecha = " & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & " AND tipo_cuota = " & vRs1("tipo_cuota") & " AND cuota = " & vRs1("cuota") & _
+                                " AND monto > monto_pagado ORDER BY secuencia"
+                                Set vRs2 = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+                                If vRs2.RecordCount > 0 Then
+                                    Do While Not vRs2.EOF And vOtros# > 0 And vbEjecuto
+                                        ' Inicializa variables
+                                        If vOtros# >= (Val(Format(vRs2("monto"), cgN2DS$)) - Val(Format(vRs2("monto_pagado"), cgN2DS$))) Then
+                                            vOtro# = Val(Format(Val(Format(vRs2("monto"), cgN2DS$)) - Val(Format(vRs2("monto_pagado"), cgN2DS$)), cgN2DS$))
+                                            vOtros# = vOtros# - vOtro#
+                                        Else: vOtro# = vOtros#
+                                            vOtros# = 0
+                                        End If
+                                        
+                                        ' Inserta el registro
+                                        vSql$ = "INSERT INTO t_detalle_recibo_otros (empresa,proyecto,serie_recibo,recibo,fecha_cuota,tipo_cuota,cuota,secuencia,otro)" & _
+                                        " VALUES (" & vRs("empresa") & "," & vRs("proyecto") & ",'" & vRs("serie") & "'," & vRs("numero") & "," & f$ & Format(vRs2("fecha"), vgFechaBase$) & f$ & _
+                                        "," & vRs2("tipo_cuota") & "," & vRs2("cuota") & "," & vRs2("secuencia") & "," & Format(vOtro#, cgN2DS$) & ")"
+                                        vgConn.Execute vSql$, dbExecDirect
+                                        If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                                        
+                                        ' Actualiza pagado cuota otros
+                                        If vbEjecuto Then
+                                            vSql$ = "UPDATE t_plan_otros SET monto_pagado = monto_pagado + " & Format(vOtro#, cgN2DS$) & " WHERE empresa = " & vRs2("empresa") & " AND proyecto = " & vRs2("proyecto") & " AND promesa = " & vRs2("promesa") & _
+                                            " AND fecha = " & f$ & Format(vRs2("fecha"), vgFechaBase$) & f$ & " AND tipo_cuota = " & vRs2("tipo_cuota") & " AND cuota = " & vRs2("cuota") & " AND secuencia = " & vRs2("secuencia")
+                                            vgConn.Execute vSql$, dbExecDirect
+                                            If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                                        End If
+                                        
+                                        ' Pasa al siguiente registro
+                                        vRs2.MoveNext
+                                        DoEvents
+                                    Loop
+                                    
+                                    ' Determina si se pago todo Otros
+                                    vOtrosPagado = (vOtros# <= 0)
+                                Else: vOtrosPagado = True
+                                End If
+                                vRs2.Close: Set vRs2 = Nothing
+                            Else: vOtrosPagado = True
+                            End If
+                    
+                            ' Actualizar monto pagado en el plan de pagos
+                            If vbEjecuto Then
+                                If vRs("mora_automatica") = 1 And CDate(Format(vRs("fecha_pago"), cgFecha$)) >= CDate(Format(vRs("inicio_calculo_mora"), cgFecha$)) Then
+                                    If Val(Format(vRs1("capital"), cgN2DS$)) <= Val(Format(Val(Format(vRs1("capital_pagado"), cgN2DS$)) + vCapital#, cgN2DS$)) And Val(Format(vRs1("interes"), cgN2DS$)) <= Val(Format(Val(Format(vRs1("interes_pagado"), cgN2DS$)) + vInteres#, cgN2DS$)) And Val(Format(vRs1("mora"), cgN2DS$)) <= Val(Format(Val(Format(vRs1("mora_pagado"), cgN2DS$)) + vMora#, cgN2DS$)) And vOtrosPagado Then ' Cancela cuota
+                                        vSql$ = "UPDATE t_plan_pago SET capital_pagado = capital_pagado + " & Format(vCapital#, cgN2DS$) & ", interes_pagado = interes_pagado + " & Format(vInteres#, cgN2DS$) & ", mora_pagado = mora_pagado + " & Format(vMora#, cgN2DS$) & ", estado = 2" & _
+                                        " WHERE empresa = " & vRs1("empresa") & " AND proyecto = " & vRs1("proyecto") & " AND promesa = " & vRs1("promesa") & " AND fecha = " & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & " AND tipo_cuota = " & vRs1("tipo_cuota") & " AND cuota = " & vRs1("cuota")
+                                    Else ' Pago parcial
+                                        vSql$ = "UPDATE t_plan_pago SET capital_pagado = capital_pagado + " & Format(vCapital#, cgN2DS$) & ", interes_pagado = interes_pagado + " & Format(vInteres#, cgN2DS$) & ", mora_pagado = mora_pagado + " & Format(vMora#, cgN2DS$) & _
+                                        " WHERE empresa = " & vRs1("empresa") & " AND proyecto = " & vRs1("proyecto") & " AND promesa = " & vRs1("promesa") & " AND fecha = " & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & " AND tipo_cuota = " & vRs1("tipo_cuota") & " AND cuota = " & vRs1("cuota")
+                                    End If
+                                Else ' Mora Manual
+                                    If Val(Format(vRs1("capital"), cgN2DS$)) <= Val(Format(Val(Format(vRs1("capital_pagado"), cgN2DS$)) + vCapital#, cgN2DS$)) And Val(Format(vRs1("interes"), cgN2DS$)) <= Val(Format(Val(Format(vRs1("interes_pagado"), cgN2DS$)) + vInteres#, cgN2DS$)) And vOtrosPagado Then ' Cancela cuota
+                                        vSql$ = "UPDATE t_plan_pago SET capital_pagado = capital_pagado + " & Format(vCapital#, cgN2DS$) & ", interes_pagado = interes_pagado + " & Format(vInteres#, cgN2DS$) & ", mora = mora + " & Format(vMora#, cgN2DS$) & ", mora_pagado = mora_pagado + " & Format(vMora#, cgN2DS$) & ", estado = 2" & _
+                                        " WHERE empresa = " & vRs1("empresa") & " AND proyecto = " & vRs1("proyecto") & " AND promesa = " & vRs1("promesa") & " AND fecha = " & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & " AND tipo_cuota = " & vRs1("tipo_cuota") & " AND cuota = " & vRs1("cuota")
+                                    Else ' Pago parcial
+                                        vSql$ = "UPDATE t_plan_pago SET capital_pagado = capital_pagado + " & Format(vCapital#, cgN2DS$) & ", interes_pagado = interes_pagado + " & Format(vInteres#, cgN2DS$) & ", mora = mora + " & Format(vMora#, cgN2DS$) & ", mora_pagado = mora_pagado + " & Format(vMora#, cgN2DS$) & _
+                                        " WHERE empresa = " & vRs1("empresa") & " AND proyecto = " & vRs1("proyecto") & " AND promesa = " & vRs1("promesa") & " AND fecha = " & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & " AND tipo_cuota = " & vRs1("tipo_cuota") & " AND cuota = " & vRs1("cuota")
+                                    End If
+                                End If
+                                vgConn.Execute vSql$, dbExecDirect
+                                If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                                vMora# = 0
+                            End If
+                            
+                            ' Pasa al siguiente registro
+                            vRs1.MoveNext
+                            DoEvents
+                        Loop
+                    End If
+                    vRs1.Close: Set vRs1 = Nothing
+                Else ' Abono Capital
+                    ' Cancela Enganches primero
+                    vSql$ = "SELECT * FROM t_plan_pago WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & _
+                    " AND promesa = " & vRs("promesa") & " AND tipo_cuota = 1 AND estado <> 2 ORDER BY fecha, cuota"
+                    Set vRs1 = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+                    If vRs1.RecordCount > 0 Then
+                        Do While Not vRs1.EOF And vMonto# > 0 And vbEjecuto
+                            If Val(Format(Val(Format(vRs1("capital"), cgN2DS$)) - Val(Format(vRs1("capital_pagado"), cgN2DS$)), cgN2DS$)) <= Val(Format(vMonto#, cgN2DS$)) Then
+                                vCapital# = Val(Format(Val(Format(vRs1("capital"), cgN2DS$)) - Val(Format(vRs1("capital_pagado"), cgN2DS$)), cgN2DS$))
+                                vEstado% = 2
+                            Else: vCapital# = vMonto#
+                                vEstado% = 1
+                            End If
+                            vMonto# = Val(Format(vMonto# - vCapital#, cgN2DS$))
+    
+                            ' Actualiza el Plan de Pagos
+                            vSql$ = "UPDATE t_plan_pago SET capital_pagado = capital_pagado + " & Format(vCapital#, cgN2DS$) & ", estado = " & vEstado% & _
+                            " WHERE empresa = " & vRs1("empresa") & " AND proyecto = " & vRs1("proyecto") & " AND promesa = " & vRs1("promesa") & _
+                            " AND fecha = " & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & " AND tipo_cuota = " & vRs1("tipo_cuota") & " AND cuota = " & vRs1("cuota")
+                            vgConn.Execute vSql$, dbExecDirect
+                            If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+    
+                            ' Graba el detalle del recibo
+                            vSql$ = "INSERT INTO t_detalle_recibo_caja (empresa,proyecto,serie_recibo,recibo,fecha_cuota,tipo_cuota,cuota,capital)" & _
+                            " VALUES (" & vRs("empresa") & "," & vRs("proyecto") & ",'" & vRs("serie") & "'," & vRs("numero") & "," & f$ & Format(vRs1("fecha"), vgFechaBase$) & f$ & _
+                            "," & vRs1("tipo_cuota") & "," & vRs1("cuota") & "," & Format(vCapital#, cgN2DS$) & ")"
+                            vgConn.Execute vSql$, dbExecDirect
+                            If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+    
+                            ' Pasa a la siguiente cuota
+                            vRs1.MoveNext
+                            DoEvents
+                        Loop
+                    End If
+                    vRs1.Close: Set vRs1 = Nothing
+                        
+                    ' Registra el Abono a Capital
+                    If vMonto# > 0 And vbEjecuto Then
+                        ' Obtiene la secuencia
+                        vSql$ = "SELECT MAX(cuota) AS secuencia FROM t_plan_pago WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & _
+                        " AND promesa = " & vRs("promesa") & " AND tipo_cuota = 3 AND fecha = " & f$ & Format(vRs("fecha_pago"), vgFechaBase$) & f$
+                        vSecuencia% = Val(BuscarDato(vSql$, "secuencia")) + 1
+                                
+                        ' Graba el detalle del recibo
+                        vSql$ = "INSERT INTO t_detalle_recibo_caja (empresa,proyecto,serie_recibo,recibo,fecha_cuota,tipo_cuota,cuota,capital)" & _
+                        " VALUES (" & vRs("empresa") & "," & vRs("proyecto") & ",'" & vRs("serie") & "'," & vRs("numero") & _
+                        "," & f$ & Format(vRs("fecha_pago"), vgFechaBase$) & f$ & ",3," & vSecuencia% & "," & Format(vMonto#, cgN2DS$) & ")"
+                        vgConn.Execute vSql$, dbExecDirect
+                        If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                
+                        ' Graba el registro Plan de Pagos
+                        If vbEjecuto Then
+                            vSql$ = "INSERT INTO t_plan_pago (empresa,proyecto,promesa,tipo_cuota,cuota,fecha,capital,capital_pagado,estado)" & _
+                            " VALUES (" & vRs("empresa") & "," & vRs("proyecto") & "," & vRs("promesa") & ",3," & vSecuencia% & _
+                            "," & f$ & Format(vRs("fecha_pago"), vgFechaBase$) & f$ & "," & Format(vMonto#, cgN2DS$) & "," & Format(vMonto#, cgN2DS$) & ",2)"
+                            vgConn.Execute vSql$, dbExecDirect
+                            If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                        End If
+                    
+                        ' Reconstruye Plan de Pagos
+                        If vbEjecuto Then vbEjecuto = (ReconstruirPlanPago(vRs("empresa"), vRs("proyecto"), vRs("promesa"), 1) = 1)
+                    End If
+                End If
+            End If
+            
+            ' Pasa al siguiente registro
+            vContador& = vContador& + 1
+            Termometro!gauge1.Value = vContador& / vRs.RecordCount * 100
+            vRs.MoveNext
+            DoEvents
+        Loop
+    End If
+    vRs.Close: Set vRs = Nothing
+    
+    ' Finaliza la transacción
+    If vbEjecuto Then
+    	vgWrkODBC.CommitTrans 0
+        AplicarRecibos = 1
+    Else ' Deshacer transacción
+    	vgWrkODBC.Rollback
+        Call Critico("No se pudo Aplicar los Recibos.")
+        AplicarRecibos = 0
+    End If
+    Unload Termometro
+End Function

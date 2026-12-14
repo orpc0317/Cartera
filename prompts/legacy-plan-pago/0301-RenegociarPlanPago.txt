@@ -1,0 +1,83 @@
+Public Function RenegociarPlanPago(pEmpresa As Integer, pProyecto As Integer, pPromesa As Long, pForma As Byte, pMonto As Double, pPlazo As Integer, pTasa As Single, pFecha As Date) As Byte
+' rutina que reconstruye el plan de pagos segun los parametros de entrada
+' esta rutina lo primero que hace es marcar como "pagadas" todas las cuotas que tienen "algo" en monto pagado y que tengan un estado diferente a 2 (que es el estado de cuota pagada)
+' esta rutina es parte de una rutina superior donde primero se leyó la información de las condiciones de la promesa en la tabla t_parametros_promesa y de ahí vienen los parámetros que
+' se usan en esta rutina
+Dim vSql$, vRs As Recordset
+Dim vTotal#, vCapital#, vInteres#, vCuota#
+Dim vX%, vFecha As Date, vbEjecuto As Boolean
+    
+    ' Inicializa variables
+    vFecha = Format(pFecha, cgFecha$)
+    vTotal# = Format(pMonto, cgN2DS$)
+    
+    ' Inicia transaccion
+    vgWrkODBC.BeginTrans
+    vbEjecuto = True
+    
+    ' Marca la última cuota como pagada
+    vSql$ = "UPDATE t_plan_pago SET capital = capital_pagado, interes = interes_pagado, mora = mora_pagado, estado = 2" & _
+    " WHERE empresa = " & pEmpresa & " AND proyecto = " & pProyecto & " AND promesa = " & pPromesa & " AND estado <> 2" & _
+    " AND (capital_pagado + interes_pagado + mora_pagado) > 0"
+    vgConn.Execute vSql$, dbExecDirect
+    
+    ' Elimina las cuotas no pagadas
+    vSql$ = "DELETE FROM t_plan_pago WHERE empresa = " & pEmpresa & " AND proyecto = " & pProyecto & " AND promesa = " & pPromesa & " AND estado <> 2"
+    vgConn.Execute vSql$, dbExecDirect
+                       
+    ' Crea las cuotas
+    For vX% = 1 To pPlazo
+        If vX% > 1 Then vFecha = SumarMes(Format(vFecha, cgFecha), Day(Format(pFecha, cgFecha$)))
+        If vX% = 1 Then
+            Select Case pForma
+                Case 1: ' Cuota Nivelada
+                    If pTasa > 0 Then
+                        vCuota# = Format((vTotal# * pTasa / 1200) / (1 - (1 / ((1 + pTasa / 1200) ^ pPlazo))), cgN2DS$)
+                    Else: vCuota# = Format(vTotal# / pPlazo, cgN2DS$)
+                    End If
+            End Select
+        End If
+        If vX% < pPlazo Then
+            If pTasa > 0 Then
+                Select Case pForma
+                    Case 1: ' Cuota Nivelada
+                        vInteres# = Format(vTotal# * pTasa / 1200, cgN2DS$)
+                End Select
+            Else: vInteres# = 0
+            End If
+            vCapital# = vCuota# - vInteres#
+            vTotal# = vTotal# - vCapital#
+        Else: ' Calcula el valor de la última cuota
+            If pTasa > 0 Then
+                Select Case pForma
+                    Case 1: ' Cuota Nivelada
+                        vInteres# = Format(vTotal# * pTasa / 1200, cgN2DS$)
+                End Select
+            Else: vInteres# = 0
+            End If
+            vCapital# = vTotal#: vTotal# = 0
+        End If
+        
+        ' Grabar el registro del financiamiento
+        vSql$ = "INSERT INTO t_plan_pago (empresa,proyecto,promesa,tipo_cuota,cuota,fecha,capital,interes,estado)" & _
+        " VALUES (" & pEmpresa & "," & pProyecto & "," & pPromesa & ",2," & vX% & "," & f$ & Format(vFecha, vgFechaBase$) & f$ & _
+        "," & vCapital# & "," & vInteres# & ",3)"
+        vgConn.Execute vSql$, dbExecDirect
+        If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+        
+        ' Pasa al siguiente registro
+        If Not vbEjecuto Then vX% = pPlazo
+        DoEvents
+    Next vX%
+    
+    ' Finaliza la transacción
+    If vbEjecuto Then
+    	vgWrkODBC.CommitTrans 0
+        RenegociarPlanPago = 1
+    Else: ' Deshacer transacción
+    	vgWrkODBC.Rollback
+        Call Critico("No se pudo Renegociar Plan de Pagos.")
+        RenegociarPlanPago = 0
+    End If
+    Unload Termometro
+End Function

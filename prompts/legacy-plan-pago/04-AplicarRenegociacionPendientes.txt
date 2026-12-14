@@ -1,0 +1,54 @@
+Public Function AplicarRenegociacionesPendientes(pFecha As Date, pEmpresa As Integer, pProyecto As Integer, pPromesa As Long) As Byte
+' rutina que aplica las renegociaciones pendientes
+' esta rutina busca las renegociaciones que quedaron pendientes (estado = 0), registradas antes o en la misma fecha recibida como parametro
+Dim vSql$, vRs As Recordset
+Dim vContador&, vbEjecuto As Boolean
+    
+    ' Carga el termómetro
+    Load Termometro
+    Termometro!Label1 = "APLICANDO RENEGOCIACIONES PENDIENTES..."
+    Termometro!gauge1.Value = 0: Termometro!gauge1.Max = 100
+    vContador& = 0: DoEvents
+    
+    ' Inicia transaccion
+    vgWrkODBC.BeginTrans
+    vbEjecuto = True
+       
+    ' Determina si hay una renegociación
+    vSql$ = "SELECT * FROM t_parametros_promesa WHERE apartir_de <= " & f$ & Format(pFecha, vgFechaBase$) & f$ & _
+    " AND condiciones_financiamiento = 1 AND inicial = 0 AND estado = 0"
+    If pEmpresa > 0 Then vSql$ = vSql$ & " AND empresa = " & pEmpresa
+    If pProyecto > 0 Then vSql$ = vSql$ & " AND proyecto = " & pProyecto
+    If pPromesa > 0 Then vSql$ = vSql$ & " AND promesa = " & pPromesa
+    Set vRs = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+    If vRs.RecordCount > 0 Then
+        Do While Not vRs.EOF And vbEjecuto
+            ' Reconstruye Plan de Pagos
+            vbEjecuto = (RenegociarPlanPago(vRs("empresa"), vRs("proyecto"), vRs("promesa"), vRs("forma_financiamiento"), vRs("monto_financiamiento"), vRs("plazo_financiamiento"), vRs("interes_anual"), vRs("apartir_de"), 1) = 1)
+            
+            ' Marca como ya actualizada la renegociacion
+            If vbEjecuto Then
+                vSql$ = "UPDATE t_parametros_promesa SET estado = 1 WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & _
+                " AND promesa = " & vRs("promesa") & " AND apartir_de = " & f$ & Format(vRs("apartir_de"), vgFechaBase$) & f$
+                vgConn.Execute vSql$, dbExecDirect
+                If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+            End If
+            
+            ' Pasa al siguiente registro
+            vRs.MoveNext
+            DoEvents
+        Loop
+    End If
+    vRs.Close: Set vRs = Nothing
+    
+    ' Finaliza la transacción
+    If vbEjecuto Then
+    	vgWrkODBC.CommitTrans 0
+        AplicarRenegociacionesPendientes = 1
+    Else: ' Deshacer transacción
+    	vgWrkODBC.Rollback
+        Call Critico("No se pudo Aplicar las Renegociaciones Pendientes.")
+        AplicarRenegociacionesPendientes = 0
+    End If
+    Unload Termometro
+End Function

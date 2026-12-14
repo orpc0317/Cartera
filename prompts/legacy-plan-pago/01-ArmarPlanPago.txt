@@ -1,0 +1,155 @@
+Public Function ArmarPlanPago(pFecha As Date, pEmpresa As Integer, pProyecto As Integer, pPromesa As Long) As Byte
+' rutina que arma el plan de pagos
+' esta rutina tiene una vulnerabilidad en el sentido que arma el plan de pagos en base a la información que "actualmente" está en t_promesa
+' si durane el tiempo de vida de la promesa, esta cambió sus condiciones (que se graban en la Promesa) estaría armando el plan de pagos en base a las "nuevas" condiciones
+' esto se solventa esta rutina en vez de leer la tabla t_promesa, lee la tabla t_promesa_parametros
+Dim vSql$, vRs As Recordset
+Dim vTotal#, vCapital#, vInteres#, vCuota#, vPlazo%
+Dim vX%, vContador&, vFecha As Date, vbEjecuto As Boolean
+    
+    ' Carga el termometro
+    ' Este es lo que se le muestra al usuario para que vea el avance del proceso
+    Termometro!Label1 = "ARMANDO PLAN DE PAGOS..."
+    Termometro!gauge1.Value = 0: Termometro!gauge1.Max = 100
+    vContador& = 0: DoEvents
+    
+    ' Inicia transaccion
+    vgWrkODBC.BeginTrans
+    vbEjecuto = True
+    
+    ' Elimina el plan de pagos existente
+    vSql$ = "DELETE FROM t_plan_pago"
+    If pEmpresa > 0 Then vSql$ = vSql$ & " WHERE empresa = " & pEmpresa
+    If pProyecto > 0 Then vSql$ = vSql$ & " AND proyecto = " & pProyecto
+    If pPromesa > 0 Then vSql$ = vSql$ & " AND promesa = " & pPromesa
+    vgConn.Execute vSql$, dbExecDirect
+    
+    ' Obtiene los datos de la promesa
+    vSql$ = "SELECT * FROM t_promesa WHERE fecha <= " & f$ & Format(pFecha, vgFechaBase$) & f$
+    If pEmpresa > 0 Then vSql$ = vSql$ & " AND empresa = " & pEmpresa
+    If pProyecto > 0 Then vSql$ = vSql$ & " AND proyecto = " & pProyecto
+    If pPromesa > 0 Then vSql$ = vSql$ & " AND numero = " & pPromesa
+    vSql$ = vSql$ & " ORDER BY empresa, proyecto, numero"
+    Set vRs = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+    If vRs.RecordCount > 0 Then
+        vRs.MoveLast 0: vRs.MoveFirst
+        Do While Not vRs.EOF And vbEjecuto
+            Termometro!Label1 = "ARMANDO PLAN PAGOS PROMESA No. " & vRs("numero") & "..."
+            DoEvents
+            
+            ' Calcula el enganche
+            vPlazo% = vRs("plazo_enganche")
+            vFecha = Format(vRs("fecha"), cgFecha$)
+            vTotal# = Format(vRs("monto_enganche"), cgN2DS$)
+            If vTotal# > 0 Then
+                For vX% = 1 To vRs("plazo_enganche")
+                    If vX% > 1 Then vFecha = SumarMes(Format(vFecha, cgFecha), Day(Format(vRs("fecha"), cgFecha$)))
+                    If vX% = 1 And vRs("primer_enganche") > 0 Then
+                        vCapital# = vRs("primer_enganche")
+                        vTotal# = vTotal# - Val(Format(vRs("primer_enganche"), cgN2DS$))
+                        vPlazo% = vPlazo% - 1
+                    Else
+                        If vX% < vRs("plazo_enganche") Then
+                            vCapital# = Format((Val(Format(vRs("monto_enganche"), cgN2DS$)) - Val(Format(vRs("primer_enganche"), cgN2DS$))) / vPlazo%, cgN2DS$)
+                            vTotal# = vTotal# - vCapital#
+                        Else: vCapital# = vTotal#: vTotal# = 0
+                        End If
+                    End If
+                    
+                    ' Graba el registro del enganche
+                    vSql$ = "INSERT INTO t_plan_pago (empresa,proyecto,promesa,tipo_cuota,cuota,fecha,capital,estado)" & _
+                    " VALUES (" & vRs("empresa") & "," & vRs("proyecto") & "," & vRs("numero") & ",1," & vX% & _
+                    "," & f$ & Format(vFecha, vgFechaBase$) & f$ & "," & vCapital# & "," & IIf(vX% = 1, 0, 3) & ")"
+                    vgConn.Execute vSql$, dbExecDirect
+                    If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                    
+                    ' Pasa al siguiente registro
+                    If pPromesa > 0 Then
+                        vContador& = vContador& + 1
+                        Termometro!gauge1.Value = vContador& / (Val(Format(vRs("plazo_enganche"), cgN0DS$)) + Val(Format(vRs("plazo_financiamiento"), cgN0DS$))) * 100
+                    End If
+                    If Not vbEjecuto Then vX% = vRs("plazo_enganche")
+                    DoEvents
+                Next vX%
+            End If
+        
+            ' Calcula el financiamiento
+            If vbEjecuto Then
+                If CDate(Format(vRs("fecha_financiamiento"), cgFecha$)) <> CDate(Format(cgFechaNull$, cgFecha$)) Then
+                    vFecha = Format(vRs("fecha_financiamiento"), cgFecha)
+                Else: vFecha = Format(vRs("fecha"), cgFecha$)
+                End If
+                vTotal# = Format(Val(Format(vRs("valor_lote"), cgN2DS$)) - Val(Format(vRs("monto_enganche"), cgN2DS$)) - Val(Format(vRs("subsidio"), cgN2DS$)), cgN2DS$)
+                If vTotal# > 0 Then
+                    For vX% = 1 To vRs("plazo_financiamiento")
+                        If vX% > 1 Then vFecha = SumarMes(Format(vFecha, cgFecha), Day(Format(vRs("fecha_financiamiento"), cgFecha$)))
+                        If vX% = 1 Then
+                            Select Case vRs("forma_financiamiento")
+                                Case 1: ' Cuota Nivelada
+                                    If vRs("interes_anual") > 0 Then
+                                        vCuota# = Format((vTotal# * Val(Format(vRs("interes_anual"), cgNNDS$)) / 1200) / (1 - (1 / ((1 + Val(Format(vRs("interes_anual"), cgNNDS$)) / 1200) ^ vRs("plazo_financiamiento")))), cgN2DS$)
+                                    Else: vCuota# = Format(vTotal# / vRs("plazo_financiamiento"), cgN2DS$)
+                                    End If
+                            End Select
+                        End If
+                        If vX% < vRs("plazo_financiamiento") Then
+                            If vRs("interes_anual") > 0 Then
+                                Select Case vRs("forma_financiamiento")
+                                    Case 1: ' Cuota Nivelada
+                                        vInteres# = Format(vTotal# * Val(Format(vRs("interes_anual"), cgNNDS$)) / 1200, cgN2DS$)
+                                End Select
+                            Else: vInteres# = 0
+                            End If
+                            vCapital# = vCuota# - vInteres#
+                            vTotal# = vTotal# - vCapital#
+                        Else: ' Calcula el valor de la  ltima cuota
+                            If vRs("interes_anual") > 0 Then
+                                Select Case vRs("forma_financiamiento")
+                                    Case 1: ' Cuota Nivelada
+                                        vInteres# = Format(vTotal# * Val(Format(vRs("interes_anual"), cgNNDS$)) / 1200, cgN2DS$)
+                                End Select
+                            Else: vInteres# = 0
+                            End If
+                            vCapital# = vTotal#: vTotal# = 0
+                        End If
+                        
+                        ' Grabar el registro del financiamiento
+                        vSql$ = "INSERT INTO t_plan_pago (empresa,proyecto,promesa,tipo_cuota,cuota,fecha,capital,interes,estado)" & _
+                        " VALUES (" & vRs("empresa") & "," & vRs("proyecto") & "," & vRs("numero") & ",2," & vX% & "," & f$ & Format(vFecha, vgFechaBase$) & f$ & _
+                        "," & vCapital# & "," & vInteres# & "," & IIf(vX% = 1 And Val(Format(vRs("monto_enganche"), cgN2DS$)) = 0, 0, 3) & ")"
+                        vgConn.Execute vSql$, dbExecDirect
+                        If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+                        
+                        ' Pasa al siguiente registro
+                        If pPromesa > 0 Then
+                            vContador& = vContador& + 1
+                            Termometro!gauge1.Value = vContador& / (Val(Format(vRs("plazo_enganche"), cgN0DS$)) + Val(Format(vRs("plazo_financiamiento"), cgN0DS$))) * 100
+                        End If
+                        If Not vbEjecuto Then vX% = vRs("plazo_financiamiento")
+                        DoEvents
+                    Next vX%
+                End If
+            End If
+            
+            ' Pasa al siguiente registro
+            If pPromesa = 0 Then
+                vContador& = vContador& + 1
+                Termometro!gauge1.Value = vContador& / vRs.RecordCount * 100
+            End If
+            vRs.MoveNext
+            DoEvents
+        Loop
+    End If
+    vRs.Close: Set vRs = Nothing
+    
+    ' Finaliza la transacci n
+    If vbEjecuto Then
+    	vgWrkODBC.CommitTrans 0
+        ArmarPlanPago = 1
+    Else: ' Deshacer transacci n
+    	vgWrkODBC.Rollback
+        Call Critico("No se pudo armar el Plan de Pagos.")
+        ArmarPlanPago = 0
+    End If
+    Unload Termometro
+End Function

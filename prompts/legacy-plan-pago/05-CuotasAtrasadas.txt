@@ -1,0 +1,70 @@
+Public Function CuotasAtrasadas(pFecha As Date, pEmpresa As Integer, pProyecto As Integer, pPromesa As Long) As Byte
+' rutina que arma el plan de pagos
+' esta rutina buscar que cuotas que no han sido pagadas al 100% (estado = 2) y las marca como atrasadas (estado = 1) si la fecha es anterior a la fecha recibida como parametro
+' basicamente hace esto para que en el Plan de Pagos aparezcan con su estado correspondiente
+Dim vSql$, vRs As Recordset
+Dim vContador&, vbEjecuto As Boolean
+    
+    ' Carga el termómetro
+    Load Termometro
+    Termometro!Label1 = "DETERMINANDO CUOTAS ATRASADAS..."
+    Termometro!gauge1.Value = 0: Termometro!gauge1.Max = 100
+    vContador& = 0: DoEvents
+    
+    ' Inicia transacción
+    vgWrkODBC.BeginTrans
+    vbEjecuto = True
+    
+    ' Obtiene los datos de la promesa
+    vSql$ = "SELECT * FROM t_plan_pago WHERE estado <> 2"
+    If pEmpresa > 0 Then vSql$ = vSql$ & " AND empresa = " & pEmpresa
+    If pProyecto > 0 Then vSql$ = vSql$ & " AND proyecto = " & pProyecto
+    If pPromesa > 0 Then vSql$ = vSql$ & " AND promesa = " & pPromesa
+    vSql$ = vSql$ & " ORDER BY empresa, proyecto, promesa, fecha, tipo_cuota, cuota"
+    Set vRs = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+    If vRs.RecordCount > 0 Then
+        vRs.MoveLast 0: vRs.MoveFirst
+        Do While Not vRs.EOF And vbEjecuto
+            Termometro!Label1 = "DETERMINANDO CUOTAS ATRASADAS PROMESA No." & vRs("promesa") & "..."
+            DoEvents
+            
+            ' Compara las fechas
+            vSql$ = Empty
+            If CDate(Format(vRs("fecha"), cgFecha$)) < CDate(Format(pFecha, cgFecha$)) Then
+                vSql$ = "UPDATE t_plan_pago SET estado = 1 WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & _
+                " AND promesa = " & vRs("promesa") & " AND tipo_cuota = " & vRs("tipo_cuota") & " AND cuota = " & vRs("cuota") & _
+                " AND fecha = " & f$ & Format(vRs("fecha"), vgFechaBase$) & f$
+            ElseIf CDate(Format(vRs("fecha"), cgFecha$)) = CDate(Format(pFecha, cgFecha$)) Then
+                vSql$ = "UPDATE t_plan_pago SET estado = 0 WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & _
+                " AND promesa = " & vRs("promesa") & " AND tipo_cuota = " & vRs("tipo_cuota") & " AND cuota = " & vRs("cuota") & _
+                " AND fecha = " & f$ & Format(vRs("fecha"), vgFechaBase$) & f$
+            ElseIf CDate(Format(vRs("fecha"), cgFecha$)) < CDate(Format(DateAdd("m", 1, pFecha), cgFecha$)) Then
+                vSql$ = "UPDATE t_plan_pago SET estado = 0 WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & _
+                " AND promesa = " & vRs("promesa") & " AND tipo_cuota = " & vRs("tipo_cuota") & " AND cuota = " & vRs("cuota") & _
+                " AND fecha = " & f$ & Format(vRs("fecha"), vgFechaBase$) & f$
+            End If
+            If Trim$(vSql$) <> Empty Then
+            	vgConn.Execute vSql$, dbExecDirect
+                If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+            End If
+                        
+            ' Pasa al siguiente registro
+            vContador& = vContador& + 1
+            Termometro!gauge1.Value = vContador& / vRs.RecordCount * 100
+            vRs.MoveNext
+            DoEvents
+        Loop
+    End If
+    vRs.Close: Set vRs = Nothing
+    
+    ' Finaliza la transacción
+    If vbEjecuto Then
+    	vgWrkODBC.CommitTrans 0
+        CuotasAtrasadas = 1
+    Else: ' Deshacer transacción
+    	vgWrkODBC.Rollback
+        Call Critico("No se pudo Calcular Cuotas Atrasadas.")
+        CuotasAtrasadas = 0
+    End If
+    Unload Termometro
+End Function

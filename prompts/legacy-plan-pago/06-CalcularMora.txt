@@ -1,0 +1,164 @@
+Public Function CalcularMora(pFecha As Date, pEmpresa As Integer, pProyecto As Integer, pPromesa As Long, pTermometro As Byte) As Byte
+' rutina que calcula la mora de una promesa a una fecha determinada
+Dim vbEjecuto As Boolean
+Dim vSql$, vRs As Recordset, vRs1 As Recordset, vRs2 As Recordset
+Dim vContador&, vMora#, vTotMora#, vTasaMora!, vMoraCuota#, vOtros#, vOtrosCuota#, vFCuota As Date, vFCuota1 As Date, vDia%, vDiasMes%
+                    
+    ' Carga el termómetro
+    If pTermometro = 1 Then
+        Termometro!Label1 = "CALCULANDO MORA..."
+        Termometro!gauge1.Value = 0: Termometro!gauge1.Max = 100
+        vContador& = 0: DoEvents
+    End If
+        
+    ' Inicia transaccion
+    vgWrkODBC.BeginTrans
+    vbEjecuto = True
+    
+    ' Obtiene el plan de pagos
+    vSql$ = "SELECT a.*, b.mora_enganche, c.inicio_calculo_mora, c.calcular_mora_antes, c.minimo_mora FROM t_plan_pago a, t_promesa b, t_proyecto c WHERE a.empresa = b.empresa AND a.proyecto = b.proyecto AND a.promesa = b.numero" & _
+    " AND b.empresa = c.empresa AND b.proyecto = c.codigo AND a.fecha <= " & f$ & Format(pFecha, vgFechaBase$) & f$ & " AND a.estado <> 2 AND c.inicio_calculo_mora <= " & f$ & Format(pFecha, vgFechaBase$) & f$ & " AND c.mora_automatica = 1"
+    If pEmpresa > 0 Then vSql$ = vSql$ & " AND a.empresa = " & pEmpresa
+    If pProyecto > 0 Then vSql$ = vSql$ & " AND a.proyecto = " & pProyecto
+    If pPromesa > 0 Then vSql$ = vSql$ & " AND a.promesa = " & pPromesa
+    vSql$ = vSql$ & " ORDER BY a.empresa, a.proyecto, a.promesa, a.fecha, a.tipo_cuota, a.cuota"
+    Set vRs = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+    If vRs.RecordCount > 0 Then
+        vRs.MoveLast 0: vRs.MoveFirst
+        Do While Not vRs.EOF And vbEjecuto
+            If pTermometro = 1 Then Termometro!Label1 = "CALCULANDO MORA PROMESA No. " & vRs("promesa") & "..."
+            DoEvents
+            
+            ' Inicializa variables
+            vMoraCuota# = 0
+            vTotMora# = 0
+            vMora# = 0
+            
+            ' Valida si tiene otros afectos a mora
+            vSql$ = "SELECT a.empresa, a.proyecto, a.promesa, SUM(a.monto) AS otros_cuota, SUM(a.monto - a.monto_pagado) AS otros_pendiente FROM t_plan_otros a, t_promesa_otros b WHERE a.empresa = b.empresa AND a.proyecto = b.proyecto AND a.secuencia = b.secuencia" & _
+            " AND a.empresa  = " & vRs("empresa") & " AND a.proyecto = " & vRs("proyecto") & " AND a.promesa = " & vRs("promesa") & " AND a.fecha = " & f$ & Format(vRs("fecha"), vgFechaBase$) & f$ & " AND a.tipo_cuota = " & vRs("tipo_cuota") & _
+            " AND a.cuota = " & vRs("cuota") & " AND b.mora = 1 AND (b.aplicar_hasta = " & f$ & Format(cgFechaNull$, vgFechaBase$) & f$ & " OR b.aplicar_hasta <= " & f$ & Format(vRs("fecha"), vgFechaBase$) & f$ & _
+            ") GROUP BY a.empresa, a.proyecto, a.promesa"
+            Set vRs2 = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+            If vRs2.RecordCount > 0 Then
+                vOtros# = vRs2("otros_pendiente")
+                vOtrosCuota# = vRs2("otros_cuota")
+            Else: vOtros# = 0
+                vOtrosCuota# = 0
+            End If
+            vRs2.Close: Set vRs2 = Nothing
+            
+            ' Determina si la cuota tiene o no mora
+	    ' aqui la rutina compara fechas de la cuota vs la fecha de a partir de cuando se empieza a calcular la mora
+            If ((vRs("calcular_mora_antes") = 1) Or (vRs("calcular_mora_antes") = 0 And CDate(Format(vRs("fecha"), cgFecha$)) >= CDate(Format(vRs("inicio_calculo_mora"), cgFecha$)))) And (vRs("tipo_cuota") = 2 Or (vRs("tipo_cuota") = 1 And vRs("mora_enganche") = 1)) _
+            And (Val(Format(vRs("minimo_mora"), cgN2DS$)) <= (Val(Format(vRs("capital"), cgN2DS$)) - Val(Format(vRs("capital_pagado"), cgN2DS$)) + Val(Format(vRs("interes"), cgN2DS$)) - Val(Format(vRs("interes_pagado"), cgN2DS$)) + Val(Format(vOtros#, cgN2DS$)))) Then
+                ' Obtiene los parametros de la cuota para calcular la mora
+                vSql$ = "SELECT apartir_de, forma_mora, interes_mora, fijo_mora, dias_gracia, dias_afectos, version FROM t_parametros_promesa" & _
+                " WHERE empresa = " & vRs("empresa") & " AND proyecto = " & vRs("proyecto") & " AND promesa = " & vRs("promesa") & _
+                " AND apartir_de <= " & f$ & Format(vRs("fecha"), vgFechaBase$) & f$ & " AND condiciones_mora = 1 ORDER BY apartir_de DESC"
+                Set vRs1 = vgConn.OpenRecordset(vSql$, dbOpenSnapshot, dbExecDirect)
+                If vRs1.RecordCount > 0 Then
+                    ' Obtiene la forma de calcular mora
+                    If Val(Format(vRs1("interes_mora"), cgNNDS$)) > 0 Then ' Tasa
+                        vTasaMora! = Val(Format(vRs1("interes_mora"), cgNNDS$))
+                    ElseIf Val(Format(vRs1("fijo_mora"), cgN2DS$)) > 0 Then ' Valor Fijo
+                        vTasaMora! = Val(Format(vRs1("fijo_mora"), cgN2DS$))
+                    Else: vTasaMora! = 0
+                    End If
+                    vFCuota = Format(vRs("fecha"), cgFecha$)
+                
+                    ' Calcula la mora
+                    If vTasaMora! > 0 Then
+                        Select Case vRs1("forma_mora")
+                            Case 0 ' Mensual
+                                vDia% = Day(Format(vRs1("apartir_de"), cgFecha$))
+                                Do While (CDate(Format(DateAdd("d", vRs1("dias_gracia"), vFCuota), cgFecha$)) < CDate(Format(pFecha, cgFecha$)))
+                                    If Val(vRs1("fijo_mora")) = 0 Then ' Tasa Mensual
+                                        vMora# = Val(Format((Val(Format(vRs("capital"), cgN2DS$)) - Val(Format(vRs("capital_pagado"), cgN2DS$)) + Val(Format(vRs("interes"), cgN2DS$)) - Val(Format(vRs("interes_pagado"), cgN2DS$)) + Val(Format(vOtros#, cgN2DS$))) * vTasaMora! / 100, cgN2DS$))
+                                        vMoraCuota# = Val(Format((Val(Format(vRs("capital"), cgN2DS$)) + Val(Format(vRs("interes"), cgN2DS$)) + Val(Format(vOtrosCuota#, cgN2DS$))) * vTasaMora! / 100, cgN2DS$))
+                                    Else ' Valor Fijo
+                                        vMora# = vTasaMora!
+                                        vMoraCuota# = vTasaMora!
+                                    End If
+                                    vTotMora# = vTotMora# + vMora#
+                                    If vRs1("dias_afectos") = 0 Then ' Mora Todos Los Dias
+                                        vFCuota = SumarMes(Format(vFCuota, cgFecha$), vDia%)
+                                    Else ' Mora Un Mes
+                                        vFCuota = Format(pFecha, cgFecha$)
+                                    End If
+                                    DoEvents
+                                Loop
+                            Case 1 ' Diario
+                                If vRs1("dias_afectos") = 0 Then ' Mora Todos Los Dias
+                                    vDia% = DateDiff("d", CDate(Format(DateAdd("d", vRs1("dias_gracia"), vFCuota), cgFecha$)), CDate(Format(pFecha, cgFecha$)))
+                                Else ' Mora Un Mes
+                                    vFCuota1 = SumarMes(Format(vFCuota, cgFecha$), Day(Format(vRs1("apartir_de"), cgFecha$)))
+                                    vDiasMes% = DateDiff("d", CDate(Format(DateAdd("d", vRs1("dias_gracia"), vFCuota), cgFecha$)), CDate(Format(vFCuota1, cgFecha$)))
+                                    If CDate(Format(vFCuota1, cgFecha$)) > CDate(Format(pFecha, cgFecha$)) Then ' Menos de un mes
+                                        vDia% = DateDiff("d", CDate(Format(DateAdd("d", vRs1("dias_gracia"), vFCuota), cgFecha$)), CDate(Format(pFecha, cgFecha$)))
+                                    Else ' Mayor o igual a un mes
+                                        vDia% = DateDiff("d", CDate(Format(DateAdd("d", vRs1("dias_gracia"), vFCuota), cgFecha$)), CDate(Format(vFCuota1, cgFecha$)))
+                                    End If
+                                    If Val(vRs1("fijo_mora")) = 0 Then ' Tasa Diaria
+                                        vMoraCuota# = Format(Val(Format((Val(Format(vRs("capital"), cgN2DS$)) + Val(Format(vRs("interes"), cgN2DS$)) + Val(Format(vOtrosCuota#, cgN2DS$))) * (vTasaMora! / 100), cgN2DS$)) * vDiasMes%, cgN2DS$)
+                                    Else ' Valor Fijo
+                                        vMoraCuota# = Format(vTasaMora! * vDiasMes%, cgN2DS$)
+                                    End If
+                                End If
+                                If Val(vRs1("fijo_mora")) = 0 Then ' Tasa Diaria
+                                    vTotMora# = Format(Val(Format((Val(Format(vRs("capital"), cgN2DS$)) - Val(Format(vRs("capital_pagado"), cgN2DS$)) + Val(Format(vRs("interes"), cgN2DS$)) - Val(Format(vRs("interes_pagado"), cgN2DS$)) + Val(Format(vOtros#, cgN2DS$))) * (vTasaMora! / 100), cgN2DS$)) * vDia%, cgN2DS$)
+                                Else ' Valor Fijo
+                                    vTotMora# = Format(vTasaMora! * vDia%, cgN2DS$)
+                                End If
+                                ' Se corrigio el problema de calcular dos veces la mora - 19 Nov 16
+                                If vRs1("version") > 0 Then
+                                    vTotMora# = vTotMora# - Val(Format(vRs("mora_pagado"), cgN2DS$))
+                                End If
+                        End Select
+                        
+                        ' Analiza si solamente debe cobrar la mora de un mes
+                        If vRs1("dias_afectos") = 1 Then
+                            If vMoraCuota# < (Val(Format(vRs("mora_pagado"), cgN2DS$)) + vTotMora#) Then
+                                vTotMora# = vMoraCuota# - Val(Format(vRs("mora_pagado"), cgN2DS$))
+                            End If
+                        End If
+                    End If
+                End If
+                vRs1.Close: Set vRs1 = Nothing
+            End If
+                                   
+            ' Actualiza plan pagos
+            If vTotMora# >= 0 Then ' Se agrego esta linea 19 Nov 16
+                vSql$ = "UPDATE t_plan_pago SET mora = mora_pagado + " & Format(vTotMora#, cgN2DS$) & " WHERE empresa = " & vRs("empresa") & _
+                " AND proyecto = " & vRs("proyecto") & " AND promesa = " & vRs("promesa") & " AND tipo_cuota = " & vRs("tipo_cuota") & _
+                " AND cuota = " & vRs("cuota") & " AND fecha = " & f$ & Format(vRs("fecha"), vgFechaBase$) & f$
+                vgConn.Execute vSql$, dbExecDirect
+                If vgConn.RecordsAffected <= 0 Then vbEjecuto = False
+            End If
+            
+            ' Pasa al siguiente registro
+            If pTermometro = 1 Then
+                vContador& = vContador& + 1
+                Termometro!gauge1.Value = vContador& / vRs.RecordCount * 100
+            End If
+            
+            ' Pasa al siguiente registro
+            vRs.MoveNext
+            DoEvents
+        Loop
+    End If
+    vRs.Close: Set vRs = Nothing
+        
+    ' Finaliza la transacción
+    If vbEjecuto Then
+    	vgWrkODBC.CommitTrans 0
+        CalcularMora = 1
+    Else: ' Deshacer transacción
+    	vgWrkODBC.Rollback
+        Call Critico("No se pudo Calcular la Mora.")
+        CalcularMora = 0
+    End If
+    
+    ' Descarga el termometro
+    If pTermometro = 1 Then Unload Termometro
+End Function
