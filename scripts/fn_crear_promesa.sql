@@ -9,10 +9,9 @@
 --   4. Si hay reserva activa del mismo cliente: la reserva pasa a Promesa y su recibo queda vinculado
 --   5. INSERT t_promesa_parametros
 --   6. INSERT t_promesa_otros
---   7. Genera el plan de pagos
---   8. Genera el plan de otros ingresos
---   9. Si hubo reserva, aplica su recibo como primer pago del plan
---  10. INSERT t_audit_log solo del encabezado (t_promesa). El plan, los parámetros,
+--   7. Reconstruye el plan desde los parámetros. Si la reserva dejó un recibo
+--      vinculado, ese pago entra en la misma reconstrucción.
+--   8. INSERT t_audit_log solo del encabezado (t_promesa). El plan, los parámetros,
 --      los otros ingresos y el pago de la reserva no entran en esta fila.
 
 CREATE OR REPLACE FUNCTION cartera.fn_crear_promesa(
@@ -62,14 +61,6 @@ declare
   v_promesa_row       cartera.t_promesa%rowtype;
   v_reserva_numero    bigint;
   v_reserva_cliente   bigint;
-  v_plan_pago_result  jsonb;
-  v_plan_otros_result jsonb;
-  v_recibo_serie      character varying;
-  v_recibo_numero     bigint;
-  v_recibo_monto      numeric;
-  v_recibo_tasa       numeric;
-  v_monto_aplicar     numeric;
-  v_aplicar_result    jsonb;
   v_usuario_email     text;
   v_usuario_nombre    text;
 begin
@@ -173,15 +164,12 @@ begin
     where cuenta = p_cuenta and empresa = p_empresa and proyecto = p_proyecto
       and numero = v_reserva_numero;
 
-    -- Paso 4: UPDATE t_recibo_caja -- vincula el recibo de la reserva con la promesa
-    -- recien creada y captura sus datos (serie/numero/monto/tasa) para aplicarlo
-    -- como pago de cuotas en el Paso 9.
+    -- Paso 4: UPDATE t_recibo_caja -- vincula el recibo de la reserva con la promesa.
+    -- La reconstrucción del paso 7 lo aplica en orden de fecha.
     update cartera.t_recibo_caja
     set promesa = v_promesa_row.numero
     where cuenta = p_cuenta and empresa = p_empresa and proyecto = p_proyecto
-      and reserva = v_reserva_numero
-    returning serie, numero, monto, tasa_cambio
-      into v_recibo_serie, v_recibo_numero, v_recibo_monto, v_recibo_tasa;
+      and reserva = v_reserva_numero;
 
   end if;
 
@@ -214,39 +202,20 @@ begin
   -- propaga y el bloque EXCEPTION de abajo revierte TODA la transaccion.
   perform cartera.fn_guardar_promesa_otros(p_cuenta, p_empresa, p_proyecto, v_promesa_row.numero, p_otros);
 
-  -- Paso 7: Generar Plan de Pagos
-  v_plan_pago_result := cartera.fn_generar_plan_pago(p_cuenta, p_empresa, p_proyecto, v_promesa_row.numero, null);
-  if not coalesce((v_plan_pago_result->>'ok')::boolean, false) then
-    raise exception 'No se pudo generar el plan de pagos: %', coalesce(v_plan_pago_result->>'error', 'error desconocido');
-  end if;
+  -- Paso 7: el plan sale de los parámetros. El recibo de la reserva, si quedó
+  -- vinculado, se aplica aquí en orden de fecha.
+  perform cartera.fn_armar_estado_cuenta(
+    p_cuenta, p_empresa, p_proyecto, v_promesa_row.numero, current_date
+  );
 
-  -- Paso 8: Generar Plan Otros (depende de que el plan de pagos ya exista)
-  v_plan_otros_result := cartera.fn_generar_plan_otros(p_cuenta, p_empresa, p_proyecto, v_promesa_row.numero, null);
-  if not coalesce((v_plan_otros_result->>'ok')::boolean, false) then
-    raise exception 'No se pudo generar el plan de otros ingresos: %', coalesce(v_plan_otros_result->>'error', 'error desconocido');
-  end if;
+  select * into v_promesa_row
+  from cartera.t_promesa
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and proyecto = p_proyecto
+    and numero = v_promesa_row.numero;
 
-  -- Paso 9: si la promesa nace de una reserva activa, se trata el recibo de caja
-  -- de la reserva como si fuera un pago de cuotas y se aplica a los saldos del
-  -- Plan de Pagos / Plan Otros recien generados (mismo algoritmo que
-  -- fn_registrar_pago_cuotas: mora -> otros -> interes -> capital).
-  if v_lote_row.recibo_numero <> 0 and v_reserva_numero is not null and v_recibo_numero is not null then
-
-    v_monto_aplicar := round(coalesce(v_recibo_monto, 0) * coalesce(v_recibo_tasa, 1), 2);
-
-    v_aplicar_result := cartera.fn_aplicar_pago_plan(
-      p_cuenta, p_empresa, p_proyecto, v_promesa_row.numero,
-      v_recibo_serie, v_recibo_numero, v_monto_aplicar, p_agrego_usuario
-    );
-
-    if not coalesce((v_aplicar_result->>'ok')::boolean, false) then
-      raise exception 'No se pudo aplicar el pago de la reserva al plan de pagos: %',
-        coalesce(v_aplicar_result->>'error', 'error desconocido');
-    end if;
-
-  end if;
-
-  -- Paso 10: historial del encabezado. El numero es el asignado por el correlativo.
+  -- Paso 8: historial del encabezado. El numero es el asignado por el correlativo.
   -- to_jsonb de la fila de t_promesa no incluye plan, parametros ni otros ingresos.
   insert into cartera.t_audit_log (
     tabla, operacion, cuenta, registro_id, datos_antes, datos_despues,
