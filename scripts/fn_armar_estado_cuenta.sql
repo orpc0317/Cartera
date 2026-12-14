@@ -920,7 +920,6 @@ begin
       v_capital, v_interes, v_mora, 0
     );
 
-    v_otros_cubiertos := true;
     if v_otros > 0 then
       for v_otro in
         select secuencia, fecha, tipo_cuota, cuota, monto, monto_pagado
@@ -965,8 +964,20 @@ begin
           and cuota = v_otro.cuota
           and secuencia = v_otro.secuencia;
       end loop;
-      v_otros_cubiertos := v_otros <= 0;
     end if;
+
+    select coalesce(round(sum(monto - monto_pagado), 2), 0)
+      into v_otros_saldo
+    from cartera.t_plan_otros
+    where cuenta = p_cuenta
+      and empresa = p_empresa
+      and proyecto = p_proyecto
+      and promesa = p_promesa
+      and fecha = v_cuota.fecha
+      and tipo_cuota = v_cuota.tipo_cuota
+      and cuota = v_cuota.cuota;
+
+    v_otros_cubiertos := v_otros_saldo <= 0;
 
     if coalesce(v_auto, 0) = 1 and p_fecha >= coalesce(v_inicio, date '1900-01-01') then
       update cartera.t_plan_pago
