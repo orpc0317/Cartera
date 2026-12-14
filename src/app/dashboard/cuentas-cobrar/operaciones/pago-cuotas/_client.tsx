@@ -619,8 +619,7 @@ export function PagoCuotasClient({
                     onChange={(e) => {
                       limpiarCampoInvalido()
                       setFiltroCliente(textoCampo(e.target.value))
-                      setResultados([])
-                      setBusquedaHecha(false)
+                      abandonarBusqueda()
                       if (elegida) limpiarEleccion()
                     }}
                     onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
@@ -638,8 +637,7 @@ export function PagoCuotasClient({
                     onChange={(e) => {
                       limpiarCampoInvalido()
                       setFiltroPromesa(e.target.value)
-                      setResultados([])
-                      setBusquedaHecha(false)
+                      abandonarBusqueda()
                       if (elegida) limpiarEleccion()
                     }}
                     onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
@@ -657,8 +655,7 @@ export function PagoCuotasClient({
                     onChange={(e) => {
                       limpiarCampoInvalido()
                       setFiltroReferencia(textoCampo(e.target.value))
-                      setResultados([])
-                      setBusquedaHecha(false)
+                      abandonarBusqueda()
                       if (elegida) limpiarEleccion()
                     }}
                     onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
