@@ -593,10 +593,10 @@ CREATE TABLE IF NOT EXISTS cartera.t_promesa (
   venta                     smallint      NOT NULL DEFAULT 0,
   observacion               varchar(150)  NULL,
   estado                    smallint      NOT NULL DEFAULT 0,
-  usuario_agrego            uuid          NOT NULL,
-  fecha_agrego              timestamptz   NOT NULL DEFAULT now(),
-  usuario_modifico          uuid          NOT NULL,
-  fecha_modifico            timestamptz   NOT NULL DEFAULT now(),
+  agrego_usuario            uuid          NOT NULL,
+  agrego_fecha              timestamptz   NOT NULL DEFAULT now(),
+  modifico_usuario          uuid          NOT NULL,
+  modifico_fecha            timestamptz   NOT NULL DEFAULT now(),
   PRIMARY KEY (empresa, proyecto, numero)
 );
 

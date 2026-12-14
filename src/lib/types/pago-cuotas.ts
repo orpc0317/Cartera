@@ -13,6 +13,7 @@ export type PromesaBusqueda = {
   cliente_codigo: number
   cliente_nombre: string
   fase:           number
+  fase_nombre:    string
   manzana:        string
   lote:           string
   moneda:         string   // moneda con la que se creo la promesa

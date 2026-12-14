@@ -3,7 +3,6 @@ import { getCobradores }                             from '@/app/actions/cobrado
 import { getProyectoMonedas, getProyectosUsuario }   from '@/app/actions/proyectos'
 import { getTasasCambio }                            from '@/app/actions/tasas-cambio'
 import { getEmpresasUsuario }                        from '@/app/actions/empresas'
-import { getFases }                                  from '@/app/actions/fases'
 import { getBancos }                                 from '@/app/actions/bancos'
 import { getCuentasBancarias }                       from '@/app/actions/cuentas-bancarias'
 import { getPermisosDetalle }                        from '@/app/actions/permisos'
@@ -13,7 +12,7 @@ import { PagoCuotasClient }                          from './_client'
 export default async function PagoCuotasPage() {
   const [
     seriesRecibo, cobradores, proyectoMonedas, tasasCambio,
-    empresas, proyectos, fases, bancos, cuentasBancarias, permisos,
+    empresas, proyectos, bancos, cuentasBancarias, permisos,
   ] = await Promise.all([
     getSeriesRecibos().catch((e: Error)     => { console.error('getSeriesRecibos:', e.message);     return [] as Awaited<ReturnType<typeof getSeriesRecibos>> }),
     getCobradores().catch((e: Error)        => { console.error('getCobradores:', e.message);        return [] as Awaited<ReturnType<typeof getCobradores>> }),
@@ -21,7 +20,6 @@ export default async function PagoCuotasPage() {
     getTasasCambio().catch((e: Error)       => { console.error('getTasasCambio:', e.message);       return [] as Awaited<ReturnType<typeof getTasasCambio>> }),
     getEmpresasUsuario().catch((e: Error)   => { console.error('getEmpresasUsuario:', e.message);   return [] as Awaited<ReturnType<typeof getEmpresasUsuario>> }),
     getProyectosUsuario().catch((e: Error)  => { console.error('getProyectosUsuario:', e.message);  return [] as Awaited<ReturnType<typeof getProyectosUsuario>> }),
-    getFases().catch((e: Error)             => { console.error('getFases:', e.message);             return [] as Awaited<ReturnType<typeof getFases>> }),
     getBancos().catch((e: Error)            => { console.error('getBancos:', e.message);            return [] as Awaited<ReturnType<typeof getBancos>> }),
     getCuentasBancarias().catch((e: Error)  => { console.error('getCuentasBancarias:', e.message);  return [] as Awaited<ReturnType<typeof getCuentasBancarias>> }),
     getPermisosDetalle(PERMISOS.PAG_CUO).catch((e: Error) => { console.error('getPermisosDetalle:', e.message); return PERMISOS_CERRADOS }),
@@ -35,7 +33,6 @@ export default async function PagoCuotasPage() {
       tasasCambio={tasasCambio}
       empresas={empresas}
       proyectos={proyectos}
-      fases={fases}
       bancos={bancos}
       cuentasBancarias={cuentasBancarias}
       puedeAgregar={permisos.agregar}
