@@ -10,6 +10,15 @@ import type {
   PromesaBusqueda, PlanPagoPendiente, CuotaPendiente, RegistrarPagoCuotasPayload,
 } from '@/lib/types/pago-cuotas'
 
+function textoBusqueda(value: string) {
+  return value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+}
+
+function patronContiene(value: string) {
+  const literal = value.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+  return `%${literal}%`
+}
+
 // ─── Identificar Promesa ────────────────────────────────────────────────────
 
 /**
@@ -22,65 +31,58 @@ import type {
 export async function buscarPromesas(
   empresa: number,
   proyecto: number,
-  query: string,
-): Promise<PromesaBusqueda[]> {
-  const alcance = await exigirProyecto(empresa, proyecto)
-  if (alcance) return []
+  numero: number | null,
+  cliente: string,
+  referencia: string,
+): Promise<{ data: PromesaBusqueda[]; error?: string }> {
+  const guard = await requirePermiso(PERMISOS.PAG_CUO, 'consultar')
+  if (guard) return { data: [], error: guard.error }
   const cuenta = await getCuentaActiva()
-  const q = query.trim()
-  if (!q || !empresa || !proyecto) return []
+  if (!cuenta) return { data: [], error: 'Sesion no valida.' }
+  const alcance = await exigirProyecto(empresa, proyecto)
+  if (alcance) return { data: [], error: alcance.error }
+  const texto = cliente.trim().replace(/[%_]/g, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  const ref = textoBusqueda(referencia)
+  if (numero == null && !texto && !ref) return { data: [], error: 'Indica el cliente, la promesa o la referencia.' }
+  if (numero != null && (!Number.isInteger(numero) || numero <= 0)) {
+    return { data: [], error: 'El numero de promesa debe ser entero.' }
+  }
 
-  const admin = await clienteDatos()
-  const numericQ = /^\d+$/.test(q) ? Number(q) : null
-  const qLower = q.toLowerCase()
-
-  const { data: promesas, error } = await admin
-    .schema('cartera')
-    .from('t_promesa')
-    .select('empresa, proyecto, numero, referencia, fecha, cliente, fase, manzana, lote, moneda')
+  const db = await clienteDatos()
+  let query = db.schema('cartera').from('v_promesa_lista')
+    .select('empresa, proyecto, numero, referencia, fecha, cliente, fase, manzana, lote, moneda, cliente_nombre, fase_nombre')
     .eq('cuenta', cuenta)
     .eq('empresa', empresa)
     .eq('proyecto', proyecto)
     .eq('estado', 1)
-    .order('numero')
-  if (error) throw new Error(error.message)
-
-  const rows = promesas ?? []
-  if (rows.length === 0) return []
-
-  const clienteCodigos = [...new Set(rows.map((r) => r.cliente as number))]
-  const { data: clientes } = await admin
-    .schema('cartera')
-    .from('t_cliente')
-    .select('codigo, nombre')
-    .eq('cuenta', cuenta)
-    .eq('empresa', empresa)
-    .eq('proyecto', proyecto)
-    .in('codigo', clienteCodigos)
-
-  const clienteMap = new Map((clientes ?? []).map((c) => [c.codigo as number, c.nombre as string]))
-
-  const matches = rows.filter((p) => {
-    if (numericQ !== null && (p.numero === numericQ || p.cliente === numericQ)) return true
-    if (p.referencia && String(p.referencia).toLowerCase().includes(qLower)) return true
-    const nombre = clienteMap.get(p.cliente as number) ?? ''
-    if (nombre.toLowerCase().includes(qLower)) return true
-    return false
-  })
-
-  return matches.slice(0, 30).map((p) => ({
-    empresa:        p.empresa as number,
-    proyecto:       p.proyecto as number,
-    numero:         p.numero as number,
-    referencia:     (p.referencia as string) ?? '',
-    fecha:          p.fecha as string,
-    cliente_codigo: p.cliente as number,
-    cliente_nombre: clienteMap.get(p.cliente as number) ?? String(p.cliente),
-    fase:           p.fase as number,
-    manzana:        p.manzana as string,
-    lote:           p.lote as string,
-    moneda:         p.moneda as string,
-  }))
+    .order('cliente_nombre', { ascending: true })
+    .order('numero', { ascending: true })
+    .limit(50)
+  if (numero != null) query = query.eq('numero', numero)
+  if (ref) query = query.ilike('referencia', patronContiene(ref))
+  if (texto) {
+    query = /^\d+$/.test(texto)
+      ? query.or(`cliente.eq.${Number(texto)},cliente_nombre.ilike.%${texto}%`)
+      : query.ilike('cliente_nombre', `%${texto}%`)
+  }
+  const { data, error } = await query
+  if (error) return { data: [], error: error.message }
+  return {
+    data: (data ?? []).map((row) => ({
+      empresa: row.empresa as number,
+      proyecto: row.proyecto as number,
+      numero: row.numero as number,
+      referencia: (row.referencia as string) ?? '',
+      fecha: row.fecha as string,
+      cliente_codigo: row.cliente as number,
+      cliente_nombre: (row.cliente_nombre as string) ?? '',
+      fase: row.fase as number,
+      fase_nombre: (row.fase_nombre as string) ?? '',
+      manzana: (row.manzana as string) ?? '',
+      lote: (row.lote as string) ?? '',
+      moneda: (row.moneda as string) ?? '',
+    })),
+  }
 }
 
 // ─── Cuotas pendientes de una Promesa ──────────────────────────────────────
@@ -95,7 +97,11 @@ export async function getCuotasPendientes(
   empresa: number,
   proyecto: number,
   promesa: number,
-): Promise<PlanPagoPendiente> {
+): Promise<{ plan?: PlanPagoPendiente; error?: string }> {
+  const guard = await requirePermiso(PERMISOS.PAG_CUO, 'consultar')
+  if (guard) return guard
+  const alcance = await exigirProyecto(empresa, proyecto)
+  if (alcance) return alcance
   const plan = await getPlanPago(empresa, proyecto, promesa)
 
   const otrosPorCuota = new Map<string, Map<number, number>>()
@@ -129,7 +135,7 @@ export async function getCuotasPendientes(
       }
     })
 
-  return { cuotas, otrosColumnas: plan.otrosColumnas }
+  return { plan: { cuotas, otrosColumnas: plan.otrosColumnas } }
 }
 
 // ─── Grabar el recibo (Pasos 1-4) ───────────────────────────────────────────
