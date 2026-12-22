@@ -56,7 +56,7 @@ import type {
 } from '@/lib/types/proyectos'
 import { ViewField } from '@/components/ui/view-field'
 import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, FOCO_LINEA } from '@/lib/modal-look'
-import { SERIE_NOTA_ABONO, esSerieNotaAbono } from '@/lib/serie-nota-abono'
+import { SERIE_NOTA_ABONO, esNotaAbono, esSerieNotaAbono } from '@/lib/serie-nota-abono'
 
 // ─── Catálogos hardcoded ────────────────────────────────────────────────────
 
@@ -110,15 +110,15 @@ function fmtDate(d: string): string {
 
 function tipoTransaccion(r: ReciboCaja): 'Reserva' | 'Abono Capital' | 'Pago Cuotas' | 'Nota Abono' | 'Nota Abono Capital' | 'Otros' {
   if (r.reserva > 0) return 'Reserva'
-  if (esSerieNotaAbono(r.serie) && (r.abono_capital === 1 || r.abono_capital === 2)) return 'Nota Abono Capital'
-  if (esSerieNotaAbono(r.serie)) return 'Nota Abono'
+  if (esNotaAbono(r) && (r.abono_capital === 1 || r.abono_capital === 2)) return 'Nota Abono Capital'
+  if (esNotaAbono(r)) return 'Nota Abono'
   if (r.abono_capital === 1 || r.abono_capital === 2) return 'Abono Capital'
   if (r.promesa > 0) return 'Pago Cuotas'
   return 'Otros'
 }
 
 function formaPagoLabel(r: ReciboCaja): string {
-  if (esSerieNotaAbono(r.serie)) return ''
+  if (esNotaAbono(r)) return ''
   return FORMAS_PAGO[r.forma_pago] ?? String(r.forma_pago)
 }
 
@@ -1207,7 +1207,7 @@ export function PagosClient({
 
                     {/* Columna derecha: FORMA PAGO + DEPOSITO + FACTURA */}
                     <div className="flex-1 grid grid-cols-2 gap-3">
-                      {esSerieNotaAbono(viewTarget.serie) ? (
+                      {esNotaAbono(viewTarget) ? (
                         <>
                           <SectionDivider label="NOTA ABONO" />
                           <div className="col-span-2"><ViewField label="Cobrador" value={cobradorNombre(viewTarget)} /></div>

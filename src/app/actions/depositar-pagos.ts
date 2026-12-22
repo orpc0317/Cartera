@@ -6,7 +6,7 @@ import { clienteDatos } from '@/lib/supabase/datos'
 import { requirePermiso, leerAcceso } from '@/app/actions/permisos'
 import { puedeProyecto } from '@/lib/acceso-proyecto'
 import { PERMISOS } from '@/lib/permisos'
-import { esSerieNotaAbono } from '@/lib/serie-nota-abono'
+import { esNotaAbono } from '@/lib/serie-nota-abono'
 import type { ReciboDetalleItem, DepositarPagosServerPayload } from '@/lib/types/depositar-pagos'
 
 // ─── Lectura ───────────────────────────────────────────────────────────────
@@ -40,7 +40,7 @@ export async function getReciboParaDeposito(
 
   if (error) return { error: error.message }
   if (!recibo) return { error: 'Recibo no encontrado.' }
-  if (esSerieNotaAbono(recibo.serie as string)) {
+  if (esNotaAbono({ serie: recibo.serie as string, forma_pago: recibo.forma_pago as number })) {
     return { error: 'Las notas de abono no se depositan.' }
   }
 
@@ -175,9 +175,6 @@ export async function depositarPagos(
 
   if (payload.recibos.length === 0)
     return { error: 'Debe agregar al menos un recibo al deposito.' }
-  if (payload.recibos.some((recibo) => esSerieNotaAbono(recibo.serie))) {
-    return { error: 'Las notas de abono no se depositan.' }
-  }
   if (!payload.fecha)
     return { error: 'La fecha del deposito es requerida.' }
   if (!payload.numero_documento?.trim())
@@ -194,7 +191,7 @@ export async function depositarPagos(
     let vigente = admin
       .schema('cartera')
       .from('t_recibo_caja')
-      .select('transaccion_bancaria')
+      .select('transaccion_bancaria, serie, forma_pago')
       .eq('cuenta', cuenta)
       .eq('empresa', recibo.empresa)
       .eq('proyecto', recibo.proyecto)
@@ -218,6 +215,9 @@ export async function depositarPagos(
         .maybeSingle()
       if (!existe) return { error: `El recibo ${recibo.serie}-${recibo.numero} no existe.` }
       return { error: mensajeLock(recibo.serie, recibo.numero) }
+    }
+    if (esNotaAbono({ serie: fila.serie as string, forma_pago: fila.forma_pago as number })) {
+      return { error: 'Las notas de abono no se depositan.' }
     }
     if (fila.transaccion_bancaria) {
       return { error: `El recibo ${recibo.serie}-${recibo.numero} ya fue depositado por otra sesion.` }

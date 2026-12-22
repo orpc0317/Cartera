@@ -10,6 +10,23 @@
 --
 -- El lock optimista es t_promesa.modifico_fecha, el que la pantalla leyo al
 -- elegir la promesa.
+--
+-- Si un proyecto ya uso la serie NA para recibos con forma de pago, el
+-- script se detiene. Esos recibos siguen siendo pagos y hay que renombrar
+-- la serie antes de reservar NA para Notas Abono.
+
+DO $na_existente$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM cartera.t_recibo_caja
+    WHERE upper(btrim(serie)) = 'NA'
+      AND coalesce(forma_pago, 0) <> 0
+  ) THEN
+    RAISE EXCEPTION 'Ya existen recibos con serie NA y forma de pago. Renombra esa serie antes de reservar NA para Notas Abono.';
+  END IF;
+END
+$na_existente$;
 
 INSERT INTO cartera.t_menu (
   indice, menu_array, nombre, tipo_pantalla, mantenimiento, agregar, modificar, eliminar, consultar
@@ -69,6 +86,18 @@ SECURITY DEFINER
 SET search_path = 'pg_catalog', 'cartera'
 AS $function$
 begin
+  if exists (
+    select 1
+    from cartera.t_recibo_caja
+    where cuenta = p_cuenta
+      and empresa = p_empresa
+      and proyecto = p_proyecto
+      and upper(btrim(serie)) = 'NA'
+      and coalesce(forma_pago, 0) <> 0
+  ) then
+    raise exception 'La serie NA de este proyecto ya tiene recibos con forma de pago. Renombrala antes de registrar notas de abono.';
+  end if;
+
   insert into cartera.t_serie_recibo (
     cuenta, empresa, proyecto, serie, serie_factura, dias_fecha, correlativo, formato,
     predeterminado, recibo_automatico, activo,
