@@ -1279,15 +1279,18 @@ export function ReservasClient({
             <div className="col-span-2">
               <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? ''} />
             </div>
-            <ViewField label="Fase" value={faseMap.get(`${form.empresa}-${form.proyecto}-${form.fase}`) ?? ''} />
-            <ViewField label="Manzana" value={form.manzana} />
-            <ViewField label="Lote" value={form.lote} />
-            <ViewField label="Extension" value={lote ? `${fmt(lote.extension)}${medida ? ` ${medida}` : ''}` : ''} />
+            <div className="col-span-2 grid grid-cols-3 gap-2">
+              <ViewField label="Fase" value={faseMap.get(`${form.empresa}-${form.proyecto}-${form.fase}`) ?? ''} />
+              <ViewField label="Manzana" value={form.manzana} />
+              <ViewField label="Lote" value={form.lote} />
+            </div>
             <ViewField label="Precio Venta" value={lote ? `${lote.moneda} ${fmt(lote.valor)}` : ''} />
-            <ViewField label="Moneda" value={lote?.moneda ?? ''} />
-            <ViewField label="Finca" value={lote?.finca ?? ''} />
-            <ViewField label="Folio" value={lote?.folio ?? ''} />
-            <ViewField label="Libro" value={lote?.libro ?? ''} />
+            <ViewField label="Extension" value={lote ? `${fmt(lote.extension)}${medida ? ` ${medida}` : ''}` : ''} />
+            <div className="col-span-2 grid grid-cols-3 gap-2">
+              <ViewField label="Finca" value={lote?.finca ?? ''} />
+              <ViewField label="Folio" value={lote?.folio ?? ''} />
+              <ViewField label="Libro" value={lote?.libro ?? ''} />
+            </div>
           </SegmentCard>
           <SegmentCard label="COLINDANCIAS">
             <ViewField label="Norte" value={lote?.norte ?? ''} />
