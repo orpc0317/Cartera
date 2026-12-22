@@ -764,10 +764,9 @@ export function NotaAbonoCapitalClient({
                   </div>
                   <div className="flex min-h-0 flex-1 items-stretch gap-4">
                   <div className="flex w-[22rem] shrink-0 flex-col gap-2 overflow-y-auto pr-1">
-                    <SegmentCard label="RECIBO CAJA" icon={Receipt}>
+                    <SegmentCard label="NOTA" icon={Receipt}>
                       <ViewField label="Serie" value={SERIE_NOTA_ABONO} />
-                      <ViewField label="Numero" value="Automatico" />
-                      <div className="col-span-2 grid gap-1">
+                      <div className="grid gap-1">
                         <Label htmlFor="pc-fecha" className={labelCls} style={labelStyle}>Fecha <RequiredMark /></Label>
                         <Input variant="l-border" id="pc-fecha" type="date" value={form.fecha} aria-invalid={campoInvalido?.id === 'pc-fecha' || undefined} onChange={(e) => {
                           f('fecha', e.target.value)
