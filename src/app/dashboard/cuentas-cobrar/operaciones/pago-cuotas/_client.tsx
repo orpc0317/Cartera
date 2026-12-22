@@ -1,10 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
-  Banknote, ChevronDown, FileText, HandCoins, List, Loader2, Plus, Receipt, Search, User, X,
+  Banknote, ChevronDown, HandCoins, List, Loader2, Plus, Receipt, Search, X,
 } from 'lucide-react'
 import { buscarPromesas, getCuotasPendientes, registrarPagoCuotas } from '@/app/actions/pago-cuotas'
 import { Button } from '@/components/ui/button'
@@ -556,49 +556,6 @@ export function PagoCuotasClient({
     router.refresh()
   }
 
-  const tarjetaPromesa = useCallback(() => {
-    if (!elegida) return null
-    return (
-      <SegmentCard label="PROMESA" icon={FileText} bodyClassName="grid-cols-6">
-        <div className="col-span-6">
-          <ViewField label="Empresa" value={empresaMap.get(elegida.empresa) ?? ''} />
-        </div>
-        <div className="col-span-6">
-          <ViewField label="Proyecto" value={proyectoMap.get(`${elegida.empresa}-${elegida.proyecto}`) ?? ''} />
-        </div>
-        <div className="col-span-2">
-          <ViewField label="Promesa" value={String(elegida.numero)} />
-        </div>
-        <div className="col-span-2">
-          <ViewField label="Referencia" value={elegida.referencia} />
-        </div>
-        <div className="col-span-2">
-          <ViewField label="Fecha" value={fmtDate(elegida.fecha)} />
-        </div>
-      </SegmentCard>
-    )
-  }, [elegida, empresaMap, proyectoMap])
-
-  const tarjetaCliente = useCallback(() => {
-    if (!elegida) return null
-    return (
-      <SegmentCard label="CLIENTE / LOTE" icon={User} bodyClassName="grid-cols-6">
-        <div className="col-span-6">
-          <ViewField label="Cliente" value={elegida.cliente_codigo ? `${elegida.cliente_codigo} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
-        </div>
-        <div className="col-span-2">
-          <ViewField label="Fase" value={elegida.fase_nombre || faseMap.get(`${elegida.empresa}-${elegida.proyecto}-${elegida.fase}`) || ''} />
-        </div>
-        <div className="col-span-2">
-          <ViewField label="Manzana" value={elegida.manzana} />
-        </div>
-        <div className="col-span-2">
-          <ViewField label="Lote" value={elegida.lote} />
-        </div>
-      </SegmentCard>
-    )
-  }, [elegida, faseMap])
-
   return (
     <div className={LIST_SHELL}>
       <div className={`${LIST_BLOCK} flex items-center justify-between`}>
@@ -625,7 +582,7 @@ export function PagoCuotasClient({
       </div>
 
       <Dialog modal={false} open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className={`flex max-h-[90vh] w-[92vw] flex-col overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
+        <DialogContent className={`flex h-[min(760px,calc(100%-1.5rem))] w-[96vw] flex-col overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
           <DialogHeader className="-mx-4 -mt-4 shrink-0 border-b border-border/50 bg-gradient-to-br from-red-50/70 to-transparent px-5 pb-2 pt-4">
             <div className="flex items-center gap-3 pr-8">
               <div className="shrink-0 rounded-xl bg-red-100 p-2 text-red-600"><HandCoins className="h-5 w-5" /></div>
@@ -645,11 +602,11 @@ export function PagoCuotasClient({
               maxIndice={activeTab === 'promesa' && !promesaMarcada() ? 0 : wizard.maxIndice}
               className="min-h-0 flex-1"
               navClassName={`-mx-4 border-b px-4 py-2 ${FRANJA_BLANCA}`}
-              contenidoClassName={activeTab === 'promesa' ? 'overflow-y-hidden pt-3' : 'space-y-4 pt-3'}
+              contenidoClassName={activeTab === 'promesa' ? 'overflow-y-hidden pt-3' : 'flex min-h-0 flex-col overflow-hidden pt-3'}
             >
               {activeTab === 'promesa' && (
                 <div className="flex items-stretch gap-6">
-                  <div className="flex w-[32rem] shrink-0 flex-col gap-3">
+                  <div className="flex w-[26rem] shrink-0 flex-col gap-3">
                     <SegmentCard label="PROMESA" icon={Search} bodyClassName="grid-cols-6">
                       <div className="col-span-6 grid gap-1">
                         <Label htmlFor="empresa" className={labelCls} style={labelStyle}>Empresa <RequiredMark /></Label>
@@ -784,7 +741,7 @@ export function PagoCuotasClient({
                                 <TableHead>Fase</TableHead>
                                 <TableHead>Manzana</TableHead>
                                 <TableHead>Lote</TableHead>
-                                <TableHead className="text-center">Seleccionar</TableHead>
+                                <TableHead className="sticky right-0 bg-popover text-center">Seleccionar</TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -802,7 +759,7 @@ export function PagoCuotasClient({
                                     <TableCell>{row.fase_nombre}</TableCell>
                                     <TableCell>{row.manzana}</TableCell>
                                     <TableCell>{row.lote}</TableCell>
-                                    <TableCell>
+                                    <TableCell className={`sticky right-0 ${activa ? 'bg-red-50 dark:bg-red-950/30' : 'bg-popover'}`}>
                                       <div className="flex justify-center">
                                         <Checkbox
                                           checked={activa}
@@ -824,10 +781,15 @@ export function PagoCuotasClient({
               )}
 
               {activeTab === 'pago' && elegida && (
-                <div className="flex items-start gap-6">
-                  <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
-                    {tarjetaPromesa()}
-                    {tarjetaCliente()}
+                <div className="flex min-h-0 flex-1 flex-col gap-3">
+                  <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4">
+                    <ViewField label="Promesa" value={String(elegida.numero)} />
+                    <ViewField label="Cliente" value={elegida.cliente_codigo ? `${elegida.cliente_codigo} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
+                    <ViewField label="Referencia" value={elegida.referencia} />
+                    <ViewField label="Lote" value={`${elegida.fase_nombre || faseMap.get(`${elegida.empresa}-${elegida.proyecto}-${elegida.fase}`) || ''} ${elegida.manzana} ${elegida.lote}`.trim()} />
+                  </div>
+                  <div className="flex min-h-0 flex-1 items-stretch gap-4">
+                  <div className="flex w-[22rem] shrink-0 flex-col gap-2 overflow-y-auto pr-1">
                     <SegmentCard label="RECIBO CAJA" icon={Receipt}>
                       <div className="grid gap-1">
                         <Label htmlFor="pc-serie" className={labelCls} style={labelStyle}>Serie <RequiredMark /></Label>
@@ -1003,15 +965,15 @@ export function PagoCuotasClient({
 
                   <div className="w-px self-stretch bg-primary/30" />
 
-                  <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    <SegmentCard label="CUOTAS PENDIENTES" icon={List} bodyClassName="block overflow-hidden p-0">
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+                    <SegmentCard label="CUOTAS PENDIENTES" icon={List} className="flex min-h-0 flex-1 flex-col" bodyClassName="block min-h-0 flex-1 overflow-auto p-0">
                       {cargandoPlan ? (
                         <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
                           <Loader2 className="h-4 w-4 animate-spin" /> Cargando cuotas...
                         </div>
                       ) : (
                         <Table scrollable={false}>
-                          <TableHeader>
+                          <TableHeader className="sticky top-0 z-10 bg-popover">
                             <TableRow className="bg-muted/30 hover:bg-muted/30">
                               <TableHead>Tipo</TableHead>
                               <TableHead>No.</TableHead>
@@ -1022,7 +984,7 @@ export function PagoCuotasClient({
                               ))}
                               <TableHead className="text-right">Mora</TableHead>
                               <TableHead className="text-right">Saldo</TableHead>
-                              <TableHead className="text-right">Pagar</TableHead>
+                              <TableHead className="sticky right-0 bg-popover text-right">Pagar</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -1049,7 +1011,7 @@ export function PagoCuotasClient({
                                       })}
                                       <TableCell className="text-right font-mono text-sm">{fmt(c.saldo_mora)}</TableCell>
                                       <TableCell className="text-right font-mono text-sm font-medium">{fmt(c.saldo_total)}</TableCell>
-                                      <TableCell className={`text-right font-mono text-sm ${pagar > 0 ? 'font-semibold text-red-600' : 'text-muted-foreground'}`}>
+                                      <TableCell className={`sticky right-0 bg-card text-right font-mono text-sm ${pagar > 0 ? 'font-semibold text-red-600' : 'text-muted-foreground'}`}>
                                         {pagar > 0 ? fmt(pagar) : '—'}
                                       </TableCell>
                                     </TableRow>
@@ -1061,7 +1023,7 @@ export function PagoCuotasClient({
                                   </TableCell>
                                   <TableCell className="text-right font-mono text-sm">{fmt(totalMora)}</TableCell>
                                   <TableCell className="text-right font-mono text-sm">{fmt(totalPendiente)}</TableCell>
-                                  <TableCell className="text-right font-mono text-sm text-red-600">{fmt(totalAplicado)}</TableCell>
+                                  <TableCell className="sticky right-0 bg-muted/30 text-right font-mono text-sm text-red-600">{fmt(totalAplicado)}</TableCell>
                                 </TableRow>
                               </>
                             )}
@@ -1094,6 +1056,7 @@ export function PagoCuotasClient({
                         </div>
                       )}
                     </div>
+                  </div>
                   </div>
                 </div>
               )}
