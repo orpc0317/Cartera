@@ -1394,14 +1394,9 @@ export function ReservasClient({
                   {form.moneda && form.moneda !== monedaBase && (
                     <div className="col-span-2">
                       <LockedField
-                        label={`Tasa Cambio (${form.moneda} > ${monedaBase})`}
+                        label="Tasa Cambio"
                         value={tasaCambio ? tasaCambio.toFixed(4) : undefined}
                       />
-                      {!tasaCambio && (
-                        <p className="mt-1 text-xs font-medium text-red-600">
-                          No hay tasa de cambio registrada para {form.moneda} en esta fecha.
-                        </p>
-                      )}
                     </div>
                   )}
 
