@@ -1290,8 +1290,8 @@ export function ReservasClient({
               <div className="flex items-center rounded-none bg-transparent border-0 border-b border-primary/50 px-2 gap-1.5" style={{ height: 'var(--ui-field-height)' }}>
                 {lote ? (
                   <>
-                    {flagPrecio && <img src={`https://flagcdn.com/w20/${flagPrecio}.png`} width={20} height={14} alt={lote.moneda} className="rounded-[2px] shrink-0" />}
-                    <span className="font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{`${lote.moneda} ${fmt(lote.valor)}`}</span>
+                    {flagPrecio && <img src={`https://flagcdn.com/w20/${flagPrecio}.png`} width={20} height={14} alt={lote.moneda} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
+                    <span className="font-medium leading-none text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{`${lote.moneda} ${fmt(lote.valor)}`}</span>
                   </>
                 ) : null}
               </div>
