@@ -35,6 +35,7 @@ AS $$
           WHEN 'agregar' THEN agregar = 1
           WHEN 'modificar' THEN modificar = 1
           WHEN 'eliminar' THEN eliminar = 1
+          WHEN 'anular' THEN anular = 1
           ELSE false
         END
     );

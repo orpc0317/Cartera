@@ -421,6 +421,7 @@ CREATE TABLE IF NOT EXISTS cartera.t_menu (
   agregar             smallint      NOT NULL DEFAULT 0,
   modificar           smallint      NOT NULL DEFAULT 0,
   eliminar            smallint      NOT NULL DEFAULT 0,
+  anular              smallint      NOT NULL DEFAULT 0,
   consultar           smallint      NOT NULL DEFAULT 0,
   PRIMARY KEY (indice)
 );
@@ -445,6 +446,7 @@ CREATE TABLE IF NOT EXISTS cartera.t_menu_usuario (
   agregar             smallint      NOT NULL DEFAULT 0,
   modificar           smallint      NOT NULL DEFAULT 0,
   eliminar            smallint      NOT NULL DEFAULT 0,
+  anular              smallint      NOT NULL DEFAULT 0,
   consultar           smallint      NOT NULL DEFAULT 0,
   PRIMARY KEY (cuenta, userid, indice)
 );

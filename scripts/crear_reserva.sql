@@ -325,7 +325,8 @@ BEGIN
            'agrego_usuario', agrego_usuario,
            'agrego_fecha', agrego_fecha,
            'modifico_usuario', modifico_usuario,
-           'modifico_fecha', modifico_fecha
+           'modifico_fecha', modifico_fecha,
+           'secuencia', secuencia
          )
     INTO v_recibo_despues
     FROM cartera.t_recibo_caja
@@ -380,7 +381,8 @@ BEGIN
       'empresa', p_empresa,
       'proyecto', p_proyecto,
       'serie', p_serie,
-      'numero', v_recibo_numero
+      'numero', v_recibo_numero,
+      'secuencia', v_recibo_despues->>'secuencia'
     ),
     NULL,
     v_recibo_despues,

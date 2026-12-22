@@ -1,4 +1,4 @@
-// Tipos para la pantalla Mantenimiento Pagos (solo lectura)
+// Tipos para la pantalla Mantenimiento Pagos
 // Mapeados a cartera.t_recibo_caja / cartera.t_detalle_recibo_caja
 
 export type ReciboCaja = {
@@ -30,6 +30,7 @@ export type ReciboCaja = {
   factura_serie:         string | null
   factura_numero:        number
   observaciones:         string | null
+  secuencia:             string
   estado:                number
   agrego_usuario:        string
   agrego_fecha:          string

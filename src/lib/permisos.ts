@@ -38,6 +38,7 @@ export const PERMISOS_CERRADOS = {
   agregar: false,
   modificar: false,
   eliminar: false,
+  anular: false,
 } as const
 
 export function tienePermiso(permisos: string[], permiso: string): boolean {

@@ -69,6 +69,22 @@ export type AuditEntry = {
   nombres: NombresAuditoria
 }
 
+function mismoInstante(a: unknown, b: unknown): boolean {
+  if (a == null || b == null) return false
+  if (a === b) return true
+  if (typeof a !== 'string' || typeof b !== 'string') return false
+  const ta = Date.parse(a)
+  const tb = Date.parse(b)
+  return Number.isFinite(ta) && Number.isFinite(tb) && ta === tb
+}
+
+function secuenciaDe(fila: Omit<AuditEntry, 'nombres'>): unknown {
+  if (fila.registro_id?.secuencia != null) return fila.registro_id.secuencia
+  if (fila.datos_despues?.secuencia != null) return fila.datos_despues.secuencia
+  if (fila.datos_antes?.secuencia != null) return fila.datos_antes.secuencia
+  return null
+}
+
 export async function getAuditLog(
   tabla: string,
   cuenta: string,
@@ -81,6 +97,11 @@ export async function getAuditLog(
     : registroPermitido(acceso, tabla, registroId)
   if (!permitido) return []
 
+  const secuencia = tabla === 't_recibo_caja' ? registroId.secuencia : undefined
+  const claveConsulta = tabla === 't_recibo_caja'
+    ? Object.fromEntries(Object.entries(registroId).filter(([campo]) => campo !== 'secuencia'))
+    : registroId
+
   const admin = createAdminClient()
   const { data, error } = await admin
     .schema('cartera')
@@ -88,12 +109,22 @@ export async function getAuditLog(
     .select('id, tabla, operacion, cuenta, registro_id, datos_antes, datos_despues, usuario_id, usuario_email, usuario_nombre, fecha')
     .eq('tabla', tabla)
     .eq('cuenta', acceso.cuenta)
-    .filter('registro_id', 'cs', JSON.stringify(registroId))
+    .filter('registro_id', 'cs', JSON.stringify(claveConsulta))
     .order('fecha', { ascending: false })
-    .limit(100)
+    .limit(tabla === 't_recibo_caja' ? 300 : 100)
 
   if (error) throw new Error(error.message)
-  const filas = (data ?? []) as Omit<AuditEntry, 'nombres'>[]
+  let filas = (data ?? []) as Omit<AuditEntry, 'nombres'>[]
+  if (secuencia != null && secuencia !== '') {
+    filas = filas.filter((fila) => {
+      const propia = secuenciaDe(fila)
+      if (propia != null) return mismoInstante(propia, secuencia)
+      const tFila = Date.parse(fila.fecha)
+      const tSeq = typeof secuencia === 'string' ? Date.parse(secuencia) : NaN
+      if (!Number.isFinite(tFila) || !Number.isFinite(tSeq)) return true
+      return tFila + 1000 >= tSeq
+    }).slice(0, 100)
+  }
   let nombres = new Map<number, NombresAuditoria>()
   try {
     nombres = await resolverNombresAuditoria(admin as unknown as AdminAuditoria, acceso.cuenta, tabla, filas)

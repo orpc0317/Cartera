@@ -6,6 +6,8 @@ import { getCobradores } from '@/app/actions/cobradores'
 import { getBancos } from '@/app/actions/bancos'
 import { getCuentasBancarias } from '@/app/actions/cuentas-bancarias'
 import { getSeriesRecibos } from '@/app/actions/series-recibos'
+import { getPermisosDetalle } from '@/app/actions/permisos'
+import { PERMISOS, PERMISOS_CERRADOS } from '@/lib/permisos'
 import { createClient } from '@/lib/supabase/server'
 import { PagosClient } from './_client'
 
@@ -20,7 +22,7 @@ export default async function PagosPage() {
   const hoy = new Date().toISOString().slice(0, 10)
 
   const [
-    recibos, empresas, proyectos, clientes, cobradores, bancos, cuentasBancarias, seriesRecibos,
+    recibos, empresas, proyectos, clientes, cobradores, bancos, cuentasBancarias, seriesRecibos, permisos,
   ] = await Promise.all([
     getRecibosCaja({ agregoDesde: hoy }).catch((e: Error)  => { console.error('getRecibosCaja:', e.message);          return { data: [], limitReached: false } as Awaited<ReturnType<typeof getRecibosCaja>> }),
     getEmpresasUsuario().catch((e: Error)         => { console.error('getEmpresasUsuario:', e.message);      return [] as Awaited<ReturnType<typeof getEmpresasUsuario>> }),
@@ -30,6 +32,7 @@ export default async function PagosPage() {
     getBancos().catch((e: Error)                   => { console.error('getBancos:', e.message);              return [] as Awaited<ReturnType<typeof getBancos>> }),
     getCuentasBancarias().catch((e: Error)         => { console.error('getCuentasBancarias:', e.message);    return [] as Awaited<ReturnType<typeof getCuentasBancarias>> }),
     getSeriesRecibos().catch((e: Error)            => { console.error('getSeriesRecibos:', e.message);       return [] as Awaited<ReturnType<typeof getSeriesRecibos>> }),
+    getPermisosDetalle(PERMISOS.PAG_MAN).catch((e: Error) => { console.error('getPermisosDetalle:', e.message); return PERMISOS_CERRADOS }),
   ])
 
   return (
@@ -43,6 +46,8 @@ export default async function PagosPage() {
       bancos={bancos}
       cuentasBancarias={cuentasBancarias}
       seriesRecibos={seriesRecibos}
+      puedeAnular={permisos.anular}
+      puedeEliminar={permisos.eliminar}
       userId={user?.id ?? ''}
     />
   )

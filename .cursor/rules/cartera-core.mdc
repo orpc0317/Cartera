@@ -13,7 +13,7 @@ Archivos: `page.tsx` más `_client.tsx`, acciones en `src/app/actions/<entidad>.
 
 - En el servidor, `supabase.auth.getUser()`. Nunca `getSession()`.
 - Toda query filtra por `cuenta`, importando `getCuentaActiva()` desde `@/app/actions/permisos`. Si `cuenta` está vacía, no operar. En un action no leas `user.app_metadata.cuenta_activa`.
-- Toda escritura (`create*`, `update*`, `delete*`, `upload*`) llama `requirePermiso(PERMISOS.<KEY>, 'agregar'|'modificar'|'eliminar')` como primera instrucción. Si retorna `{ error }`, propágalo.
+- Toda escritura (`create*`, `update*`, `delete*`, `upload*`) llama `requirePermiso(PERMISOS.<KEY>, 'agregar'|'modificar'|'anular'|'eliminar')` como primera instrucción. Si retorna `{ error }`, propágalo. Anular y Eliminar se conceden por separado.
 - Queries del cliente Supabase. Sin armar SQL con strings. Sin `select('*')` salvo justificación.
 - Sin `dangerouslySetInnerHTML`. Sin exponer `SUPABASE_SERVICE_ROLE_KEY`. Lo público lleva `NEXT_PUBLIC_`.
 - Cliente de usuario por defecto. `admin.ts` solo cuando el uso esté justificado en el cambio.

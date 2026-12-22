@@ -278,7 +278,8 @@ begin
       'empresa', p_empresa,
       'proyecto', p_proyecto,
       'serie', p_serie,
-      'numero', v_numero
+      'numero', v_numero,
+      'secuencia', v_despues->>'secuencia'
     ),
     null,
     v_despues,

@@ -1,5 +1,7 @@
 'use server'
 
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { clienteDatos } from '@/lib/supabase/datos'
 import { getCuentaActiva, requirePermiso, leerAcceso, exigirProyecto } from '@/app/actions/permisos'
 import { restringirProyecto } from '@/lib/acceso-proyecto'
@@ -9,6 +11,23 @@ import { filaConNombres } from '@/lib/leer-nombres'
 import type {
   ReciboCaja, DetalleReciboCaja, PagosFiltros, ReciboCajaDetalleExtra, ReciboOtroColumna, DetalleReciboOtro,
 } from '@/lib/types/pagos'
+
+async function getAuditUser() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { userId: null as string | null, email: null as string | null, nombre: null as string | null }
+  const admin = createAdminClient()
+  const { data } = await admin
+    .schema('cartera')
+    .from('t_usuario')
+    .select('nombres, apellidos')
+    .eq('userid', user.id)
+    .maybeSingle()
+  const nombre = data
+    ? `${data.nombres ?? ''} ${data.apellidos ?? ''}`.trim() || null
+    : null
+  return { userId: user.id, email: user.email ?? null, nombre }
+}
 
 const LIMITE_FILAS = 500
 
@@ -42,7 +61,7 @@ export async function getRecibosCaja(
   let query = admin
     .schema('cartera')
     .from('v_recibo_caja_lista')
-    .select('cuenta, empresa, proyecto, serie, numero, fecha, promesa, reserva, cliente, fase, manzana, lote, forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, transaccion_bancaria, cobrador, moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, factura_serie, factura_numero, observaciones, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha, empresa_nombre, proyecto_nombre, cliente_nombre, cobrador_nombre, banco_nombre')
+    .select('cuenta, empresa, proyecto, serie, numero, fecha, promesa, reserva, cliente, fase, manzana, lote, forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, transaccion_bancaria, cobrador, moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, factura_serie, factura_numero, observaciones, secuencia, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha, empresa_nombre, proyecto_nombre, cliente_nombre, cobrador_nombre, banco_nombre')
     .eq('cuenta', cuenta)
 
   const acotada = restringirProyecto(query, acceso, {
@@ -118,7 +137,7 @@ export async function obtenerReciboCaja(
   if (!cuenta) return { error: 'Sesión no válida.' }
   return filaConNombres<ReciboCaja>(
     await clienteDatos(), cuenta, 't_recibo_caja',
-    { cuenta, empresa, proyecto, serie, numero }, 'cuenta, empresa, proyecto, serie, numero, fecha, promesa, reserva, cliente, fase, manzana, lote, forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, transaccion_bancaria, cobrador, moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, factura_serie, factura_numero, observaciones, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha',
+    { cuenta, empresa, proyecto, serie, numero }, 'cuenta, empresa, proyecto, serie, numero, fecha, promesa, reserva, cliente, fase, manzana, lote, forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, transaccion_bancaria, cobrador, moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, factura_serie, factura_numero, observaciones, secuencia, estado, agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha',
     (row) => ({
       empresa: row.empresa,
       proyecto: row.proyecto,
@@ -254,4 +273,90 @@ export async function getReciboCajaExtra(
   }
 
   return { data: { detalle: (detalle ?? []) as DetalleReciboCaja[], otrosColumnas, otros, deposito } }
+}
+
+export async function anularRecibo(
+  empresa: number,
+  proyecto: number,
+  serie: string,
+  numero: number,
+  comentario: string,
+  lastModified?: string,
+): Promise<{ error?: string }> {
+  const permCheck = await requirePermiso(PERMISOS.PAG_MAN, 'anular')
+  if (permCheck) return permCheck
+  const alcance = await exigirProyecto(empresa, proyecto)
+  if (alcance) return alcance
+  const cuenta = await getCuentaActiva()
+  if (!cuenta) return { error: 'Sesión no válida.' }
+
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El motivo de la anulacion es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
+
+  const auditUser = await getAuditUser()
+  if (!auditUser.userId) return { error: 'Sesión no válida.' }
+
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_anular_recibo', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_serie: serie,
+    p_numero: numero,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
+  })
+  if (error) return { error: error.message }
+
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo anular el recibo.' }
+  return {}
+}
+
+export async function eliminarRecibo(
+  empresa: number,
+  proyecto: number,
+  serie: string,
+  numero: number,
+  comentario: string,
+  lastModified?: string,
+): Promise<{ error?: string }> {
+  const permCheck = await requirePermiso(PERMISOS.PAG_MAN, 'eliminar')
+  if (permCheck) return permCheck
+  const alcance = await exigirProyecto(empresa, proyecto)
+  if (alcance) return alcance
+  const cuenta = await getCuentaActiva()
+  if (!cuenta) return { error: 'Sesión no válida.' }
+
+  const motivo = comentario.trim()
+  if (!motivo) return { error: 'El comentario es obligatorio.' }
+  if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }
+  if (!lastModified) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
+
+  const auditUser = await getAuditUser()
+  if (!auditUser.userId) return { error: 'Sesión no válida.' }
+
+  const admin = createAdminClient()
+  const { data, error } = await admin.schema('cartera').rpc('fn_eliminar_recibo', {
+    p_cuenta: cuenta,
+    p_empresa: empresa,
+    p_proyecto: proyecto,
+    p_serie: serie,
+    p_numero: numero,
+    p_modifico_fecha: lastModified,
+    p_comentario: motivo,
+    p_usuario: auditUser.userId,
+  })
+  if (error) return { error: error.message }
+
+  const result = data as { ok: boolean; error?: string } | null
+  if (!result?.ok) return { error: result?.error ?? 'No se pudo eliminar el recibo.' }
+  return {}
 }
