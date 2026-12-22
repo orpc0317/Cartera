@@ -397,7 +397,7 @@ La IP que se guarda la normaliza la acción con `ipDeLockout`. `p_contar_ip` es 
 
 ## Pago de cuotas — historial
 
-`registrarPagoCuotas` no ejecuta `.insert()` sobre `t_audit_log` ni relee `t_recibo_caja`. Llama `cartera.fn_registrar_pago_cuotas`. El script es `scripts/fn_registrar_pago_cuotas.sql`. Hay que correrlo una vez en el SQL Editor de Supabase.
+`registrarPagoCuotas` no ejecuta `.insert()` sobre `t_audit_log` ni relee `t_recibo_caja`. Llama `cartera.fn_registrar_pago_cuotas`. El script es `scripts/fn_registrar_pago_cuotas.sql`. Hay que correrlo una vez en el SQL Editor de Supabase. El lock es `t_promesa.modifico_fecha`, leído al elegir la promesa. La función lo compara después de bloquear la fila y antes de armar el plan, y al terminar mueve ese sello. `fn_armar_estado_cuenta` no compara el lock.
 
 La función que ya reparte el pago pasa a llamarse `fn_registrar_pago_cuotas_base`. El nombre original llama a esa base y, si devuelve `numero_recibo`, graba el historial del recibo (`operacion = 'INSERT'`) en la misma transacción. Si el historial falla, el recibo no queda. La acción no llama `writeAudit`.
 
@@ -405,7 +405,7 @@ La función que ya reparte el pago pasa a llamarse `fn_registrar_pago_cuotas_bas
 
 ## Abono a capital — historial
 
-`registrarAbonoCapital` no ejecuta `.insert()` sobre `t_audit_log` ni relee `t_recibo_caja`. Llama `cartera.fn_registrar_abono_capital`. El script es `scripts/fn_registrar_abono_capital.sql`. Hay que correr antes `scripts/fn_armar_estado_cuenta.sql`. El recibo queda con `abono_capital = 1`. El historial del recibo queda en esa función. La acción no llama `writeAudit`.
+`registrarAbonoCapital` no ejecuta `.insert()` sobre `t_audit_log` ni relee `t_recibo_caja`. Llama `cartera.fn_registrar_abono_capital`. El script es `scripts/fn_registrar_abono_capital.sql`. Hay que correr antes `scripts/fn_armar_estado_cuenta.sql` y volver a correr `scripts/fn_registrar_pago_cuotas.sql` y este script: el lock pasó a `t_promesa.modifico_fecha`. La función lo compara después de bloquear la fila y antes de armar el plan, y al terminar mueve ese sello. El recibo queda con `abono_capital = 1`. El historial del recibo queda en esa función. La acción no llama `writeAudit`.
 
 ---
 

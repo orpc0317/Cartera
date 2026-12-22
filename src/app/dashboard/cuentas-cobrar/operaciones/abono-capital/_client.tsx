@@ -575,7 +575,7 @@ export function AbonoCapitalClient({
         tasa_cambio: tasaCambio ?? 1,
         monto: montoNum,
         cliente_nombre: elegida.cliente_nombre,
-        cuotas: saldos.cuotas,
+        modifico_fecha: elegida.modifico_fecha,
       })
       if (result.error) {
         toast.error(result.error)

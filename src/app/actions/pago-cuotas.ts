@@ -50,7 +50,7 @@ export async function buscarPromesas(
 
   const db = await clienteDatos()
   let query = db.schema('cartera').from('v_promesa_lista')
-    .select('empresa, proyecto, numero, referencia, fecha, cliente, fase, manzana, lote, moneda, cliente_nombre, fase_nombre')
+    .select('empresa, proyecto, numero, referencia, fecha, cliente, fase, manzana, lote, moneda, cliente_nombre, fase_nombre, modifico_fecha')
     .eq('cuenta', cuenta)
     .eq('empresa', empresa)
     .eq('proyecto', proyecto)
@@ -81,6 +81,7 @@ export async function buscarPromesas(
       manzana: (row.manzana as string) ?? '',
       lote: (row.lote as string) ?? '',
       moneda: (row.moneda as string) ?? '',
+      modifico_fecha: (row.modifico_fecha as string) ?? '',
     })),
   }
 }
@@ -131,7 +132,6 @@ export async function getCuotasPendientes(
         otros,
         saldo_mora:  saldoMora,
         saldo_total: saldoCuota + saldoOtrosTotal + saldoMora,
-        modifico_fecha: c.modifico_fecha,
       }
     })
 
@@ -142,7 +142,7 @@ export async function getCuotasPendientes(
 
 /**
  * Registra el pago de cuotas sobre el Plan de Pagos de una Promesa vigente.
- * Delega el recibo, los saldos, el lock y el historial a
+ * Delega el recibo, los saldos, el lock del encabezado y el historial a
  * cartera.fn_registrar_pago_cuotas. Si un paso falla, no queda nada.
  */
 export async function registrarPagoCuotas(
@@ -165,7 +165,9 @@ export async function registrarPagoCuotas(
   if (!payload.moneda) return { error: 'Selecciona la moneda.' }
   if (!payload.tasa_cambio || payload.tasa_cambio <= 0) return { error: 'No hay tasa de cambio valida para la moneda seleccionada.' }
   if (!payload.monto || payload.monto <= 0) return { error: 'El monto a pagar debe ser mayor a cero.' }
-  if (!payload.cuotas || payload.cuotas.length === 0) return { error: 'No hay cuotas pendientes para esta promesa.' }
+  if (!payload.modifico_fecha) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -194,7 +196,7 @@ export async function registrarPagoCuotas(
       p_monto:             payload.monto,
       p_cliente_nombre:    payload.cliente_nombre,
       p_usuario:           user.id,
-      p_cuotas:            payload.cuotas,
+      p_modifico_fecha:    payload.modifico_fecha,
     })
 
   if (error) return { error: error.message }
