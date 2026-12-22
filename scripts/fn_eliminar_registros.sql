@@ -2250,6 +2250,7 @@ declare
   v_estado_antes text;
   v_serie character varying;
   v_numero bigint;
+  v_secuencia timestamp with time zone;
   v_cuenta_deposito integer;
   v_transaccion_bancaria character varying;
   v_cuenta_deposito_despues integer;
@@ -2307,8 +2308,8 @@ begin
     else v_row.estado::text
   end;
 
-  for v_serie, v_numero, v_cuenta_deposito, v_transaccion_bancaria in
-    select serie, numero, cuenta_deposito, transaccion_bancaria
+  for v_serie, v_numero, v_cuenta_deposito, v_transaccion_bancaria, v_secuencia in
+    select serie, numero, cuenta_deposito, transaccion_bancaria, secuencia
       from cartera.t_recibo_caja
      where cuenta = p_cuenta
        and empresa = p_empresa
@@ -2341,7 +2342,8 @@ begin
         'empresa', p_empresa,
         'proyecto', p_proyecto,
         'serie', v_serie,
-        'numero', v_numero
+        'numero', v_numero,
+        'secuencia', v_secuencia
       ),
       jsonb_build_object(
         'cuenta_deposito', v_cuenta_deposito,

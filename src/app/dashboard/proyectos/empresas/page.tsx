@@ -1,7 +1,7 @@
 import { getEmpresas } from '@/app/actions/empresas'
 import { getPaises, getDepartamentos, getMunicipios } from '@/app/actions/geo'
 import { getPermisosDetalle } from '@/app/actions/permisos'
-import { PERMISOS } from '@/lib/permisos'
+import { PERMISOS, PERMISOS_CERRADOS } from '@/lib/permisos'
 import { createClient } from '@/lib/supabase/server'
 import { EmpresasClient } from './_client'
 
@@ -14,7 +14,7 @@ export default async function EmpresasPage() {
     getPaises().catch((e: Error) => { console.error('getPaises:', e.message); return [] }),
     getDepartamentos().catch((e: Error) => { console.error('getDepartamentos:', e.message); return [] }),
     getMunicipios().catch((e: Error) => { console.error('getMunicipios:', e.message); return [] }),
-    getPermisosDetalle(PERMISOS.EMP_CAT).catch((e: Error) => { console.error('getPermisosDetalle:', e.message); return { consultar: false, agregar: false, modificar: false, eliminar: false } }),
+    getPermisosDetalle(PERMISOS.EMP_CAT).catch((e: Error) => { console.error('getPermisosDetalle:', e.message); return PERMISOS_CERRADOS }),
   ])
 
   return (

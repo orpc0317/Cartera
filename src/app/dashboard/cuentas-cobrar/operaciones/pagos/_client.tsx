@@ -19,10 +19,16 @@ import { toast } from 'sonner'
 import {
   ReceiptText, Search, X, Settings2, Download, Filter,
   ChevronDown, ChevronUp, Eye, History,
-  ChevronLeft, ChevronRight, Info, ListOrdered, Loader2, AlertTriangle,
+  ChevronLeft, ChevronRight, Info, ListOrdered, Loader2, AlertTriangle, Ban, Trash2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { RequiredMark } from '@/components/ui/required-mark'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel,
+  AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import {
   Table, TableBody, TableCell, TableHead,
   TableHeader, TableRow,
@@ -42,14 +48,14 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { AuditLogDialog } from '@/components/ui/audit-log-dialog'
 import { getRecibosCaja, getReciboCajaExtra,
-  obtenerReciboCaja,
+  obtenerReciboCaja, anularRecibo, eliminarRecibo,
 } from '@/app/actions/pagos'
 import type { ReciboCaja, ReciboCajaDetalleExtra, PagosFiltros } from '@/lib/types/pagos'
 import type {
   Empresa, Proyecto, Cliente, Cobrador, Banco, CuentaBancaria, SerieRecibo,
 } from '@/lib/types/proyectos'
 import { ViewField } from '@/components/ui/view-field'
-import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL } from '@/lib/modal-look'
+import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, FOCO_LINEA } from '@/lib/modal-look'
 
 // ─── Catálogos hardcoded ────────────────────────────────────────────────────
 
@@ -235,13 +241,15 @@ type Props = {
   bancos:               Banco[]
   cuentasBancarias:     CuentaBancaria[]
   seriesRecibos:        SerieRecibo[]
+  puedeAnular:          boolean
+  puedeEliminar:        boolean
   userId:               string
 }
 
 // ─── Componente ─────────────────────────────────────────────────────
 
 export function PagosClient({
-  initialData, initialLimitReached, empresas, proyectos, clientes, cobradores, bancos, cuentasBancarias, seriesRecibos, userId,
+  initialData, initialLimitReached, empresas, proyectos, clientes, cobradores, bancos, cuentasBancarias, seriesRecibos, puedeAnular, puedeEliminar, userId,
 }: Props) {
   // ── Datos cargados (reemplazados al aplicar filtros) ──
   const [data, setData] = useState<ReciboCaja[]>(initialData)
@@ -351,6 +359,11 @@ export function PagosClient({
   const [extra, setExtra]             = useState<ReciboCajaDetalleExtra | null>(null)
   const [isPendingExtra, startExtraTransition] = useTransition()
   const [auditTarget, setAuditTarget] = useState<ReciboCaja | null>(null)
+  const [anularTarget, setAnularTarget] = useState<(ReciboCaja & NombresVer) | null>(null)
+  const [anularComentario, setAnularComentario] = useState('')
+  const [eliminarTarget, setEliminarTarget] = useState<(ReciboCaja & NombresVer) | null>(null)
+  const [eliminarComentario, setEliminarComentario] = useState('')
+  const [isPending, startTransition] = useTransition()
 
   // ── Lookup maps ──
   const empresaMap  = useMemo(() => new Map(empresas.map((e) => [e.codigo, e.nombre])), [empresas])
@@ -448,6 +461,18 @@ export function PagosClient({
     return null
   }
 
+  function recargarLista() {
+    startFiltrosTransition(async () => {
+      const result = await getRecibosCaja(construirFiltros())
+      if (result.error) {
+        toast.error(result.error)
+        return
+      }
+      setData(result.data)
+      setLimitReached(result.limitReached)
+    })
+  }
+
   function aplicarFiltros() {
     const errorValidacion = validarFiltros()
     if (errorValidacion) { toast.error(errorValidacion); return }
@@ -462,6 +487,63 @@ export function PagosClient({
       setLimitReached(result.limitReached)
       setSearch('')
       setColFilters({})
+    })
+  }
+
+  function handleAnular() {
+    if (!puedeAnular || !anularTarget || anularTarget.estado === 99 || !anularComentario.trim()) return
+    startTransition(async () => {
+      const result = await anularRecibo(
+        anularTarget.empresa,
+        anularTarget.proyecto,
+        anularTarget.serie,
+        anularTarget.numero,
+        anularComentario.trim(),
+        anularTarget.modifico_fecha,
+      )
+      if (result.error) {
+        toast.error(result.error)
+      } else {
+        toast.success(`Recibo ${anularTarget.serie}-${anularTarget.numero} anulado.`)
+        recargarLista()
+        const fresco = await obtenerReciboCaja(anularTarget.empresa, anularTarget.proyecto, anularTarget.serie, anularTarget.numero)
+        if (fresco.row) {
+          const fila = fresco.row
+          setViewTarget(fila)
+          setData((prev) => reemplazarFila(prev, (r) => `${r.empresa}-${r.proyecto}-${r.serie}-${r.numero}`, fila))
+        }
+        startExtraTransition(async () => {
+          const extraResult = await getReciboCajaExtra(anularTarget.empresa, anularTarget.proyecto, anularTarget.serie, anularTarget.numero)
+          if (extraResult.data) setExtra(extraResult.data)
+        })
+      }
+      setAnularTarget(null)
+      setAnularComentario('')
+    })
+  }
+
+  function handleEliminar() {
+    if (!puedeEliminar || !eliminarTarget || !eliminarComentario.trim()) return
+    startTransition(async () => {
+      const result = await eliminarRecibo(
+        eliminarTarget.empresa,
+        eliminarTarget.proyecto,
+        eliminarTarget.serie,
+        eliminarTarget.numero,
+        eliminarComentario.trim(),
+        eliminarTarget.modifico_fecha,
+      )
+      if (result.error) {
+        toast.error(result.error)
+      } else {
+        toast.success(`Recibo ${eliminarTarget.serie}-${eliminarTarget.numero} eliminado.`)
+        setDialogOpen(false)
+        setViewTarget(null)
+        setExtra(null)
+        recargarLista()
+      }
+      setEliminarTarget(null)
+      setEliminarComentario('')
     })
   }
 
@@ -1043,7 +1125,7 @@ export function PagosClient({
 
       {/* ── Modal Ver ── */}
       <Dialog modal={false} open={dialogOpen} onOpenChange={(open) => {
-        if (!open && auditTarget !== null) return
+        if (!open && (auditTarget !== null || anularTarget !== null || eliminarTarget !== null)) return
         setDialogOpen(open)
         if (!open) { setViewTarget(null); setExtra(null) }
       }}>
@@ -1220,6 +1302,28 @@ export function PagosClient({
                   <Button variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setAuditTarget(viewTarget)}>
                     <History className="mr-1.5 h-3.5 w-3.5" /> Historial
                   </Button>
+                  {puedeAnular && viewTarget.estado !== 99 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={CLASE_BOTON_PELIGRO}
+                      onClick={() => { setAnularComentario(''); setAnularTarget(viewTarget) }}
+                      disabled={isPending}
+                    >
+                      <Ban className="mr-1.5 h-3.5 w-3.5" /> Anular
+                    </Button>
+                  )}
+                  {puedeEliminar && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={CLASE_BOTON_PELIGRO}
+                      onClick={() => { setEliminarComentario(''); setEliminarTarget(viewTarget) }}
+                      disabled={isPending}
+                    >
+                      <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Eliminar
+                    </Button>
+                  )}
                 </div>
               </DialogFooter>
             </>
@@ -1233,9 +1337,101 @@ export function PagosClient({
         onOpenChange={(open) => { if (!open) setAuditTarget(null) }}
         tabla="t_recibo_caja"
         cuenta={auditTarget?.cuenta ?? ''}
-        registroId={auditTarget ? { empresa: auditTarget.empresa, proyecto: auditTarget.proyecto, serie: auditTarget.serie, numero: auditTarget.numero } : {}}
+        registroId={auditTarget ? { empresa: auditTarget.empresa, proyecto: auditTarget.proyecto, serie: auditTarget.serie, numero: auditTarget.numero, secuencia: auditTarget.secuencia } : {}}
         titulo={auditTarget ? `Recibo ${auditTarget.serie}-${auditTarget.numero}` : ''}
       />
+
+      <AlertDialog open={!!anularTarget} onOpenChange={(open) => { if (!open) { setAnularTarget(null); setAnularComentario('') } }}>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
+            <AlertDialogTitle>¿Anular recibo?</AlertDialogTitle>
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                El recibo <strong className="font-semibold text-foreground">{anularTarget ? `${anularTarget.serie}-${anularTarget.numero}` : ''}</strong> cambiará a estado <strong className="font-semibold text-foreground">Anulado</strong>.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="anular-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="anular-comentario"
+                  value={anularComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setAnularComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la anulacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="ghost"
+              size="sm"
+              onClick={handleAnular}
+              disabled={isPending || !anularComentario.trim()}
+              className={CLASE_BOTON_PELIGRO}
+            >
+              <Ban className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Anulando…' : 'Anular'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!eliminarTarget} onOpenChange={(open) => { if (!open) { setEliminarTarget(null); setEliminarComentario('') } }}>
+        <AlertDialogContent className={`sm:max-w-md ${FONDO_MODAL}`}>
+          <AlertDialogHeader className="w-full">
+            <AlertDialogTitle>¿Eliminar recibo?</AlertDialogTitle>
+            <AlertDialogDescription
+              render={<div />}
+              className={`w-full rounded-lg border border-border/60 p-3 text-left ${FRANJA_BLANCA}`}
+            >
+              <div>
+                El recibo <strong className="font-semibold text-foreground">{eliminarTarget ? `${eliminarTarget.serie}-${eliminarTarget.numero}` : ''}</strong> se eliminará.
+              </div>
+              <div className="mt-3 grid gap-1">
+                <Label htmlFor="eliminar-comentario" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Comentario <RequiredMark /></Label>
+                <textarea
+                  id="eliminar-comentario"
+                  value={eliminarComentario}
+                  maxLength={255}
+                  rows={3}
+                  onChange={(e) => {
+                    const limpio = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    setEliminarComentario(limpio.slice(0, 255))
+                  }}
+                  placeholder="Motivo de la eliminacion"
+                  className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                  style={{ fontSize: 'var(--ui-input)' }}
+                />
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className={FRANJA_BLANCA}>
+            <AlertDialogCancel variant="ghost" size="sm" className={CLASE_BOTON_MODAL} disabled={isPending}>
+              <X className="mr-1.5 h-3.5 w-3.5" /> Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="ghost"
+              size="sm"
+              onClick={handleEliminar}
+              disabled={isPending || !eliminarComentario.trim()}
+              className={CLASE_BOTON_PELIGRO}
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" /> {isPending ? 'Eliminando…' : 'Eliminar'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
     </div>
   )

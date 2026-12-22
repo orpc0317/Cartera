@@ -35,6 +35,7 @@ DECLARE
   v_comentario text;
   v_serie varchar;
   v_numero bigint;
+  v_secuencia timestamptz;
   v_cuenta_deposito integer;
   v_transaccion_bancaria varchar;
   v_cuenta_deposito_despues integer;
@@ -132,8 +133,8 @@ BEGIN
     p_usuario_nombre
   );
 
-  FOR v_serie, v_numero, v_cuenta_deposito, v_transaccion_bancaria IN
-    SELECT serie, numero, cuenta_deposito, transaccion_bancaria
+  FOR v_serie, v_numero, v_cuenta_deposito, v_transaccion_bancaria, v_secuencia IN
+    SELECT serie, numero, cuenta_deposito, transaccion_bancaria, secuencia
       FROM cartera.t_recibo_caja
      WHERE cuenta = p_cuenta
        AND empresa = p_empresa
@@ -166,7 +167,8 @@ BEGIN
         'empresa', p_empresa,
         'proyecto', p_proyecto,
         'serie', v_serie,
-        'numero', v_numero
+        'numero', v_numero,
+        'secuencia', v_secuencia
       ),
       jsonb_build_object(
         'cuenta_deposito', v_cuenta_deposito,

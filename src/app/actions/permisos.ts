@@ -57,6 +57,7 @@ export type PermisosDetalle = {
   agregar: boolean
   modificar: boolean
   eliminar: boolean
+  anular: boolean
 }
 
 const DENEGADO: PermisosDetalle = {
@@ -64,6 +65,7 @@ const DENEGADO: PermisosDetalle = {
   agregar: false,
   modificar: false,
   eliminar: false,
+  anular: false,
 }
 
 const COMPLETO: PermisosDetalle = {
@@ -71,6 +73,14 @@ const COMPLETO: PermisosDetalle = {
   agregar: true,
   modificar: true,
   eliminar: true,
+  anular: true,
+}
+
+function faltaColumnaAnular(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  const mensaje = error.message ?? ''
+  if (!mensaje.includes('anular')) return false
+  return error.code === '42703' || error.code === 'PGRST204'
 }
 
 /**
@@ -153,8 +163,9 @@ export async function getPermisosUsuario(): Promise<string[]> {
 }
 
 /**
- * Detalle consultar/agregar/modificar/eliminar de un índice.
- * es_admin = 1 concede los cuatro. Sin fila para el índice, quedan en falso.
+ * Detalle consultar/agregar/modificar/eliminar/anular de un índice.
+ * es_admin = 1 concede todos. Sin fila para el índice, quedan en falso.
+ * Si la columna anular todavía no existe, Anular sigue el flag eliminar.
  */
 export async function getPermisosDetalle(indice: string): Promise<PermisosDetalle> {
   const acceso = await leerAcceso()
@@ -162,6 +173,29 @@ export async function getPermisosDetalle(indice: string): Promise<PermisosDetall
   if (acceso.esAdmin) return COMPLETO
 
   const admin = await clienteDatos()
+  const conAnular = await admin
+    .schema('cartera')
+    .from('t_menu_usuario')
+    .select('consultar, agregar, modificar, eliminar, anular')
+    .eq('cuenta', acceso.cuenta)
+    .eq('userid', acceso.userId)
+    .eq('indice', indice)
+    .maybeSingle()
+
+  if (!conAnular.error) {
+    const data = conAnular.data
+    if (!data) return DENEGADO
+    return {
+      consultar: data.consultar === 1,
+      agregar: data.agregar === 1,
+      modificar: data.modificar === 1,
+      eliminar: data.eliminar === 1,
+      anular: data.anular === 1,
+    }
+  }
+
+  if (!faltaColumnaAnular(conAnular.error)) return DENEGADO
+
   const { data, error } = await admin
     .schema('cartera')
     .from('t_menu_usuario')
@@ -178,19 +212,21 @@ export async function getPermisosDetalle(indice: string): Promise<PermisosDetall
     agregar: data.agregar === 1,
     modificar: data.modificar === 1,
     eliminar: data.eliminar === 1,
+    anular: data.eliminar === 1,
   }
 }
 
 /**
  * Guard de server actions. La lectura por id usa 'consultar'; las mutaciones
- * usan agregar, modificar o eliminar.
+ * usan agregar, modificar, anular o eliminar.
  *
  * es_admin = 1 permite la operación. Con filas de menú, solo el flag en 1.
  * Sin fila de usuario en la cuenta, o sin el flag, la acción se niega.
+ * Si pide anular y la columna todavía no existe, usa eliminar.
  */
 export async function requirePermiso(
   indice: string,
-  operacion: 'consultar' | 'agregar' | 'modificar' | 'eliminar',
+  operacion: 'consultar' | 'agregar' | 'modificar' | 'eliminar' | 'anular',
 ): Promise<{ error: string } | null> {
   const acceso = await leerAcceso()
   if (!acceso) return { error: 'Sesión no válida.' }
@@ -205,6 +241,10 @@ export async function requirePermiso(
     .eq('userid', acceso.userId)
     .eq('indice', indice)
     .maybeSingle()
+
+  if (faltaColumnaAnular(error) && operacion === 'anular') {
+    return requirePermiso(indice, 'eliminar')
+  }
 
   if (error) return { error: 'No tienes permiso para realizar esta acción.' }
 

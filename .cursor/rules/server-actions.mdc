@@ -255,7 +255,7 @@ Promesas, transacciones bancarias y cualquier transacción nueva que anule o eli
 
 La función vive en `scripts/fn_anular_<entidad>.sql` o `scripts/fn_eliminar_<entidad>.sql`. Es `SECURITY DEFINER`, fija `search_path` y revoca `EXECUTE` de `PUBLIC`. El snippet de grants está en la sección anterior. La acción la llama con `createAdminClient().schema('cartera').rpc(...)`.
 
-Antes del `rpc`: `requirePermiso` con el permiso `eliminar` de esa pantalla, `getCuentaActiva` y el alcance del proyecto. Si falta la fecha de bloqueo que trajo la fila (`modifico_fecha` o `fecha_modifico`, la columna que use esa tabla), la acción devuelve `Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.` y no llama la función. El cliente manda la fecha que ya tiene la fila abierta.
+Antes del `rpc`: `requirePermiso` con el permiso de esa operación (`anular` o `eliminar`) de esa pantalla, `getCuentaActiva` y el alcance del proyecto. Anular y Eliminar se conceden por separado. Si falta la fecha de bloqueo que trajo la fila (`modifico_fecha` o `fecha_modifico`, la columna que use esa tabla), la acción devuelve `Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.` y no llama la función. El cliente manda la fecha que ya tiene la fila abierta.
 
 Dentro de la función, un solo bloque:
 
