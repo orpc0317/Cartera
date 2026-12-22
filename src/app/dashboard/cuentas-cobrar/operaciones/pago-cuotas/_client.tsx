@@ -582,7 +582,7 @@ export function PagoCuotasClient({
       </div>
 
       <Dialog modal={false} open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className={`flex h-[min(760px,calc(100%-1.5rem))] w-[96vw] flex-col overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
+        <DialogContent className={`flex max-h-[90vh] w-[92vw] flex-col overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
           <DialogHeader className="-mx-4 -mt-4 shrink-0 border-b border-border/50 bg-gradient-to-br from-red-50/70 to-transparent px-5 pb-2 pt-4">
             <div className="flex items-center gap-3 pr-8">
               <div className="shrink-0 rounded-xl bg-red-100 p-2 text-red-600"><HandCoins className="h-5 w-5" /></div>
@@ -737,7 +737,6 @@ export function PagoCuotasClient({
                                 <TableHead>Promesa</TableHead>
                                 <TableHead>Cliente</TableHead>
                                 <TableHead>Referencia</TableHead>
-                                <TableHead>Fecha</TableHead>
                                 <TableHead>Fase</TableHead>
                                 <TableHead>Manzana</TableHead>
                                 <TableHead>Lote</TableHead>
@@ -755,7 +754,6 @@ export function PagoCuotasClient({
                                     <TableCell className="font-mono text-xs">{row.numero}</TableCell>
                                     <TableCell>{row.cliente_codigo} - {row.cliente_nombre}</TableCell>
                                     <TableCell>{row.referencia}</TableCell>
-                                    <TableCell>{fmtDate(row.fecha)}</TableCell>
                                     <TableCell>{row.fase_nombre}</TableCell>
                                     <TableCell>{row.manzana}</TableCell>
                                     <TableCell>{row.lote}</TableCell>
@@ -781,7 +779,7 @@ export function PagoCuotasClient({
               )}
 
               {activeTab === 'pago' && elegida && (
-                <div className="flex min-h-0 flex-1 flex-col gap-3">
+                <div className="flex min-h-0 flex-1 flex-col gap-3 px-2">
                   <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4">
                     <ViewField label="Promesa" value={String(elegida.numero)} />
                     <ViewField label="Cliente" value={elegida.cliente_codigo ? `${elegida.cliente_codigo} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
