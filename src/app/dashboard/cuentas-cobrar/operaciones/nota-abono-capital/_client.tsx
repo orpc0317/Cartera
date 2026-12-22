@@ -1,0 +1,957 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import {
+  Banknote, ChevronDown, List, Loader2, Percent, Plus, Receipt, Search, X,
+} from 'lucide-react'
+import { buscarPromesas, getSaldosAbonoCapital, registrarNotaAbonoCapital } from '@/app/actions/nota-abono-capital'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { MensajeCampo } from '@/components/ui/mensaje-campo'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { RequiredMark } from '@/components/ui/required-mark'
+import { SegmentCard } from '@/components/ui/segment-card'
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select'
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui/table'
+import { ViewField } from '@/components/ui/view-field'
+import { useCampoInvalido } from '@/lib/campo-invalido'
+import { FormWizard, useWizardNav, WizardAltaActions, type WizardStep } from '@/components/ui/form-wizard'
+import { LIST_BLOCK, LIST_SHELL } from '@/lib/list-table'
+import { CLASE_BOTON_MODAL, FONDO_MODAL, FRANJA_BLANCA, FOCO_LINEA } from '@/lib/modal-look'
+import { SERIE_NOTA_ABONO } from '@/lib/serie-nota-abono'
+import type {
+  Empresa, Proyecto, Fase, Cobrador, ProyectoMoneda,
+} from '@/lib/types/proyectos'
+import type { TasaCambio } from '@/lib/types/tasas-cambio'
+import type { PromesaBusqueda } from '@/lib/types/pago-cuotas'
+import type { SaldosAbonoCapital, SaldoRubro } from '@/lib/types/abono-capital'
+
+const PASOS_ABONO: readonly WizardStep[] = [
+  { id: 'promesa', label: 'Seleccionar', icon: Search },
+  { id: 'abono', label: 'Nota', icon: Percent },
+]
+
+const EFECTOS_ABONO: Record<number, string> = {
+  1: 'Reducir Numero Cuotas',
+  2: 'Reducir Valor Cuota',
+}
+
+const CURRENCY_FLAG_MAP = new Map<string, string>([
+  ['ARS', 'ar'], ['BOB', 'bo'], ['BRL', 'br'], ['CAD', 'ca'],
+  ['CLP', 'cl'], ['COP', 'co'], ['CRC', 'cr'], ['CUP', 'cu'],
+  ['DOP', 'do'], ['EUR', 'eu'], ['GBP', 'gb'], ['GTQ', 'gt'],
+  ['HNL', 'hn'], ['MXN', 'mx'], ['NIO', 'ni'], ['PAB', 'pa'],
+  ['PEN', 'pe'], ['PYG', 'py'], ['SVC', 'sv'], ['USD', 'us'],
+  ['UYU', 'uy'], ['VES', 've'],
+])
+
+const SKIP_KEYS = new Set(['moneda', 'fecha', 'monto'])
+
+const fmt = (n: number) =>
+  Number(n || 0).toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+function textoCampo(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+}
+
+const hoy = () => new Date().toISOString().slice(0, 10)
+
+function etiquetaCampo(className = '') {
+  return `font-semibold tracking-wider text-muted-foreground ${className}`
+}
+
+function CobradorCombobox({
+  cobradores, value, onChange, disabled, placeholder, id, invalid,
+}: {
+  cobradores: Cobrador[]
+  value: number
+  onChange: (v: number) => void
+  disabled?: boolean
+  placeholder?: string
+  id?: string
+  invalid?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [popoverWidth, setPopoverWidth] = useState<number | undefined>()
+
+  const filtered = useMemo(() => {
+    const q = query.toLowerCase().trim()
+    if (!q) return cobradores
+    return cobradores.filter((c) => c.nombre.toLowerCase().includes(q) || String(c.codigo).includes(q))
+  }, [cobradores, query])
+
+  const selected = cobradores.find((c) => c.codigo === value)
+
+  useEffect(() => {
+    if (open) {
+      if (wrapperRef.current) setPopoverWidth(wrapperRef.current.offsetWidth)
+      const t = setTimeout(() => inputRef.current?.focus(), 50)
+      return () => clearTimeout(t)
+    }
+    setQuery('')
+  }, [open])
+
+  return (
+    <div ref={wrapperRef} className="w-full">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger render={
+          <button
+            type="button"
+            id={id}
+            data-invalid={invalid || undefined}
+            disabled={disabled}
+            className="flex h-[var(--ui-field-height)] w-full items-center justify-between rounded-none border-0 border-b border-border bg-transparent px-0 py-0 text-left shadow-none outline-none foco-linea disabled:cursor-not-allowed data-invalid:border-destructive"
+            style={{ fontSize: 'var(--ui-input)' }}
+          >
+            <span className={`truncate ${!selected ? 'text-muted-foreground' : ''}`}>
+              {selected ? `${selected.codigo} - ${selected.nombre}` : (placeholder ?? 'Selecciona...')}
+            </span>
+            <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </button>
+        } />
+        <PopoverContent align="start" className="overflow-hidden p-0" style={popoverWidth ? { width: popoverWidth } : undefined}>
+          <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
+            <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <input
+              ref={inputRef}
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              placeholder="Buscar por codigo o nombre..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query && (
+              <button type="button" title="Limpiar busqueda" onClick={() => setQuery('')} className="text-muted-foreground hover:text-foreground">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="max-h-52 overflow-y-auto">
+            {filtered.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">Sin resultados.</p>
+            ) : (
+              filtered.map((c) => (
+                <button
+                  key={c.codigo}
+                  type="button"
+                  className={`flex w-full cursor-default items-center px-3 py-2 text-sm hover:bg-accent ${
+                    c.codigo === value ? 'bg-accent/40 font-medium' : 'text-foreground/80'
+                  }`}
+                  onClick={() => { onChange(c.codigo); setOpen(false) }}
+                >
+                  <span className="flex-1 truncate text-left">{c.codigo} - {c.nombre}</span>
+                  {c.codigo === value && <span className="ml-2 shrink-0 text-lime-700">✓</span>}
+                </button>
+              ))
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
+}
+
+type FormState = {
+  empresa: number
+  proyecto: number
+  fecha: string
+  cobrador: number
+  moneda: string
+  monto: string
+  comentario: string
+  abonoCapital: number
+}
+
+const EMPTY_FORM: FormState = {
+  empresa: 0,
+  proyecto: 0,
+  fecha: '',
+  cobrador: 0,
+  moneda: '',
+  monto: '',
+  comentario: '',
+  abonoCapital: 1,
+}
+
+type Props = {
+  cobradores: Cobrador[]
+  proyectoMonedas: ProyectoMoneda[]
+  tasasCambio: TasaCambio[]
+  empresas: Empresa[]
+  proyectos: Proyecto[]
+  fases: Fase[]
+  puedeAgregar: boolean
+}
+
+function SaldoTabla({
+  saldos, moneda,
+}: {
+  saldos: SaldosAbonoCapital
+  moneda: string
+}) {
+  const filas: { label: string; saldo: SaldoRubro; fuerte?: boolean }[] = [
+    { label: 'Enganche', saldo: saldos.enganche },
+    { label: 'Financiamiento', saldo: saldos.financiamiento },
+    { label: 'Abono Capital', saldo: saldos.abono },
+    { label: 'Total Capital', saldo: saldos.capital, fuerte: true },
+  ]
+  return (
+    <Table scrollable={false}>
+      <TableHeader className="sticky top-0 z-10 bg-popover">
+        <TableRow className="bg-muted/30 hover:bg-muted/30">
+          <TableHead>Rubro</TableHead>
+          <TableHead className="text-right">Total</TableHead>
+          <TableHead className="text-right">Pagado</TableHead>
+          <TableHead className="text-right">Pendiente</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {filas.map((fila) => (
+          <TableRow key={fila.label} className={fila.fuerte ? 'bg-muted/30 font-semibold' : undefined}>
+            <TableCell>{fila.label}</TableCell>
+            <TableCell className="text-right font-mono text-sm">{moneda} {fmt(fila.saldo.total)}</TableCell>
+            <TableCell className="text-right font-mono text-sm">{fmt(fila.saldo.pagado)}</TableCell>
+            <TableCell className="text-right font-mono text-sm">{fmt(fila.saldo.pendiente)}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+export function NotaAbonoCapitalClient({
+  cobradores, proyectoMonedas, tasasCambio,
+  empresas, proyectos, fases, puedeAgregar,
+}: Props) {
+  const router = useRouter()
+  const { activeTab, setActiveTab, campoInvalido, rechazar, limpiarCampoInvalido } = useCampoInvalido('promesa')
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [filtroPromesa, setFiltroPromesa] = useState('')
+  const [filtroReferencia, setFiltroReferencia] = useState('')
+  const [filtroCliente, setFiltroCliente] = useState('')
+  const [resultados, setResultados] = useState<PromesaBusqueda[]>([])
+  const [busquedaHecha, setBusquedaHecha] = useState(false)
+  const [buscando, setBuscando] = useState(false)
+  const [elegida, setElegida] = useState<PromesaBusqueda | null>(null)
+  const [saldos, setSaldos] = useState<SaldosAbonoCapital | null>(null)
+  const [cargandoPlan, setCargandoPlan] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const wizard = useWizardNav(PASOS_ABONO, activeTab, setActiveTab, dialogOpen)
+  const busquedaRef = useRef(0)
+  const planRef = useRef(0)
+  const elegidaRef = useRef<PromesaBusqueda | null>(null)
+  const savingRef = useRef(false)
+
+  const empresaMap = useMemo(() => new Map(empresas.map((e) => [e.codigo, e.nombre])), [empresas])
+  const proyectoMap = useMemo(() => new Map(proyectos.map((p) => [`${p.empresa}-${p.codigo}`, p.nombre])), [proyectos])
+  const faseMap = useMemo(() => new Map(fases.map((f) => [`${f.empresa}-${f.proyecto}-${f.codigo}`, f.nombre])), [fases])
+  const proyectosFiltrados = useMemo(() => proyectos.filter((p) => p.empresa === form.empresa), [proyectos, form.empresa])
+
+  const cobradoresDisponibles = useMemo(
+    () => elegida ? cobradores.filter((c) => c.activo === 1 && c.empresa === elegida.empresa && c.proyecto === elegida.proyecto) : [],
+    [cobradores, elegida],
+  )
+  const monedasDisponibles = useMemo(
+    () => elegida ? proyectoMonedas.filter((m) => m.activo === 1 && m.empresa === elegida.empresa && m.proyecto === elegida.proyecto) : [],
+    [proyectoMonedas, elegida],
+  )
+  const monedaBase = useMemo(() => {
+    if (!elegida) return ''
+    return proyectoMonedas.find((m) => m.activo === 1 && m.empresa === elegida.empresa && m.proyecto === elegida.proyecto && m.predeterminado === 1)?.moneda ?? elegida.moneda
+  }, [proyectoMonedas, elegida])
+
+  const tasaCambio = useMemo(() => {
+    if (!elegida || !form.moneda || form.moneda === monedaBase) return 1
+    const candidatos = tasasCambio
+      .filter((t) => t.empresa === elegida.empresa && t.proyecto === elegida.proyecto && t.moneda === form.moneda && t.fecha <= form.fecha)
+      .sort((a, b) => (a.fecha < b.fecha ? 1 : -1))
+    return candidatos[0]?.tasa_cambio ?? null
+  }, [tasasCambio, elegida, form.moneda, monedaBase, form.fecha])
+
+  const montoNum = useMemo(() => {
+    const n = parseFloat(form.monto)
+    return Number.isNaN(n) ? 0 : n
+  }, [form.monto])
+
+  const montoBase = useMemo(() => {
+    if (form.moneda === monedaBase) return montoNum
+    if (!tasaCambio) return 0
+    return montoNum * tasaCambio
+  }, [montoNum, form.moneda, monedaBase, tasaCambio])
+
+  const minimoAbono = saldos?.minimo_abono_capital ?? 0
+  const saldoCapital = saldos?.capital.pendiente ?? 0
+  const alDia = Boolean(saldos?.al_dia)
+
+  const labelCls = etiquetaCampo()
+  const labelStyle = { fontSize: 'var(--ui-form-label)' }
+
+  function f(key: keyof FormState, value: string | number) {
+    limpiarCampoInvalido()
+    const v = typeof value === 'string' && !SKIP_KEYS.has(key)
+      ? value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+      : value
+    setForm((prev) => ({ ...prev, [key]: v }))
+  }
+
+  function promesaMarcada() {
+    return Boolean(elegida && form.empresa && form.proyecto)
+  }
+
+  function promesaLista() {
+    return promesaMarcada() && Boolean(saldos && saldos.capital.pendiente > 0 && !cargandoPlan)
+  }
+
+  function limpiarEleccion() {
+    planRef.current += 1
+    elegidaRef.current = null
+    setElegida(null)
+    setSaldos(null)
+    setCargandoPlan(false)
+  }
+
+  function abandonarBusqueda() {
+    busquedaRef.current += 1
+    setBuscando(false)
+    setResultados([])
+    setBusquedaHecha(false)
+  }
+
+  function prefillPago(promesa: PromesaBusqueda) {
+    const monBase = proyectoMonedas.find((m) => m.activo === 1 && m.empresa === promesa.empresa && m.proyecto === promesa.proyecto && m.predeterminado === 1)?.moneda ?? promesa.moneda
+    const cobradorPrimero = cobradores.find((c) => c.activo === 1 && c.empresa === promesa.empresa && c.proyecto === promesa.proyecto)?.codigo ?? 0
+    setForm((prev) => ({
+      ...prev,
+      empresa: promesa.empresa,
+      proyecto: promesa.proyecto,
+      fecha: prev.fecha || hoy(),
+      cobrador: cobradorPrimero,
+      moneda: monBase,
+      monto: '',
+      comentario: '',
+      abonoCapital: 1,
+    }))
+  }
+
+  async function cargarSaldos(promesa: PromesaBusqueda, fecha: string) {
+    const ticket = ++planRef.current
+    setCargandoPlan(true)
+    try {
+      const res = await getSaldosAbonoCapital(promesa.empresa, promesa.proyecto, promesa.numero, fecha || hoy())
+      if (ticket !== planRef.current) return null
+      if (res.error || !res.saldos) {
+        setSaldos(null)
+        toast.error(res.error ?? 'No se pudieron cargar los saldos.')
+        return null
+      }
+      setSaldos(res.saldos)
+      return res.saldos
+    } finally {
+      if (ticket === planRef.current) setCargandoPlan(false)
+    }
+  }
+
+  function openCreate() {
+    const empresa = empresas[0]?.codigo ?? 0
+    const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
+    limpiarCampoInvalido()
+    planRef.current += 1
+    busquedaRef.current += 1
+    setFiltroPromesa('')
+    setFiltroReferencia('')
+    setFiltroCliente('')
+    setResultados([])
+    setBusquedaHecha(false)
+    setBuscando(false)
+    elegidaRef.current = null
+    setElegida(null)
+    setSaldos(null)
+    setCargandoPlan(false)
+    savingRef.current = false
+    setSaving(false)
+    setForm({ ...EMPTY_FORM, empresa, proyecto, fecha: hoy() })
+    wizard.reiniciar()
+    setDialogOpen(true)
+  }
+
+  async function buscarVigentes() {
+    limpiarCampoInvalido()
+    if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
+    if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
+    const numeroTexto = filtroPromesa.trim()
+    const cliente = filtroCliente.trim()
+    const referencia = filtroReferencia.trim()
+    if (!numeroTexto && !cliente && !referencia) {
+      rechazar('filtro_criterio', 'Indica el cliente, la promesa o la referencia.', 'promesa')
+      return
+    }
+    const numero = numeroTexto ? Number(numeroTexto) : null
+    if (numeroTexto && (!Number.isInteger(numero) || (numero ?? 0) <= 0)) {
+      rechazar('filtro_promesa', 'El numero de promesa debe ser entero.', 'promesa')
+      return
+    }
+    const empresa = form.empresa
+    const proyecto = form.proyecto
+    const ticket = ++busquedaRef.current
+    setBuscando(true)
+    try {
+      const res = await buscarPromesas(empresa, proyecto, numero, cliente, referencia)
+      if (ticket !== busquedaRef.current) return
+      setBusquedaHecha(true)
+      if (res.error) {
+        setResultados([])
+        limpiarEleccion()
+        toast.error(res.error)
+        return
+      }
+      setResultados(res.data)
+      const actual = elegidaRef.current
+      const sigue = actual
+        && actual.empresa === empresa
+        && actual.proyecto === proyecto
+        && res.data.some((row) => row.numero === actual.numero)
+      if (!sigue) limpiarEleccion()
+    } catch {
+      if (ticket !== busquedaRef.current) return
+      setResultados([])
+      setBusquedaHecha(true)
+      limpiarEleccion()
+      toast.error('No se pudo buscar las promesas.')
+    } finally {
+      if (ticket === busquedaRef.current) setBuscando(false)
+    }
+  }
+
+  function marcarPromesa(row: PromesaBusqueda, marcada: boolean) {
+    limpiarCampoInvalido()
+    planRef.current += 1
+    setSaldos(null)
+    setCargandoPlan(false)
+    if (!marcada) {
+      elegidaRef.current = null
+      setElegida(null)
+      return
+    }
+    elegidaRef.current = row
+    setElegida(row)
+    setForm((prev) => ({ ...prev, empresa: row.empresa, proyecto: row.proyecto }))
+  }
+
+  function irAPaso(id: string) {
+    if (id === activeTab) return
+    if (id === 'promesa') {
+      setActiveTab('promesa')
+      return
+    }
+    if (!promesaLista()) return
+    setActiveTab(id)
+  }
+
+  async function irSiguiente() {
+    if (activeTab !== 'promesa') {
+      wizard.siguiente()
+      return
+    }
+    if (cargandoPlan) return
+    if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
+    if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
+    if (!elegida) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
+    let actuales = saldos
+    if (!actuales) {
+      actuales = await cargarSaldos(elegida, form.fecha || hoy())
+      if (!actuales) return
+      prefillPago(elegida)
+    }
+    if (actuales.capital.pendiente <= 0) {
+      rechazar('filtro_promesa', 'La promesa no tiene saldo de capital.', 'promesa')
+      return
+    }
+    wizard.siguiente()
+  }
+
+  async function handleSave() {
+    if (!elegida || !saldos) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
+    if (!form.fecha) { rechazar('pc-fecha', 'La fecha es requerida.', 'abono'); return }
+    if (!form.moneda) { rechazar('pc-moneda', 'Selecciona la moneda.', 'abono'); return }
+    if (montoNum <= 0) { rechazar('pc-monto', 'El monto a abonar debe ser mayor a cero.', 'abono'); return }
+    if (form.moneda !== monedaBase && !tasaCambio) { rechazar('pc-moneda', 'No hay tasa de cambio registrada para esa moneda en esta fecha.', 'abono'); return }
+    if (!form.cobrador) { rechazar('pc-cobrador', 'Selecciona el cobrador.', 'abono'); return }
+    if (!form.comentario.trim()) { rechazar('pc-comentario', 'El comentario es obligatorio.', 'abono'); return }
+    if (!saldos.al_dia) { rechazar('pc-monto', 'La promesa debe estar al dia para abonar a capital.', 'abono'); return }
+    if (saldos.capital.pendiente <= 0) { rechazar('pc-monto', 'La promesa no tiene saldo de capital.', 'abono'); return }
+    if (minimoAbono > 0 && montoBase < minimoAbono) { rechazar('pc-monto', 'El monto es menor al minimo de abono a capital.', 'abono'); return }
+    if (montoBase > saldos.capital.pendiente) { rechazar('pc-monto', 'El monto no puede ser mayor al saldo total de capital.', 'abono'); return }
+    if (form.abonoCapital !== 1 && form.abonoCapital !== 2) { rechazar('pc-efecto', 'Selecciona si el abono reduce el numero de cuotas o el valor de la cuota.', 'abono'); return }
+
+    savingRef.current = true
+    setSaving(true)
+    try {
+      const result = await registrarNotaAbonoCapital({
+        empresa: elegida.empresa,
+        proyecto: elegida.proyecto,
+        promesa: elegida.numero,
+        fecha: form.fecha,
+        cobrador: form.cobrador,
+        moneda: form.moneda,
+        tasa_cambio: tasaCambio ?? 1,
+        monto: montoNum,
+        comentario: form.comentario,
+        modifico_fecha: elegida.modifico_fecha,
+        abono_capital: form.abonoCapital === 2 ? 2 : 1,
+      })
+      if (result.error) {
+        toast.error(result.error)
+        return
+      }
+      toast.success(
+        `Nota ${SERIE_NOTA_ABONO}-${result.numero_recibo} registrada.` +
+        (result.promesa_pagada ? ' La promesa quedo totalmente pagada.' : ''),
+      )
+      setDialogOpen(false)
+      router.refresh()
+    } catch {
+      toast.error('No se pudo registrar la nota de abono a capital.')
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className={LIST_SHELL}>
+      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-lime-100 p-2.5">
+            <Percent className="h-5 w-5 text-lime-700" />
+          </div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Nota Abono Capital</h1>
+        </div>
+        {puedeAgregar && (
+          <Button onClick={openCreate} className="gap-2 bg-lime-700 text-white hover:bg-lime-800">
+            <Plus className="h-4 w-4" />
+            Nueva Nota
+          </Button>
+        )}
+      </div>
+
+      <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-border/60 bg-card">
+        <p className="px-6 text-center text-sm text-muted-foreground">
+          {puedeAgregar
+            ? 'Haz clic en "Nueva Nota" para registrar una nota de abono a capital.'
+            : 'No tienes permiso para registrar notas de abono a capital.'}
+        </p>
+      </div>
+
+      <Dialog modal={false} open={dialogOpen} onOpenChange={(open) => {
+        if (!open && savingRef.current) return
+        setDialogOpen(open)
+      }}>
+        <DialogContent showCloseButton={!saving} className={`flex max-h-[90vh] w-[92vw] flex-col overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
+          <DialogHeader className="-mx-4 -mt-4 shrink-0 border-b border-border/50 bg-gradient-to-br from-lime-50/70 to-transparent px-5 pb-2 pt-4">
+            <div className="flex items-center gap-3 pr-8">
+              <div className="shrink-0 rounded-xl bg-lime-100 p-2 text-lime-700"><Percent className="h-5 w-5" /></div>
+              <div className="min-w-0 flex-1">
+                <DialogTitle className="truncate text-base font-semibold leading-tight">
+                  Nota Abono Capital
+                </DialogTitle>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-2">
+            <FormWizard
+              steps={PASOS_ABONO}
+              value={activeTab}
+              onValueChange={irAPaso}
+              maxIndice={activeTab === 'promesa' && !promesaMarcada() ? 0 : wizard.maxIndice}
+              className="min-h-0 flex-1"
+              navClassName={`-mx-4 border-b px-4 py-2 ${FRANJA_BLANCA}`}
+              contenidoClassName={activeTab === 'promesa' ? 'overflow-y-hidden pt-3' : 'flex min-h-0 flex-col overflow-hidden pt-3'}
+            >
+              {activeTab === 'promesa' && (
+                <div className="flex items-stretch gap-6">
+                  <div className="flex w-[26rem] shrink-0 flex-col gap-3">
+                    <SegmentCard label="PROMESA" icon={Search} bodyClassName="grid-cols-6">
+                      <div className="col-span-6 grid gap-1">
+                        <Label htmlFor="empresa" className={labelCls} style={labelStyle}>Empresa <RequiredMark /></Label>
+                        <Select value={String(form.empresa || '')} onValueChange={(v) => {
+                          limpiarCampoInvalido()
+                          const empresa = Number(v)
+                          const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
+                          abandonarBusqueda()
+                          limpiarEleccion()
+                          setForm((prev) => ({ ...prev, empresa, proyecto }))
+                        }}>
+                          <SelectTrigger id="empresa" variant="l-border" className="w-full" aria-invalid={campoInvalido?.id === 'empresa' || undefined}>
+                            <SelectValue placeholder="Selecciona empresa">{(v: string) => v ? (empresaMap.get(Number(v)) ?? v) : null}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {empresas.map((e) => <SelectItem key={e.codigo} value={String(e.codigo)}>{e.nombre}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        <MensajeCampo id="empresa" campo={campoInvalido} />
+                      </div>
+                      <div className="col-span-6 grid gap-1">
+                        <Label htmlFor="proyecto" className={labelCls} style={labelStyle}>Proyecto <RequiredMark /></Label>
+                        <Select value={String(form.proyecto || '')} onValueChange={(v) => {
+                          limpiarCampoInvalido()
+                          abandonarBusqueda()
+                          limpiarEleccion()
+                          setForm((prev) => ({ ...prev, proyecto: Number(v) }))
+                        }}>
+                          <SelectTrigger id="proyecto" variant="l-border" className="w-full" aria-invalid={campoInvalido?.id === 'proyecto' || undefined}>
+                            <SelectValue placeholder="Selecciona proyecto">{(v: string) => v ? (proyectoMap.get(`${form.empresa}-${Number(v)}`) ?? v) : null}</SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {proyectosFiltrados.map((p) => <SelectItem key={p.codigo} value={String(p.codigo)}>{p.nombre}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                        <MensajeCampo id="proyecto" campo={campoInvalido} />
+                      </div>
+                      <div className="col-span-6 grid gap-1">
+                        <Label htmlFor="filtro_cliente" className={labelCls} style={labelStyle}>Cliente</Label>
+                        <Input
+                          id="filtro_cliente"
+                          variant="l-border"
+                          value={filtroCliente}
+                          aria-invalid={campoInvalido?.id === 'filtro_criterio' || undefined}
+                          placeholder="Nombre o codigo de cliente"
+                          onChange={(e) => {
+                            limpiarCampoInvalido()
+                            setFiltroCliente(textoCampo(e.target.value))
+                            abandonarBusqueda()
+                            if (elegida) limpiarEleccion()
+                          }}
+                          onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
+                        />
+                      </div>
+                      <div className="col-span-2 grid gap-1">
+                        <Label htmlFor="filtro_promesa" className={labelCls} style={labelStyle}>Promesa</Label>
+                        <Input
+                          id="filtro_promesa"
+                          variant="l-border"
+                          inputMode="numeric"
+                          value={filtroPromesa}
+                          aria-invalid={campoInvalido?.id === 'filtro_promesa' || campoInvalido?.id === 'filtro_criterio' || undefined}
+                          placeholder="Numero de promesa"
+                          onChange={(e) => {
+                            limpiarCampoInvalido()
+                            setFiltroPromesa(e.target.value)
+                            abandonarBusqueda()
+                            if (elegida) limpiarEleccion()
+                          }}
+                          onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
+                        />
+                        <MensajeCampo id="filtro_promesa" campo={campoInvalido} />
+                      </div>
+                      <div className="col-span-2 grid gap-1">
+                        <Label htmlFor="filtro_referencia" className={labelCls} style={labelStyle}>Referencia</Label>
+                        <Input
+                          id="filtro_referencia"
+                          variant="l-border"
+                          value={filtroReferencia}
+                          aria-invalid={campoInvalido?.id === 'filtro_criterio' || undefined}
+                          placeholder="Referencia"
+                          onChange={(e) => {
+                            limpiarCampoInvalido()
+                            setFiltroReferencia(textoCampo(e.target.value))
+                            abandonarBusqueda()
+                            if (elegida) limpiarEleccion()
+                          }}
+                          onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
+                        />
+                      </div>
+                      <div className="col-span-2" />
+                      <div className="col-span-6 min-h-5">
+                        <MensajeCampo id="filtro_criterio" campo={campoInvalido} />
+                      </div>
+                      <div className="col-span-6 flex items-end pb-1">
+                        <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => void buscarVigentes()} disabled={buscando || form.proyecto === 0}>
+                          {buscando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Search className="mr-1.5 h-3.5 w-3.5" />}
+                          Buscar
+                        </Button>
+                      </div>
+                    </SegmentCard>
+                    <div className="flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
+                      {cargandoPlan && (
+                        <>
+                          <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                          Cargando saldos...
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="w-px self-stretch bg-primary/30" />
+
+                  <div className="relative min-w-0 flex-1">
+                    <div className="absolute inset-0 flex min-h-0 flex-col">
+                      <SegmentCard label="PROMESAS VIGENTES" icon={List} className="flex h-full min-h-0 flex-col" bodyClassName="block min-h-0 flex-1 overflow-auto p-0">
+                        {!busquedaHecha ? (
+                          <p className="p-3 text-sm text-muted-foreground">Busca para listar las promesas vigentes.</p>
+                        ) : resultados.length === 0 ? (
+                          <p className="p-3 text-sm text-muted-foreground">No hay promesas vigentes con esos criterios.</p>
+                        ) : (
+                          <Table scrollable={false}>
+                            <TableHeader className="sticky top-0 z-10 bg-popover">
+                              <TableRow className="bg-muted/30">
+                                <TableHead>Promesa</TableHead>
+                                <TableHead>Cliente</TableHead>
+                                <TableHead>Referencia</TableHead>
+                                <TableHead>Fase</TableHead>
+                                <TableHead>Manzana</TableHead>
+                                <TableHead>Lote</TableHead>
+                                <TableHead className="sticky right-0 bg-popover text-center">Seleccionar</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {resultados.map((row) => {
+                                const activa = elegida?.empresa === row.empresa && elegida?.proyecto === row.proyecto && elegida?.numero === row.numero
+                                return (
+                                  <TableRow
+                                    key={`${row.empresa}-${row.proyecto}-${row.numero}`}
+                                    className={activa ? 'bg-lime-50 dark:bg-lime-950/30' : undefined}
+                                  >
+                                    <TableCell className="font-mono text-xs">{row.numero}</TableCell>
+                                    <TableCell>{row.cliente_codigo} - {row.cliente_nombre}</TableCell>
+                                    <TableCell>{row.referencia}</TableCell>
+                                    <TableCell>{row.fase_nombre}</TableCell>
+                                    <TableCell>{row.manzana}</TableCell>
+                                    <TableCell>{row.lote}</TableCell>
+                                    <TableCell className={`sticky right-0 ${activa ? 'bg-lime-50 dark:bg-lime-950/30' : 'bg-popover'}`}>
+                                      <div className="flex justify-center">
+                                        <Checkbox
+                                          checked={activa}
+                                          disabled={buscando}
+                                          aria-label={`Promesa ${row.numero}`}
+                                          onCheckedChange={(checked) => marcarPromesa(row, checked === true)}
+                                        />
+                                      </div>
+                                    </TableCell>
+                                  </TableRow>
+                                )
+                              })}
+                            </TableBody>
+                          </Table>
+                        )}
+                      </SegmentCard>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'abono' && elegida && (
+                <div className="flex min-h-0 flex-1 flex-col gap-3 px-2">
+                  <div className="grid shrink-0 grid-cols-2 gap-2 lg:grid-cols-4">
+                    <ViewField label="Promesa" value={String(elegida.numero)} />
+                    <ViewField label="Cliente" value={elegida.cliente_codigo ? `${elegida.cliente_codigo} - ${elegida.cliente_nombre}` : elegida.cliente_nombre} />
+                    <ViewField label="Referencia" value={elegida.referencia} />
+                    <ViewField label="Lote" value={`${elegida.fase_nombre || faseMap.get(`${elegida.empresa}-${elegida.proyecto}-${elegida.fase}`) || ''} ${elegida.manzana} ${elegida.lote}`.trim()} />
+                  </div>
+                  <div className="flex min-h-0 flex-1 items-stretch gap-4">
+                  <div className="flex w-[22rem] shrink-0 flex-col gap-2 overflow-y-auto pr-1">
+                    <SegmentCard label="NOTA" icon={Receipt}>
+                      <ViewField label="Serie" value={SERIE_NOTA_ABONO} />
+                      <div className="grid gap-1">
+                        <Label htmlFor="pc-fecha" className={labelCls} style={labelStyle}>Fecha <RequiredMark /></Label>
+                        <Input variant="l-border" id="pc-fecha" type="date" value={form.fecha} aria-invalid={campoInvalido?.id === 'pc-fecha' || undefined} onChange={(e) => {
+                          f('fecha', e.target.value)
+                          if (elegida && e.target.value) void cargarSaldos(elegida, e.target.value)
+                        }} />
+                        <MensajeCampo id="pc-fecha" campo={campoInvalido} />
+                      </div>
+                    </SegmentCard>
+
+                    <SegmentCard label="MONTO" icon={Banknote}>
+                      <div className="grid gap-1">
+                        <Label htmlFor="pc-moneda" className={labelCls} style={labelStyle}>Moneda <RequiredMark /></Label>
+                        <Select value={form.moneda} onValueChange={(v) => f('moneda', v ?? '')}>
+                          <SelectTrigger variant="l-border" id="pc-moneda" aria-invalid={campoInvalido?.id === 'pc-moneda' || undefined} className="w-full">
+                            <SelectValue placeholder={monedasDisponibles.length === 0 ? 'Sin monedas' : 'Selecciona moneda'}>
+                              {(v: string) => {
+                                if (!v) return null
+                                const flag = CURRENCY_FLAG_MAP.get(v)
+                                return (
+                                  <span className="flex items-center gap-1.5 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={v} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
+                                    {v}
+                                  </span>
+                                )
+                              }}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {monedasDisponibles.map((m) => {
+                              const flag = CURRENCY_FLAG_MAP.get(m.moneda)
+                              return (
+                                <SelectItem key={m.moneda} value={m.moneda}>
+                                  <span className="flex items-center gap-1.5 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={m.moneda} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
+                                    {m.moneda}
+                                  </span>
+                                </SelectItem>
+                              )
+                            })}
+                          </SelectContent>
+                        </Select>
+                        <MensajeCampo id="pc-moneda" campo={campoInvalido} />
+                      </div>
+                      <div className="grid gap-1">
+                        <Label htmlFor="pc-monto" className={labelCls} style={labelStyle}>Monto Abonar <RequiredMark /></Label>
+                        <Input
+                          variant="l-border"
+                          id="pc-monto"
+                          aria-invalid={campoInvalido?.id === 'pc-monto' || undefined}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={form.monto}
+                          onChange={(e) => f('monto', e.target.value)}
+                          className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <MensajeCampo id="pc-monto" campo={campoInvalido} />
+                      </div>
+                      <div className="col-span-2 grid gap-1">
+                        <Label htmlFor="pc-efecto" className={labelCls} style={labelStyle}>Efecto Abono <RequiredMark /></Label>
+                        <Select
+                          value={String(form.abonoCapital)}
+                          onValueChange={(v) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, abonoCapital: Number(v) === 2 ? 2 : 1 })) }}
+                        >
+                          <SelectTrigger variant="l-border" id="pc-efecto" aria-invalid={campoInvalido?.id === 'pc-efecto' || undefined} className="w-full">
+                            <SelectValue placeholder="Selecciona efecto abono">
+                              {(v: string) => v ? (EFECTOS_ABONO[Number(v)] ?? v) : null}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(EFECTOS_ABONO).map(([k, label]) => (
+                              <SelectItem key={k} value={k}>{label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          {form.abonoCapital === 2
+                            ? 'Se mantiene el plazo y el valor de la cuota sera menor.'
+                            : 'Se mantiene el valor de la cuota y se reduce el numero de cuotas.'}
+                        </p>
+                        <MensajeCampo id="pc-efecto" campo={campoInvalido} />
+                      </div>
+                      {form.moneda && form.moneda !== monedaBase && (
+                        <div className="col-span-2">
+                          <ViewField label="Tasa Cambio" value={tasaCambio ? tasaCambio.toFixed(4) : undefined} />
+                        </div>
+                      )}
+                    </SegmentCard>
+
+                    <SegmentCard label="OTROS">
+                      <div className="col-span-2 grid gap-1">
+                        <Label htmlFor="pc-cobrador" className={labelCls} style={labelStyle}>Cobrador <RequiredMark /></Label>
+                        <CobradorCombobox
+                          cobradores={cobradoresDisponibles}
+                          value={form.cobrador}
+                          onChange={(v) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, cobrador: v })) }}
+                          id="pc-cobrador"
+                          invalid={campoInvalido?.id === 'pc-cobrador'}
+                          placeholder="Selecciona cobrador..."
+                        />
+                        <MensajeCampo id="pc-cobrador" campo={campoInvalido} />
+                      </div>
+                      <div className="col-span-2 grid gap-1">
+                        <Label htmlFor="pc-comentario" className={labelCls} style={labelStyle}>Comentario <RequiredMark /></Label>
+                        <textarea
+                          id="pc-comentario"
+                          value={form.comentario}
+                          maxLength={255}
+                          rows={3}
+                          aria-invalid={campoInvalido?.id === 'pc-comentario' || undefined}
+                          onChange={(e) => f('comentario', e.target.value)}
+                          placeholder="Motivo de la nota de abono"
+                          className={`flex min-h-[72px] w-full resize-none rounded-none border-0 border-b border-primary/50 bg-transparent px-2 py-1 text-foreground outline-none placeholder:text-muted-foreground ${FOCO_LINEA}`}
+                          style={{ fontSize: 'var(--ui-input)' }}
+                        />
+                        <MensajeCampo id="pc-comentario" campo={campoInvalido} />
+                      </div>
+                    </SegmentCard>
+                  </div>
+
+                  <div className="w-px self-stretch bg-primary/30" />
+
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
+                    <SegmentCard label="SALDOS CAPITAL" icon={List} className="shrink-0" bodyClassName="block p-0">
+                      {cargandoPlan ? (
+                        <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                          <Loader2 className="h-4 w-4 animate-spin" /> Cargando saldos...
+                        </div>
+                      ) : !saldos ? (
+                        <p className="p-3 text-sm text-muted-foreground">No se pudieron cargar los saldos.</p>
+                      ) : (
+                        <SaldoTabla saldos={saldos} moneda={monedaBase || elegida.moneda} />
+                      )}
+                    </SegmentCard>
+                    <div className="flex flex-wrap justify-end gap-6 px-1">
+                      <div className="text-right">
+                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Monto Abonar</span>
+                        <span className="font-mono text-sm font-semibold">{form.moneda} {fmt(montoNum)}</span>
+                      </div>
+                      {form.moneda !== monedaBase && (
+                        <div className="text-right">
+                          <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Equivalente ({monedaBase})</span>
+                          <span className="font-mono text-sm font-semibold">{monedaBase} {fmt(montoBase)}</span>
+                        </div>
+                      )}
+                      <div className="text-right">
+                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Saldo Capital</span>
+                        <span className="font-mono text-sm font-semibold text-lime-700">{monedaBase} {fmt(saldoCapital)}</span>
+                      </div>
+                    </div>
+                    {saldos && (
+                      <div className="grid grid-cols-2 gap-2 px-1 lg:grid-cols-5">
+                        <ViewField label="Al Dia" value={alDia ? 'Si' : 'No'} />
+                        <ViewField label="Minimo Abono" value={fmt(minimoAbono)} />
+                        <ViewField label="Interes Pendiente" value={fmt(saldos.interes_pendiente)} />
+                        <ViewField label="Mora Pendiente" value={fmt(saldos.mora_pendiente)} />
+                        <ViewField label="Otros Pendiente" value={fmt(saldos.otros_pendiente)} />
+                      </div>
+                    )}
+                  </div>
+                  </div>
+                </div>
+              )}
+            </FormWizard>
+          </div>
+
+          <DialogFooter className={`${FRANJA_BLANCA} -mx-4 -mb-4 border-t border-border/60 px-4 py-3`}>
+            <WizardAltaActions
+              nav={{ esPrimero: wizard.esPrimero, esUltimo: wizard.esUltimo, anterior: wizard.anterior, siguiente: irSiguiente }}
+              onSave={() => void handleSave()}
+              pending={saving}
+              pendingLabel="Guardando..."
+              saveLabel="Guardar"
+              className={CLASE_BOTON_MODAL}
+              siguienteDeshabilitado={(activeTab === 'promesa' && !promesaMarcada()) || cargandoPlan}
+              leading={
+                <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setDialogOpen(false)} disabled={saving}>
+                  <X className="h-4 w-4" /> Cancelar
+                </Button>
+              }
+            />
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

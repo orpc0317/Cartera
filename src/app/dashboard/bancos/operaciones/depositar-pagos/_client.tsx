@@ -29,6 +29,7 @@ import { SegmentCard } from '@/components/ui/segment-card'
 import { ViewField } from '@/components/ui/view-field'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
 import { CLASE_BOTON_MODAL, FONDO_MODAL, FRANJA_BLANCA } from '@/lib/modal-look'
+import { esSerieNotaAbono } from '@/lib/serie-nota-abono'
 
 const PASOS_DEPOSITO: readonly WizardStep[] = [
   { id: 'general', label: 'General', icon: Landmark },
@@ -124,7 +125,7 @@ export function DepositarPagosClient({
     const firstEmpresa  = empresas[0]?.codigo ?? 0
     const firstProyecto = proyectos.filter((p) => p.empresa === firstEmpresa)[0]?.codigo ?? 0
     const firstCuenta   = cuentasBancarias.filter((c) => c.empresa === firstEmpresa && c.proyecto === firstProyecto)[0]?.codigo ?? 0
-    const firstSerie    = seriesRecibo.filter((s) => s.empresa === firstEmpresa && s.proyecto === firstProyecto && s.activo === 1)[0]?.serie ?? ''
+    const firstSerie    = seriesRecibo.filter((s) => s.empresa === firstEmpresa && s.proyecto === firstProyecto && s.activo === 1 && !esSerieNotaAbono(s.serie))[0]?.serie ?? ''
     setEmpresa(firstEmpresa)
     setProyecto(firstProyecto)
     setCuentaBancaria(firstCuenta)
@@ -135,7 +136,7 @@ export function DepositarPagosClient({
   // ── Valores derivados ──
   const proyectosFiltrados       = useMemo(() => proyectos.filter((p) => p.empresa === empresa), [proyectos, empresa])
   const cuentasBancariasFiltradas = useMemo(() => cuentasBancarias.filter((c) => c.activo === 1 && c.empresa === empresa && c.proyecto === proyecto), [cuentasBancarias, empresa, proyecto])
-  const seriesFiltradas          = useMemo(() => seriesRecibo.filter((s) => s.empresa === empresa && s.proyecto === proyecto && s.activo === 1), [seriesRecibo, empresa, proyecto])
+  const seriesFiltradas          = useMemo(() => seriesRecibo.filter((s) => s.empresa === empresa && s.proyecto === proyecto && s.activo === 1 && !esSerieNotaAbono(s.serie)), [seriesRecibo, empresa, proyecto])
   const totalDeposito            = useMemo(() => recibos.reduce((sum, r) => sum + r.monto, 0), [recibos])
   const cuentaBancariaObj        = useMemo(() => cuentasBancarias.find((c) => c.codigo === cuentaBancaria), [cuentasBancarias, cuentaBancaria])
 
@@ -151,7 +152,7 @@ export function DepositarPagosClient({
     const emp         = Number(val ?? 0)
     const firstProy   = proyectos.filter((p) => p.empresa === emp)[0]?.codigo ?? 0
     const firstCuenta = cuentasBancarias.filter((c) => c.empresa === emp && c.proyecto === firstProy)[0]?.codigo ?? 0
-    const firstSerie  = seriesRecibo.filter((s) => s.empresa === emp && s.proyecto === firstProy && s.activo === 1)[0]?.serie ?? ''
+    const firstSerie  = seriesRecibo.filter((s) => s.empresa === emp && s.proyecto === firstProy && s.activo === 1 && !esSerieNotaAbono(s.serie))[0]?.serie ?? ''
     setEmpresa(emp)
     setProyecto(firstProy)
     setCuentaBancaria(firstCuenta)
@@ -164,7 +165,7 @@ export function DepositarPagosClient({
     limpiarCampoInvalido()
     const proy        = Number(val ?? 0)
     const firstCuenta = cuentasBancarias.filter((c) => c.empresa === empresa && c.proyecto === proy)[0]?.codigo ?? 0
-    const firstSerie  = seriesRecibo.filter((s) => s.empresa === empresa && s.proyecto === proy && s.activo === 1)[0]?.serie ?? ''
+    const firstSerie  = seriesRecibo.filter((s) => s.empresa === empresa && s.proyecto === proy && s.activo === 1 && !esSerieNotaAbono(s.serie))[0]?.serie ?? ''
     setProyecto(proy)
     setCuentaBancaria(firstCuenta)
     setBuscarSerie(firstSerie)

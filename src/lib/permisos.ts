@@ -28,6 +28,8 @@ export const PERMISOS = {
   GFA_CAT:   'GFA.CAT',
   PAG_CUO:   'PAG.CUO',
   ABO_CAP:   'ABO.CAP',
+  NOT_ABO:   'NOT.ABO',
+  NOT_ABC:   'NOT.ABC',
   PAG_MAN:   'PAG.MAN',
 } as const
 

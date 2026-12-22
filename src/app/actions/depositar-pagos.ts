@@ -6,6 +6,7 @@ import { clienteDatos } from '@/lib/supabase/datos'
 import { requirePermiso, leerAcceso } from '@/app/actions/permisos'
 import { puedeProyecto } from '@/lib/acceso-proyecto'
 import { PERMISOS } from '@/lib/permisos'
+import { esNotaAbono } from '@/lib/serie-nota-abono'
 import type { ReciboDetalleItem, DepositarPagosServerPayload } from '@/lib/types/depositar-pagos'
 
 // ─── Lectura ───────────────────────────────────────────────────────────────
@@ -39,6 +40,9 @@ export async function getReciboParaDeposito(
 
   if (error) return { error: error.message }
   if (!recibo) return { error: 'Recibo no encontrado.' }
+  if (esNotaAbono({ serie: recibo.serie as string, forma_pago: recibo.forma_pago as number })) {
+    return { error: 'Las notas de abono no se depositan.' }
+  }
 
   if (recibo.forma_pago === 3 || recibo.forma_pago === 4)
     return { error: 'Este recibo no requiere deposito (forma de pago: Deposito/Transferencia).' }
@@ -187,7 +191,7 @@ export async function depositarPagos(
     let vigente = admin
       .schema('cartera')
       .from('t_recibo_caja')
-      .select('transaccion_bancaria')
+      .select('transaccion_bancaria, serie, forma_pago')
       .eq('cuenta', cuenta)
       .eq('empresa', recibo.empresa)
       .eq('proyecto', recibo.proyecto)
@@ -211,6 +215,9 @@ export async function depositarPagos(
         .maybeSingle()
       if (!existe) return { error: `El recibo ${recibo.serie}-${recibo.numero} no existe.` }
       return { error: mensajeLock(recibo.serie, recibo.numero) }
+    }
+    if (esNotaAbono({ serie: fila.serie as string, forma_pago: fila.forma_pago as number })) {
+      return { error: 'Las notas de abono no se depositan.' }
     }
     if (fila.transaccion_bancaria) {
       return { error: `El recibo ${recibo.serie}-${recibo.numero} ya fue depositado por otra sesion.` }

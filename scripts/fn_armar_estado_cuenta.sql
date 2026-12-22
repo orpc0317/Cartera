@@ -951,7 +951,7 @@ begin
         end if;
 
         insert into cartera.t_detalle_recibo_otros (
-          cuenta, empresa, proyecto, serie_recibo, recibo, fecha_cuota, tipo_cuota, cuota, secuencia, otro
+          cuenta, empresa, proyecto, serie_recibo, recibo, fecha_cuota, tipo_cuota, cuota, secuencia, monto
         ) values (
           p_cuenta, p_empresa, p_proyecto, p_serie, p_recibo, v_otro.fecha, v_otro.tipo_cuota, v_otro.cuota,
           v_otro.secuencia, v_otro_monto
