@@ -690,8 +690,7 @@ CREATE TABLE IF NOT EXISTS cartera.t_recibo_caja (
   tasa_cambio         numeric       NOT NULL DEFAULT 0,
   monto               numeric       NOT NULL DEFAULT 0,
   mora                numeric       NOT NULL DEFAULT 0,
-  abono_capital       smallint      NOT NULL DEFAULT 0,
-  efecto_abono        smallint      NOT NULL DEFAULT 1,  -- 1=Reducir Numero Cuotas 2=Reducir Valor Cuota
+  abono_capital       smallint      NOT NULL DEFAULT 0,  -- 0=recibo normal 1=abono capital reducir plazo 2=abono capital reducir cuota
   tipo_ingreso        integer       NOT NULL DEFAULT 0,
   factura_serie       varchar       NULL,
   factura_numero      bigint        NOT NULL DEFAULT 0,

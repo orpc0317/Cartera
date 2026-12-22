@@ -109,7 +109,7 @@ function fmtDate(d: string): string {
 
 function tipoTransaccion(r: ReciboCaja): 'Reserva' | 'Abono Capital' | 'Pago Cuotas' | 'Otros' {
   if (r.reserva > 0) return 'Reserva'
-  if (r.abono_capital === 1) return 'Abono Capital'
+  if (r.abono_capital === 1 || r.abono_capital === 2) return 'Abono Capital'
   if (r.promesa > 0) return 'Pago Cuotas'
   return 'Otros'
 }

@@ -12,9 +12,9 @@
 --   3. Los recibos activos se aplican por fecha. El pago de cuotas cubre
 --      mora, otros, interés y capital. El abono a capital cancela primero
 --      el capital de enganche pendiente, deja el resto en una cuota tipo 3
---      ya pagada y reconstruye el financiamiento. efecto_abono = 1 (default)
---      conserva el valor de la cuota y reduce el número de cuotas.
---      efecto_abono = 2 conserva el plazo restante y reduce el valor de la cuota.
+--      ya pagada y reconstruye el financiamiento. abono_capital = 1
+--      conserva el valor de la cuota y reduce el plazo.
+--      abono_capital = 2 conserva el plazo restante y reduce el valor de la cuota.
 --      El monto y la fecha del recibo no cambian.
 --   4. La mora se calcula antes de cada recibo y otra vez al cierre.
 --   5. Las cuotas vencidas quedan atrasadas y la del mes queda corriente.
@@ -31,9 +31,6 @@
 
 ALTER TABLE cartera.t_plan_pago
   ADD COLUMN IF NOT EXISTS renegociada smallint NOT NULL DEFAULT 0;
-
-ALTER TABLE cartera.t_recibo_caja
-  ADD COLUMN IF NOT EXISTS efecto_abono smallint NOT NULL DEFAULT 1;
 
 CREATE OR REPLACE FUNCTION cartera.fn_plan_pago_sumar_mes(p_fecha date, p_dia integer)
 RETURNS date
@@ -1032,7 +1029,7 @@ $function$;
 -- Reconstruye el financiamiento después de un abono a capital.
 -- Conserva el enganche y las cuotas de financiamiento con capital, interés
 -- y mora cubiertos, incluida la tipo 3.
--- p_efecto = 1: conserva la cuota vigente y reduce el número de cuotas.
+-- p_efecto = 1: conserva la cuota vigente y reduce el plazo.
 -- p_efecto = 2: conserva el plazo restante y recalcula el valor de la cuota.
 DROP FUNCTION IF EXISTS cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint);
 DROP FUNCTION IF EXISTS cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint, date);
@@ -1508,7 +1505,7 @@ $function$;
 -- Primero cubre el capital de enganche pendiente. El resto queda en una
 -- cuota tipo 3, con capital y capital_pagado iguales al abono, y reconstruye
 -- el financiamiento desde esa fecha.
--- p_efecto = 1 reduce el número de cuotas. p_efecto = 2 reduce el valor de la cuota.
+-- p_efecto = 1 reduce el plazo. p_efecto = 2 reduce el valor de la cuota.
 DROP FUNCTION IF EXISTS cartera.fn_plan_pago_aplicar_abono(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric);
 
 CREATE OR REPLACE FUNCTION cartera.fn_plan_pago_aplicar_abono(
@@ -1830,7 +1827,7 @@ begin
   );
 
   for v_recibo in
-    select serie, numero, fecha, monto, mora, tasa_cambio, secuencia, abono_capital, efecto_abono
+    select serie, numero, fecha, monto, mora, tasa_cambio, secuencia, abono_capital
     from cartera.t_recibo_caja
     where cuenta = p_cuenta
       and empresa = p_empresa
@@ -1859,11 +1856,11 @@ begin
       v_aplicadas := v_aplicadas || v_reno.apartir_de;
     end loop;
 
-    if coalesce(v_recibo.abono_capital, 0) = 1 then
+    if coalesce(v_recibo.abono_capital, 0) in (1, 2) then
       perform cartera.fn_plan_pago_aplicar_abono(
         p_cuenta, p_empresa, p_proyecto, p_promesa,
         v_recibo.serie, v_recibo.numero, v_recibo.fecha,
-        v_recibo.monto, v_recibo.tasa_cambio, v_recibo.efecto_abono
+        v_recibo.monto, v_recibo.tasa_cambio, v_recibo.abono_capital
       );
     else
       perform cartera.fn_plan_pago_aplicar_recibo(

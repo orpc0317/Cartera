@@ -405,7 +405,7 @@ La función que ya reparte el pago pasa a llamarse `fn_registrar_pago_cuotas_bas
 
 ## Abono a capital — historial
 
-`registrarAbonoCapital` no ejecuta `.insert()` sobre `t_audit_log` ni relee `t_recibo_caja`. Llama `cartera.fn_registrar_abono_capital`. El script es `scripts/fn_registrar_abono_capital.sql`. Hay que correr antes `scripts/fn_armar_estado_cuenta.sql` y volver a correr `scripts/fn_registrar_pago_cuotas.sql` y este script: el lock pasó a `t_promesa.modifico_fecha`. La función lo compara después de bloquear la fila y antes de armar el plan, y al terminar mueve ese sello. El recibo queda con `abono_capital = 1` y `efecto_abono` (1 reduce el número de cuotas, 2 reduce el valor de la cuota). El historial del recibo queda en esa función. La acción no llama `writeAudit`.
+`registrarAbonoCapital` no ejecuta `.insert()` sobre `t_audit_log` ni relee `t_recibo_caja`. Llama `cartera.fn_registrar_abono_capital`. El script es `scripts/fn_registrar_abono_capital.sql`. Hay que correr antes `scripts/fn_armar_estado_cuenta.sql` y volver a correr `scripts/fn_registrar_pago_cuotas.sql` y este script: el lock pasó a `t_promesa.modifico_fecha`. La función lo compara después de bloquear la fila y antes de armar el plan, y al terminar mueve ese sello. El recibo queda con `abono_capital = 1` (reduce el plazo) o `abono_capital = 2` (reduce el valor de la cuota). El historial del recibo queda en esa función. La acción no llama `writeAudit`.
 
 ---
 

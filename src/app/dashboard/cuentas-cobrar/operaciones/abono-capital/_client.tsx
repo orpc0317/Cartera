@@ -179,7 +179,7 @@ type FormState = {
   numDocumento: string
   moneda: string
   monto: string
-  efectoAbono: number
+  abonoCapital: number
 }
 
 const EMPTY_FORM: FormState = {
@@ -196,7 +196,7 @@ const EMPTY_FORM: FormState = {
   numDocumento: '',
   moneda: '',
   monto: '',
-  efectoAbono: 1,
+  abonoCapital: 1,
 }
 
 type Props = {
@@ -392,7 +392,7 @@ export function AbonoCapitalClient({
       numDocumento: '',
       moneda: monBase,
       monto: '',
-      efectoAbono: 1,
+      abonoCapital: 1,
     }))
   }
 
@@ -563,7 +563,7 @@ export function AbonoCapitalClient({
     if (saldos.capital.pendiente <= 0) { rechazar('pc-monto', 'La promesa no tiene saldo de capital.', 'abono'); return }
     if (minimoAbono > 0 && montoBase < minimoAbono) { rechazar('pc-monto', 'El monto es menor al minimo de abono a capital.', 'abono'); return }
     if (montoBase > saldos.capital.pendiente) { rechazar('pc-monto', 'El monto no puede ser mayor al saldo total de capital.', 'abono'); return }
-    if (form.efectoAbono !== 1 && form.efectoAbono !== 2) { rechazar('pc-efecto-cuotas', 'Selecciona si el abono reduce el numero de cuotas o el valor de la cuota.', 'abono'); return }
+    if (form.abonoCapital !== 1 && form.abonoCapital !== 2) { rechazar('pc-efecto-cuotas', 'Selecciona si el abono reduce el numero de cuotas o el valor de la cuota.', 'abono'); return }
 
     savingRef.current = true
     setSaving(true)
@@ -586,7 +586,7 @@ export function AbonoCapitalClient({
         monto: montoNum,
         cliente_nombre: elegida.cliente_nombre,
         modifico_fecha: elegida.modifico_fecha,
-        efecto_abono: form.efectoAbono === 2 ? 2 : 1,
+        abono_capital: form.abonoCapital === 2 ? 2 : 1,
       })
       if (result.error) {
         toast.error(result.error)
@@ -999,21 +999,21 @@ export function AbonoCapitalClient({
                         <button
                           type="button"
                           id="pc-efecto-cuotas"
-                          className={selBtnCls(form.efectoAbono !== 2)}
-                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, efectoAbono: 1 })) }}
+                          className={selBtnCls(form.abonoCapital !== 2)}
+                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, abonoCapital: 1 })) }}
                         >
                           Reducir Numero Cuotas
                         </button>
                         <button
                           type="button"
                           id="pc-efecto-valor"
-                          className={selBtnCls(form.efectoAbono === 2)}
-                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, efectoAbono: 2 })) }}
+                          className={selBtnCls(form.abonoCapital === 2)}
+                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, abonoCapital: 2 })) }}
                         >
                           Reducir Valor Cuota
                         </button>
                         <p className="text-xs text-muted-foreground">
-                          {form.efectoAbono === 2
+                          {form.abonoCapital === 2
                             ? 'Se mantiene el plazo y el valor de la cuota sera menor.'
                             : 'Se mantiene el valor de la cuota y se reduce el numero de cuotas.'}
                         </p>

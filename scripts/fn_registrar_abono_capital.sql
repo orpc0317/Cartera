@@ -3,8 +3,8 @@
 -- Antes hay que correr scripts/fn_armar_estado_cuenta.sql: esta función
 -- rearma el plan con el abono.
 --
--- Graba el recibo con abono_capital = 1 y efecto_abono (1 reduce el
--- número de cuotas, 2 reduce el valor de la cuota). Si la forma es
+-- Graba el recibo con abono_capital = 1 (reduce el plazo) o
+-- abono_capital = 2 (reduce el valor de la cuota). Si la forma es
 -- depósito o transferencia, graba la transacción bancaria. El plan lo
 -- rearma fn_armar_estado_cuenta en la misma transacción.
 -- El historial del recibo queda en esta función. Si algo falla, no queda nada.
@@ -12,9 +12,6 @@
 -- El lock optimista es t_promesa.modifico_fecha, el que la pantalla leyó al
 -- elegir la promesa. Se compara después de bloquear la fila y antes de
 -- rearmar el plan. Al terminar, esta función mueve ese sello.
-
-ALTER TABLE cartera.t_recibo_caja
-  ADD COLUMN IF NOT EXISTS efecto_abono smallint NOT NULL DEFAULT 1;
 
 INSERT INTO cartera.t_menu (
   indice, menu_array, nombre, tipo_pantalla, mantenimiento, agregar, modificar, eliminar, consultar
@@ -64,7 +61,7 @@ CREATE FUNCTION cartera.fn_registrar_abono_capital(
   p_cliente_nombre character varying,
   p_usuario uuid,
   p_modifico_fecha timestamp with time zone,
-  p_efecto_abono smallint DEFAULT 1
+  p_abono_capital smallint DEFAULT 1
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -92,7 +89,7 @@ declare
   v_atrasada boolean;
   v_efecto smallint;
 begin
-  v_efecto := coalesce(p_efecto_abono, 1);
+  v_efecto := coalesce(p_abono_capital, 1);
   if v_efecto not in (1, 2) then
     raise exception 'Selecciona si el abono reduce el numero de cuotas o el valor de la cuota.';
   end if;
@@ -237,12 +234,12 @@ begin
     insert into cartera.t_recibo_caja (
       cuenta, empresa, proyecto, serie, fecha, cliente, fase, manzana, lote,
       forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, cobrador,
-      moneda, tasa_cambio, monto, mora, abono_capital, efecto_abono, tipo_ingreso, promesa, reserva, estado,
+      moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, promesa, reserva, estado,
       agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_serie, p_fecha, v_cliente, v_fase, v_manzana, v_lote,
       p_forma_pago, coalesce(p_banco, 0), p_numero_cuenta, p_numero_documento, coalesce(p_cuenta_bancaria, 0), p_cobrador,
-      p_moneda, p_tasa_cambio, p_monto, 0, 1, v_efecto, 0, p_promesa, 0, 1,
+      p_moneda, p_tasa_cambio, p_monto, 0, v_efecto, 0, p_promesa, 0, 1,
       p_usuario, now(), p_usuario, now()
     )
     returning numero into v_numero;
@@ -265,12 +262,12 @@ begin
     insert into cartera.t_recibo_caja (
       cuenta, empresa, proyecto, serie, numero, fecha, cliente, fase, manzana, lote,
       forma_pago, banco, numero_cuenta, numero_documento, cuenta_deposito, cobrador,
-      moneda, tasa_cambio, monto, mora, abono_capital, efecto_abono, tipo_ingreso, promesa, reserva, estado,
+      moneda, tasa_cambio, monto, mora, abono_capital, tipo_ingreso, promesa, reserva, estado,
       agrego_usuario, agrego_fecha, modifico_usuario, modifico_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_serie, p_numero, p_fecha, v_cliente, v_fase, v_manzana, v_lote,
       p_forma_pago, coalesce(p_banco, 0), p_numero_cuenta, p_numero_documento, coalesce(p_cuenta_bancaria, 0), p_cobrador,
-      p_moneda, p_tasa_cambio, p_monto, 0, 1, v_efecto, 0, p_promesa, 0, 1,
+      p_moneda, p_tasa_cambio, p_monto, 0, v_efecto, 0, p_promesa, 0, 1,
       p_usuario, now(), p_usuario, now()
     )
     returning numero into v_numero;
