@@ -1099,6 +1099,8 @@ declare
   v_saldo_armado numeric;
   v_interes_prog numeric;
   v_cuota_inicial integer;
+  v_fila_renegociada smallint;
+  v_reneg_apartir timestamptz;
 begin
   v_efecto := coalesce(p_efecto, 1);
   if v_efecto not in (1, 2) then
@@ -1363,9 +1365,22 @@ begin
         );
     end if;
 
-    -- La cuota anterior pagada sirve si pertenece al plan vigente.
-    select p.fecha, p.cuota, p.capital, p.interes, p.capital_pagado
-      into v_fila_fecha, v_fila_cuota, v_fila_capital, v_fila_interes, v_fila_pagado
+    -- La fila cerrada por una renegociacion queda con el monto ya cobrado,
+    -- y una cuota pagada antes conserva el valor anterior. La cuota anterior
+    -- solo sirve si no fue cerrada asi y, cuando ya hubo renegociacion,
+    -- un recibo posterior a esa version cobro capital en esa cuota.
+    select max(pp.apartir_de)
+      into v_reneg_apartir
+    from cartera.t_promesa_parametros pp
+    where pp.cuenta = p_cuenta
+      and pp.empresa = p_empresa
+      and pp.proyecto = p_proyecto
+      and pp.promesa = p_promesa
+      and coalesce(pp.inicial, 0) = 0
+      and (pp.apartir_de at time zone 'UTC')::date <= coalesce(p_fecha, current_date);
+
+    select p.fecha, p.cuota, p.capital, p.interes, p.capital_pagado, p.renegociada
+      into v_fila_fecha, v_fila_cuota, v_fila_capital, v_fila_interes, v_fila_pagado, v_fila_renegociada
     from cartera.t_plan_pago p
     where p.cuenta = p_cuenta
       and p.empresa = p_empresa
@@ -1377,6 +1392,32 @@ begin
     limit 1;
 
     if found
+       and coalesce(v_fila_renegociada, 0) = 0
+       and (
+         v_reneg_apartir is null
+         or exists (
+           select 1
+           from cartera.t_recibo_caja r
+           join cartera.t_detalle_recibo_caja d
+             on d.cuenta = r.cuenta
+            and d.empresa = r.empresa
+            and d.proyecto = r.proyecto
+            and d.serie_recibo = r.serie
+            and d.recibo = r.numero
+           where r.cuenta = p_cuenta
+             and r.empresa = p_empresa
+             and r.proyecto = p_proyecto
+             and r.promesa = p_promesa
+             and r.estado <> 99
+             and coalesce(r.tipo_ingreso, 0) = 0
+             and coalesce(r.abono_capital, 0) = 0
+             and d.tipo_cuota = 2
+             and d.cuota = v_fila_cuota
+             and d.fecha_cuota = v_fila_fecha
+             and round(coalesce(d.capital, 0), 2) > 0
+             and r.secuencia > v_reneg_apartir
+         )
+       )
        and (
          v_prev_fecha is null
          or (
