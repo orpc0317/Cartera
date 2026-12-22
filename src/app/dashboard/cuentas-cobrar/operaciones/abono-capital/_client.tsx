@@ -1001,8 +1001,8 @@ export function AbonoCapitalClient({
 
                   <div className="w-px self-stretch bg-primary/30" />
 
-                  <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-                    <SegmentCard label="SALDOS CAPITAL" icon={List} className="flex min-h-0 flex-1 flex-col" bodyClassName="block min-h-0 flex-1 overflow-auto p-0">
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
+                    <SegmentCard label="SALDOS CAPITAL" icon={List} className="shrink-0" bodyClassName="block p-0">
                       {cargandoPlan ? (
                         <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
                           <Loader2 className="h-4 w-4 animate-spin" /> Cargando saldos...
