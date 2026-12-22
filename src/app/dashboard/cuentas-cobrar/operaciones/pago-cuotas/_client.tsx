@@ -850,13 +850,7 @@ export function PagoCuotasClient({
 
                 {moneda && moneda !== monedaBase && (
                   <div className="col-span-2">
-                    <ViewField label={`Tasa Cambio (${moneda} > ${monedaBase})`} value={tasaCambio ? tasaCambio.toFixed(4) : undefined} />
-                    {!tasaCambio && (
-                      <div className="mt-1 flex items-center gap-1.5 text-xs text-destructive">
-                        <AlertCircle className="h-3 w-3 shrink-0" />
-                        <span>No hay tasa de cambio registrada para {moneda} en o antes de esta fecha.</span>
-                      </div>
-                    )}
+                    <ViewField label="Tasa Cambio" value={tasaCambio ? tasaCambio.toFixed(4) : undefined} />
                   </div>
                 )}
 
