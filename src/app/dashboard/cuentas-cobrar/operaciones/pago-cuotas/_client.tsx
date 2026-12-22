@@ -237,6 +237,8 @@ export function PagoCuotasClient({
   const wizard = useWizardNav(PASOS_PAGO, activeTab, setActiveTab, dialogOpen)
   const busquedaRef = useRef(0)
   const planRef = useRef(0)
+  const elegidaRef = useRef<PromesaBusqueda | null>(null)
+  const savingRef = useRef(false)
 
   const empresaMap = useMemo(() => new Map(empresas.map((e) => [e.codigo, e.nombre])), [empresas])
   const proyectoMap = useMemo(() => new Map(proyectos.map((p) => [`${p.empresa}-${p.codigo}`, p.nombre])), [proyectos])
@@ -330,11 +332,12 @@ export function PagoCuotasClient({
   }
 
   function promesaLista() {
-    return promesaMarcada() && Boolean(planPago && !cargandoPlan)
+    return promesaMarcada() && Boolean(planPago && planPago.cuotas.length > 0 && !cargandoPlan)
   }
 
   function limpiarEleccion() {
     planRef.current += 1
+    elegidaRef.current = null
     setElegida(null)
     setPlanPago(null)
     setCargandoPlan(false)
@@ -400,9 +403,12 @@ export function PagoCuotasClient({
     setResultados([])
     setBusquedaHecha(false)
     setBuscando(false)
+    elegidaRef.current = null
     setElegida(null)
     setPlanPago(null)
     setCargandoPlan(false)
+    savingRef.current = false
+    setSaving(false)
     setForm({ ...EMPTY_FORM, empresa, proyecto, fecha: hoy() })
     wizard.reiniciar()
     setDialogOpen(true)
@@ -428,22 +434,32 @@ export function PagoCuotasClient({
     const proyecto = form.proyecto
     const ticket = ++busquedaRef.current
     setBuscando(true)
-    const res = await buscarPromesas(empresa, proyecto, numero, cliente, referencia)
-    if (ticket !== busquedaRef.current) return
-    setBuscando(false)
-    setBusquedaHecha(true)
-    if (res.error) {
+    try {
+      const res = await buscarPromesas(empresa, proyecto, numero, cliente, referencia)
+      if (ticket !== busquedaRef.current) return
+      setBusquedaHecha(true)
+      if (res.error) {
+        setResultados([])
+        limpiarEleccion()
+        toast.error(res.error)
+        return
+      }
+      setResultados(res.data)
+      const actual = elegidaRef.current
+      const sigue = actual
+        && actual.empresa === empresa
+        && actual.proyecto === proyecto
+        && res.data.some((row) => row.numero === actual.numero)
+      if (!sigue) limpiarEleccion()
+    } catch {
+      if (ticket !== busquedaRef.current) return
       setResultados([])
+      setBusquedaHecha(true)
       limpiarEleccion()
-      toast.error(res.error)
-      return
+      toast.error('No se pudo buscar las promesas.')
+    } finally {
+      if (ticket === busquedaRef.current) setBuscando(false)
     }
-    setResultados(res.data)
-    const sigue = elegida
-      && elegida.empresa === empresa
-      && elegida.proyecto === proyecto
-      && res.data.some((row) => row.numero === elegida.numero)
-    if (!sigue) limpiarEleccion()
   }
 
   function marcarPromesa(row: PromesaBusqueda, marcada: boolean) {
@@ -452,9 +468,11 @@ export function PagoCuotasClient({
     setPlanPago(null)
     setCargandoPlan(false)
     if (!marcada) {
+      elegidaRef.current = null
       setElegida(null)
       return
     }
+    elegidaRef.current = row
     setElegida(row)
     setForm((prev) => ({ ...prev, empresa: row.empresa, proyecto: row.proyecto }))
   }
@@ -478,14 +496,15 @@ export function PagoCuotasClient({
     if (!form.empresa) { rechazar('empresa', 'Selecciona una empresa.', 'promesa'); return }
     if (!form.proyecto) { rechazar('proyecto', 'Selecciona un proyecto.', 'promesa'); return }
     if (!elegida) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
-    if (!planPago) {
-      const plan = await cargarPlan(elegida)
+    let plan = planPago
+    if (!plan) {
+      plan = await cargarPlan(elegida)
       if (!plan) return
-      if (plan.cuotas.length === 0) {
-        rechazar('filtro_promesa', 'No hay cuotas pendientes para esta promesa.', 'promesa')
-        return
-      }
       prefillPago(elegida)
+    }
+    if (plan.cuotas.length === 0) {
+      rechazar('filtro_promesa', 'No hay cuotas pendientes para esta promesa.', 'promesa')
+      return
     }
     wizard.siguiente()
   }
@@ -519,41 +538,48 @@ export function PagoCuotasClient({
     if (!form.cobrador) { rechazar('pc-cobrador', 'Selecciona el cobrador.', 'pago'); return }
     if (planPago.cuotas.length === 0) { rechazar('pc-monto', 'No hay cuotas pendientes para esta promesa.', 'pago'); return }
 
+    savingRef.current = true
     setSaving(true)
-    const result = await registrarPagoCuotas({
-      empresa: elegida.empresa,
-      proyecto: elegida.proyecto,
-      promesa: elegida.numero,
-      serie: form.serie,
-      numero: reciboAutomatico ? 0 : Number(form.numero),
-      fecha: form.fecha,
-      cobrador: form.cobrador,
-      forma_pago: form.formaPago,
-      banco: form.banco,
-      numero_cuenta: form.numCuenta,
-      numero_documento: form.numDocumento,
-      cuenta_bancaria: form.cuentaBancaria,
-      moneda: form.moneda,
-      tasa_cambio: tasaCambio ?? 1,
-      monto: montoNum,
-      cliente_nombre: elegida.cliente_nombre,
-      cuotas: planPago.cuotas.map((c) => ({
-        tipo_cuota: c.tipo_cuota,
-        cuota: c.cuota,
-        modifico_fecha: c.modifico_fecha,
-      })),
-    })
-    setSaving(false)
-    if (result.error) {
-      toast.error(result.error)
-      return
+    try {
+      const result = await registrarPagoCuotas({
+        empresa: elegida.empresa,
+        proyecto: elegida.proyecto,
+        promesa: elegida.numero,
+        serie: form.serie,
+        numero: reciboAutomatico ? 0 : Number(form.numero),
+        fecha: form.fecha,
+        cobrador: form.cobrador,
+        forma_pago: form.formaPago,
+        banco: form.banco,
+        numero_cuenta: form.numCuenta,
+        numero_documento: form.numDocumento,
+        cuenta_bancaria: form.cuentaBancaria,
+        moneda: form.moneda,
+        tasa_cambio: tasaCambio ?? 1,
+        monto: montoNum,
+        cliente_nombre: elegida.cliente_nombre,
+        cuotas: planPago.cuotas.map((c) => ({
+          tipo_cuota: c.tipo_cuota,
+          cuota: c.cuota,
+          modifico_fecha: c.modifico_fecha,
+        })),
+      })
+      if (result.error) {
+        toast.error(result.error)
+        return
+      }
+      toast.success(
+        `Recibo ${form.serie}-${result.numero_recibo} registrado.` +
+        (result.promesa_pagada ? ' La promesa quedo totalmente pagada.' : ''),
+      )
+      setDialogOpen(false)
+      router.refresh()
+    } catch {
+      toast.error('No se pudo registrar el recibo.')
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
-    toast.success(
-      `Recibo ${form.serie}-${result.numero_recibo} registrado.` +
-      (result.promesa_pagada ? ' La promesa quedo totalmente pagada.' : ''),
-    )
-    setDialogOpen(false)
-    router.refresh()
   }
 
   return (
@@ -581,8 +607,11 @@ export function PagoCuotasClient({
         </p>
       </div>
 
-      <Dialog modal={false} open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className={`flex max-h-[90vh] w-[92vw] flex-col overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
+      <Dialog modal={false} open={dialogOpen} onOpenChange={(open) => {
+        if (!open && savingRef.current) return
+        setDialogOpen(open)
+      }}>
+        <DialogContent showCloseButton={!saving} className={`flex max-h-[90vh] w-[92vw] flex-col overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
           <DialogHeader className="-mx-4 -mt-4 shrink-0 border-b border-border/50 bg-gradient-to-br from-red-50/70 to-transparent px-5 pb-2 pt-4">
             <div className="flex items-center gap-3 pr-8">
               <div className="shrink-0 rounded-xl bg-red-100 p-2 text-red-600"><HandCoins className="h-5 w-5" /></div>
@@ -655,8 +684,7 @@ export function PagoCuotasClient({
                           onChange={(e) => {
                             limpiarCampoInvalido()
                             setFiltroCliente(textoCampo(e.target.value))
-                            setResultados([])
-                            setBusquedaHecha(false)
+                            abandonarBusqueda()
                             if (elegida) limpiarEleccion()
                           }}
                           onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
@@ -674,8 +702,7 @@ export function PagoCuotasClient({
                           onChange={(e) => {
                             limpiarCampoInvalido()
                             setFiltroPromesa(e.target.value)
-                            setResultados([])
-                            setBusquedaHecha(false)
+                            abandonarBusqueda()
                             if (elegida) limpiarEleccion()
                           }}
                           onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
@@ -693,8 +720,7 @@ export function PagoCuotasClient({
                           onChange={(e) => {
                             limpiarCampoInvalido()
                             setFiltroReferencia(textoCampo(e.target.value))
-                            setResultados([])
-                            setBusquedaHecha(false)
+                            abandonarBusqueda()
                             if (elegida) limpiarEleccion()
                           }}
                           onKeyDown={(e) => { if (e.key === 'Enter') void buscarVigentes() }}
@@ -761,6 +787,7 @@ export function PagoCuotasClient({
                                       <div className="flex justify-center">
                                         <Checkbox
                                           checked={activa}
+                                          disabled={buscando}
                                           aria-label={`Promesa ${row.numero}`}
                                           onCheckedChange={(checked) => marcarPromesa(row, checked === true)}
                                         />
