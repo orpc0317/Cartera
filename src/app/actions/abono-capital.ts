@@ -56,7 +56,7 @@ export async function buscarPromesas(
 
   const db = await clienteDatos()
   let query = db.schema('cartera').from('v_promesa_lista')
-    .select('empresa, proyecto, numero, referencia, fecha, cliente, fase, manzana, lote, moneda, cliente_nombre, fase_nombre')
+    .select('empresa, proyecto, numero, referencia, fecha, cliente, fase, manzana, lote, moneda, cliente_nombre, fase_nombre, modifico_fecha')
     .eq('cuenta', cuenta)
     .eq('empresa', empresa)
     .eq('proyecto', proyecto)
@@ -87,6 +87,7 @@ export async function buscarPromesas(
       manzana: (row.manzana as string) ?? '',
       lote: (row.lote as string) ?? '',
       moneda: (row.moneda as string) ?? '',
+      modifico_fecha: (row.modifico_fecha as string) ?? '',
     })),
   }
 }
@@ -165,13 +166,6 @@ export async function getSaldosAbonoCapital(
       otros_pendiente: otrosPendiente,
       al_dia: alDia && plan.cuotas.length > 0,
       minimo_abono_capital: Number(proyectoRow?.minimo_abono_capital ?? 0),
-      cuotas: plan.cuotas
-        .filter((c) => c.estado !== 2)
-        .map((c) => ({
-          tipo_cuota: c.tipo_cuota,
-          cuota: c.cuota,
-          modifico_fecha: c.modifico_fecha,
-        })),
     },
   }
 }
@@ -196,6 +190,9 @@ export async function registrarAbonoCapital(
   if (!payload.moneda) return { error: 'Selecciona la moneda.' }
   if (!payload.tasa_cambio || payload.tasa_cambio <= 0) return { error: 'No hay tasa de cambio valida para la moneda seleccionada.' }
   if (!payload.monto || payload.monto <= 0) return { error: 'El monto a abonar debe ser mayor a cero.' }
+  if (!payload.modifico_fecha) {
+    return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
+  }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -224,7 +221,7 @@ export async function registrarAbonoCapital(
       p_monto:             payload.monto,
       p_cliente_nombre:    payload.cliente_nombre,
       p_usuario:           user.id,
-      p_cuotas:            payload.cuotas,
+      p_modifico_fecha:    payload.modifico_fecha,
     })
 
   if (error) return { error: error.message }

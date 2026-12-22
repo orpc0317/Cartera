@@ -20,11 +20,6 @@ export type SaldosAbonoCapital = {
   otros_pendiente: number
   al_dia: boolean
   minimo_abono_capital: number
-  cuotas: Array<{
-    tipo_cuota: number
-    cuota: number
-    modifico_fecha: string
-  }>
 }
 
 export type RegistrarAbonoCapitalPayload = {
@@ -44,9 +39,5 @@ export type RegistrarAbonoCapitalPayload = {
   tasa_cambio: number
   monto: number
   cliente_nombre: string
-  cuotas: Array<{
-    tipo_cuota: number
-    cuota: number
-    modifico_fecha: string
-  }>
+  modifico_fecha: string
 }

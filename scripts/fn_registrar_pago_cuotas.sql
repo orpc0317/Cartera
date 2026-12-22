@@ -7,6 +7,10 @@
 -- bancaria. El plan lo rearma fn_armar_estado_cuenta en la misma transacción.
 -- El número automático lo asigna el trigger de t_recibo_caja, el mismo de la reserva.
 -- El historial del recibo queda en esta función. Si algo falla, no queda nada.
+--
+-- El lock optimista es t_promesa.modifico_fecha, el que la pantalla leyó al
+-- elegir la promesa. Se compara después de bloquear la fila y antes de
+-- rearmar el plan. Al terminar, esta función mueve ese sello.
 
 DO $drop$
 DECLARE
@@ -43,7 +47,7 @@ CREATE FUNCTION cartera.fn_registrar_pago_cuotas(
   p_monto numeric,
   p_cliente_nombre character varying,
   p_usuario uuid,
-  p_cuotas jsonb
+  p_modifico_fecha timestamp with time zone
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -55,12 +59,7 @@ declare
   v_fase integer;
   v_manzana character varying;
   v_lote character varying;
-  v_abiertas integer;
-  v_item jsonb;
-  v_tipo smallint;
-  v_cuota integer;
-  v_stamp timestamptz;
-  v_row_stamp timestamptz;
+  v_modifico_fecha timestamptz;
   v_automatico smallint;
   v_numero bigint;
   v_tipo_transaccion smallint;
@@ -98,9 +97,6 @@ begin
   if coalesce(p_monto, 0) <= 0 then
     raise exception 'El monto a pagar debe ser mayor a cero.';
   end if;
-  if coalesce(jsonb_array_length(p_cuotas), 0) = 0 then
-    raise exception 'No hay cuotas pendientes para esta promesa.';
-  end if;
   if p_forma_pago = 2 and (coalesce(p_banco, 0) = 0 or nullif(btrim(p_numero_documento), '') is null) then
     raise exception 'Completa los datos del cheque.';
   end if;
@@ -108,8 +104,8 @@ begin
     raise exception 'Completa los datos de la cuenta bancaria.';
   end if;
 
-  select estado, cliente, fase, manzana, lote
-    into v_estado, v_cliente, v_fase, v_manzana, v_lote
+  select estado, cliente, fase, manzana, lote, modifico_fecha
+    into v_estado, v_cliente, v_fase, v_manzana, v_lote, v_modifico_fecha
   from cartera.t_promesa
   where cuenta = p_cuenta
     and empresa = p_empresa
@@ -119,6 +115,9 @@ begin
 
   if not found then
     raise exception 'Promesa no encontrada.';
+  end if;
+  if p_modifico_fecha is null or v_modifico_fecha is distinct from p_modifico_fecha then
+    raise exception 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.';
   end if;
   if v_estado <> 1 then
     raise exception 'Solo se puede registrar un pago de una promesa vigente.';
@@ -132,42 +131,17 @@ begin
     and promesa = p_promesa
   for update;
 
-  select count(*)
-    into v_abiertas
-  from cartera.t_plan_pago
-  where cuenta = p_cuenta
-    and empresa = p_empresa
-    and proyecto = p_proyecto
-    and promesa = p_promesa
-    and estado <> 2;
-
-  if v_abiertas <> jsonb_array_length(p_cuotas) then
-    raise exception 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.';
-  end if;
-
-  for v_item in
-    select value
-    from jsonb_array_elements(p_cuotas)
-  loop
-    v_tipo := (v_item->>'tipo_cuota')::smallint;
-    v_cuota := (v_item->>'cuota')::integer;
-    v_stamp := nullif(v_item->>'modifico_fecha', '')::timestamptz;
-
-    select modifico_fecha
-      into v_row_stamp
+  if not exists (
+    select 1
     from cartera.t_plan_pago
     where cuenta = p_cuenta
       and empresa = p_empresa
       and proyecto = p_proyecto
       and promesa = p_promesa
-      and tipo_cuota = v_tipo
-      and cuota = v_cuota
-      and estado <> 2;
-
-    if not found or v_row_stamp is distinct from v_stamp then
-      raise exception 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.';
-    end if;
-  end loop;
+      and estado <> 2
+  ) then
+    raise exception 'No hay cuotas pendientes para esta promesa.';
+  end if;
 
   select recibo_automatico
     into v_automatico
@@ -257,6 +231,14 @@ begin
   );
   v_pagada := coalesce((v_plan->>'promesa_pagada')::boolean, false);
 
+  update cartera.t_promesa
+  set modifico_usuario = p_usuario,
+      modifico_fecha = now()
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and proyecto = p_proyecto
+    and numero = p_promesa;
+
   begin
     select au.email
       into v_usuario_email
@@ -317,22 +299,22 @@ $function$;
 REVOKE EXECUTE ON FUNCTION cartera.fn_registrar_pago_cuotas(
   character varying, integer, integer, bigint, character varying, bigint, date,
   integer, smallint, integer, character varying, character varying, integer,
-  character varying, numeric, numeric, character varying, uuid, jsonb
+  character varying, numeric, numeric, character varying, uuid, timestamp with time zone
 ) FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION cartera.fn_registrar_pago_cuotas(
   character varying, integer, integer, bigint, character varying, bigint, date,
   integer, smallint, integer, character varying, character varying, integer,
-  character varying, numeric, numeric, character varying, uuid, jsonb
+  character varying, numeric, numeric, character varying, uuid, timestamp with time zone
 ) TO service_role;
 
 DO $roles$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-    EXECUTE 'REVOKE ALL ON FUNCTION cartera.fn_registrar_pago_cuotas(character varying, integer, integer, bigint, character varying, bigint, date, integer, smallint, integer, character varying, character varying, integer, character varying, numeric, numeric, character varying, uuid, jsonb) FROM anon';
+    EXECUTE 'REVOKE ALL ON FUNCTION cartera.fn_registrar_pago_cuotas(character varying, integer, integer, bigint, character varying, bigint, date, integer, smallint, integer, character varying, character varying, integer, character varying, numeric, numeric, character varying, uuid, timestamp with time zone) FROM anon';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-    EXECUTE 'REVOKE ALL ON FUNCTION cartera.fn_registrar_pago_cuotas(character varying, integer, integer, bigint, character varying, bigint, date, integer, smallint, integer, character varying, character varying, integer, character varying, numeric, numeric, character varying, uuid, jsonb) FROM authenticated';
+    EXECUTE 'REVOKE ALL ON FUNCTION cartera.fn_registrar_pago_cuotas(character varying, integer, integer, bigint, character varying, bigint, date, integer, smallint, integer, character varying, character varying, integer, character varying, numeric, numeric, character varying, uuid, timestamp with time zone) FROM authenticated';
   END IF;
 END
 $roles$;

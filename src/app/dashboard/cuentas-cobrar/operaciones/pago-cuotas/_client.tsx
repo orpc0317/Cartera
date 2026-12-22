@@ -558,11 +558,7 @@ export function PagoCuotasClient({
         tasa_cambio: tasaCambio ?? 1,
         monto: montoNum,
         cliente_nombre: elegida.cliente_nombre,
-        cuotas: planPago.cuotas.map((c) => ({
-          tipo_cuota: c.tipo_cuota,
-          cuota: c.cuota,
-          modifico_fecha: c.modifico_fecha,
-        })),
+        modifico_fecha: elegida.modifico_fecha,
       })
       if (result.error) {
         toast.error(result.error)

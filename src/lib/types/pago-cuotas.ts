@@ -17,6 +17,9 @@ export type PromesaBusqueda = {
   manzana:        string
   lote:           string
   moneda:         string   // moneda con la que se creo la promesa
+  // Sello del encabezado. La pantalla lo toma al elegir la promesa y lo
+  // manda al guardar. No se muestra.
+  modifico_fecha: string
 }
 
 // ─── Cuotas pendientes (Plan de Pago filtrado a estado <> 2) ───────────────
@@ -35,10 +38,6 @@ export type CuotaPendiente = {
   otros:       CuotaOtroSaldo[]
   saldo_mora:  number   // mora - mora_pagado
   saldo_total: number   // saldo_cuota + suma(otros) + saldo_mora
-  // Control de concurrencia optimista (t_plan_pago.modifico_fecha) — se carga
-  // de forma invisible junto con la cuota y viaja con el pago al grabar el
-  // recibo; nunca se muestra en la UI.
-  modifico_fecha: string
 }
 
 export type PlanPagoPendiente = {
@@ -69,12 +68,6 @@ export type RegistrarPagoCuotasPayload = {
   tasa_cambio:        number
   monto:              number
   cliente_nombre:     string
-  // Set completo de cuotas pendientes que la pantalla tenia cargadas al
-  // momento de grabar — usado para la validacion de concurrencia optimista
-  // (modifico_fecha) de TODO el Plan de Pagos, no solo de las cuotas afectadas.
-  cuotas: Array<{
-    tipo_cuota:     number
-    cuota:          number
-    modifico_fecha: string
-  }>
+  // t_promesa.modifico_fecha leido al elegir la promesa.
+  modifico_fecha:     string
 }
