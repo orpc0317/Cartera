@@ -1083,6 +1083,10 @@ declare
   v_efecto smallint;
   v_plazo_restante integer := 0;
   v_cuota_plan numeric := 0;
+  v_abonos integer := 0;
+  v_cap_fila numeric := 0;
+  v_int_fila numeric := 0;
+  v_pag_fila numeric := 0;
 begin
   v_efecto := coalesce(p_efecto, 1);
   if v_efecto not in (1, 2) then
@@ -1176,14 +1180,18 @@ begin
         v_f_cuota := v_row.fecha;
         v_cap_pagado := round(coalesce(v_row.capital_pagado, 0), 2);
         v_int_pagado := round(coalesce(v_row.interes_pagado, 0), 2);
+        v_cap_fila := round(coalesce(v_row.capital, 0), 2);
+        v_int_fila := round(coalesce(v_row.interes, 0), 2);
+        v_pag_fila := v_cap_pagado;
+      end if;
+      -- Una cuota reconstruida con capital ya pagado guarda ese capital
+      -- dentro de capital. La cuota vigente sale de una fila sin capital pagado.
+      if v_cuota_plan <= 0
+         and round(coalesce(v_row.capital_pagado, 0), 2) = 0 then
         v_cuota_plan := round(coalesce(v_row.capital, 0) + coalesce(v_row.interes, 0), 2);
       end if;
     end if;
   end loop;
-
-  if v_cuota_plan > 0 then
-    v_cuota := v_cuota_plan;
-  end if;
 
   select coalesce(jsonb_agg(jsonb_build_object(
            'secuencia', s.secuencia,
@@ -1249,6 +1257,28 @@ begin
     );
 
   v_saldo := round(v_capital_base - v_pagado, 2);
+  if v_cuota_plan <= 0 and v_no_cuota > 0 then
+    if v_pag_fila <= 0 then
+      v_cuota_plan := round(v_cap_fila + v_int_fila, 2);
+    else
+      select count(*)
+        into v_abonos
+      from cartera.t_plan_pago
+      where cuenta = p_cuenta
+        and empresa = p_empresa
+        and proyecto = p_proyecto
+        and promesa = p_promesa
+        and tipo_cuota = 3;
+      if coalesce(v_abonos, 0) > 1 then
+        v_cuota_plan := round((v_cap_fila - v_pag_fila) + v_int_fila, 2);
+      else
+        v_cuota_plan := round(v_cap_fila + v_int_fila, 2);
+      end if;
+    end if;
+  end if;
+  if v_efecto <> 2 and v_cuota_plan > 0 then
+    v_cuota := v_cuota_plan;
+  end if;
   if v_efecto = 2 and v_saldo > 0 then
     if v_plazo_restante < 1 then
       v_plazo_restante := 1;
@@ -1289,13 +1319,19 @@ begin
         v_interes := v_int_pagado;
       end if;
       v_capital_cuota := round(v_cuota - v_interes_calc, 2);
-      if v_capital_cuota <= 0 or v_capital_cuota > v_saldo then
+      if v_efecto = 2 then
+        -- Conserva el plazo aunque la cuota redondeada no alcance a bajar capital.
+        if v_vueltas >= v_plazo_restante or v_capital_cuota > v_saldo then
+          v_capital_nuevo := v_saldo;
+        elsif v_capital_cuota <= 0 then
+          v_capital_nuevo := 0;
+        else
+          v_capital_nuevo := v_capital_cuota;
+        end if;
+      elsif v_capital_cuota <= 0 or v_capital_cuota > v_saldo then
         v_capital_nuevo := v_saldo;
       else
         v_capital_nuevo := v_capital_cuota;
-      end if;
-      if v_efecto = 2 and v_plazo_restante > 0 and v_vueltas >= v_plazo_restante then
-        v_capital_nuevo := v_saldo;
       end if;
       v_capital := round(v_capital_nuevo + v_cap_pagado, 2);
       v_saldo := round(v_saldo - v_capital_nuevo, 2);
