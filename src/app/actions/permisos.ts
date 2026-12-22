@@ -76,6 +76,13 @@ const COMPLETO: PermisosDetalle = {
   anular: true,
 }
 
+function faltaColumnaAnular(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  const mensaje = error.message ?? ''
+  if (!mensaje.includes('anular')) return false
+  return error.code === '42703' || error.code === 'PGRST204'
+}
+
 /**
  * Sesión, membresía de la cuenta y pares empresa/proyecto.
  * es_admin = 1 concede la cuenta completa. Sin fila, o si la columna
@@ -187,6 +194,8 @@ export async function getPermisosDetalle(indice: string): Promise<PermisosDetall
     }
   }
 
+  if (!faltaColumnaAnular(conAnular.error)) return DENEGADO
+
   const { data, error } = await admin
     .schema('cartera')
     .from('t_menu_usuario')
@@ -233,7 +242,7 @@ export async function requirePermiso(
     .eq('indice', indice)
     .maybeSingle()
 
-  if (error && operacion === 'anular') {
+  if (faltaColumnaAnular(error) && operacion === 'anular') {
     return requirePermiso(indice, 'eliminar')
   }
 
