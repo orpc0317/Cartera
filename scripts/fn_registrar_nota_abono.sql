@@ -4,7 +4,8 @@
 -- y scripts/fn_registrar_abono_capital.sql.
 --
 -- Graba el recibo en t_recibo_caja con serie NA, sin forma de pago y sin
--- transaccion bancaria. El comentario queda en observaciones.
+-- transaccion bancaria. El correlativo de la serie NA es siempre automatico.
+-- El comentario queda en observaciones.
 -- El plan lo rearma fn_armar_estado_cuenta en la misma transaccion.
 -- El historial del recibo queda en esta funcion. Si algo falla, no queda nada.
 --
@@ -75,6 +76,20 @@ WHERE NOT EXISTS (
     AND s.serie = 'NA'
 );
 
+-- La serie NA no admite correlativo manual. Si ya existia, queda automatica.
+UPDATE cartera.t_serie_recibo
+SET recibo_automatico = 1,
+    correlativo = 0,
+    activo = 1,
+    predeterminado = 0
+WHERE upper(btrim(serie)) = 'NA'
+  AND (
+    coalesce(recibo_automatico, 0) <> 1
+    OR coalesce(correlativo, 0) <> 0
+    OR coalesce(activo, 0) <> 1
+    OR coalesce(predeterminado, 0) <> 0
+  );
+
 CREATE OR REPLACE FUNCTION cartera.fn_asegurar_serie_na(
   p_cuenta character varying,
   p_empresa integer,
@@ -109,6 +124,7 @@ begin
   )
   on conflict (cuenta, empresa, proyecto, serie) do update
     set recibo_automatico = 1,
+        correlativo = 0,
         activo = 1,
         predeterminado = 0;
 end;
@@ -171,6 +187,7 @@ declare
   v_usuario_nombre text;
   v_comentario character varying;
   v_serie character varying := 'NA';
+  v_automatico smallint;
 begin
   if p_cuenta is null or btrim(p_cuenta) = '' then
     raise exception 'Sesión no válida.';
@@ -242,13 +259,18 @@ begin
 
   perform cartera.fn_asegurar_serie_na(p_cuenta, p_empresa, p_proyecto, p_usuario);
 
-  perform 1
+  select recibo_automatico
+    into v_automatico
   from cartera.t_serie_recibo
   where cuenta = p_cuenta
     and empresa = p_empresa
     and proyecto = p_proyecto
     and serie = v_serie
   for update;
+
+  if coalesce(v_automatico, 0) <> 1 then
+    raise exception 'La serie NA siempre usa correlativo automatico.';
+  end if;
 
   insert into cartera.t_recibo_caja (
     cuenta, empresa, proyecto, serie, fecha, cliente, fase, manzana, lote,
@@ -373,6 +395,7 @@ declare
   v_efecto smallint;
   v_comentario character varying;
   v_serie character varying := 'NA';
+  v_automatico smallint;
 begin
   v_efecto := coalesce(p_abono_capital, 1);
   if v_efecto not in (1, 2) then
@@ -499,13 +522,18 @@ begin
 
   perform cartera.fn_asegurar_serie_na(p_cuenta, p_empresa, p_proyecto, p_usuario);
 
-  perform 1
+  select recibo_automatico
+    into v_automatico
   from cartera.t_serie_recibo
   where cuenta = p_cuenta
     and empresa = p_empresa
     and proyecto = p_proyecto
     and serie = v_serie
   for update;
+
+  if coalesce(v_automatico, 0) <> 1 then
+    raise exception 'La serie NA siempre usa correlativo automatico.';
+  end if;
 
   insert into cartera.t_recibo_caja (
     cuenta, empresa, proyecto, serie, fecha, cliente, fase, manzana, lote,
