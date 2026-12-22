@@ -1030,7 +1030,7 @@ export function AbonoCapitalClient({
                       </div>
                     </div>
                     {saldos && (
-                      <div className="grid grid-cols-2 gap-2 px-1 lg:grid-cols-4">
+                      <div className="grid grid-cols-2 gap-2 px-1 lg:grid-cols-5">
                         <ViewField label="Al Dia" value={alDia ? 'Si' : 'No'} />
                         <ViewField label="Minimo Abono" value={fmt(minimoAbono)} />
                         <ViewField label="Interes Pendiente" value={fmt(saldos.interes_pendiente)} />
