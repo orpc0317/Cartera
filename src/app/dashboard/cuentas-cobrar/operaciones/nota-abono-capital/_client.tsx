@@ -811,7 +811,7 @@ export function NotaAbonoCapitalClient({
                         <MensajeCampo id="pc-moneda" campo={campoInvalido} />
                       </div>
                       <div className="grid gap-1">
-                        <Label htmlFor="pc-monto" className={labelCls} style={labelStyle}>Monto Abono <RequiredMark /></Label>
+                        <Label htmlFor="pc-monto" className={labelCls} style={labelStyle}>Monto Abonar <RequiredMark /></Label>
                         <Input
                           variant="l-border"
                           id="pc-monto"
@@ -904,7 +904,7 @@ export function NotaAbonoCapitalClient({
                     </SegmentCard>
                     <div className="flex flex-wrap justify-end gap-6 px-1">
                       <div className="text-right">
-                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Monto Abono</span>
+                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Monto Abonar</span>
                         <span className="font-mono text-sm font-semibold">{form.moneda} {fmt(montoNum)}</span>
                       </div>
                       {form.moneda !== monedaBase && (
