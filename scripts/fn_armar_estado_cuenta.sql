@@ -1368,7 +1368,9 @@ begin
     -- La fila cerrada por una renegociacion queda con el monto ya cobrado,
     -- y una cuota pagada antes conserva el valor anterior. La cuota anterior
     -- solo sirve si no fue cerrada asi y, cuando ya hubo renegociacion,
-    -- un recibo posterior a esa version cobro capital en esa cuota.
+    -- un recibo con fecha de esa version o posterior cobro capital en esa cuota.
+    -- El armado aplica la renegociacion antes de los recibos de esa fecha.
+    -- La secuencia del recibo es la hora en que se grabo, no el orden del plan.
     select max(pp.apartir_de)
       into v_reneg_apartir
     from cartera.t_promesa_parametros pp
@@ -1415,7 +1417,7 @@ begin
              and d.cuota = v_fila_cuota
              and d.fecha_cuota = v_fila_fecha
              and round(coalesce(d.capital, 0), 2) > 0
-             and r.secuencia > v_reneg_apartir
+             and r.fecha >= (v_reneg_apartir at time zone 'UTC')::date
          )
        )
        and (
