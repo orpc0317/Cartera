@@ -839,6 +839,32 @@ export function AbonoCapitalClient({
                   </div>
                   <div className="flex min-h-0 flex-1 items-stretch gap-4">
                   <div className="flex w-[22rem] shrink-0 flex-col gap-2 overflow-y-auto pr-1">
+                    <SegmentCard label="EFECTO ABONO">
+                      <div className="col-span-2 grid gap-2">
+                        <button
+                          type="button"
+                          id="pc-efecto-cuotas"
+                          className={selBtnCls(form.abonoCapital !== 2)}
+                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, abonoCapital: 1 })) }}
+                        >
+                          Reducir Numero Cuotas
+                        </button>
+                        <button
+                          type="button"
+                          id="pc-efecto-valor"
+                          className={selBtnCls(form.abonoCapital === 2)}
+                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, abonoCapital: 2 })) }}
+                        >
+                          Reducir Valor Cuota
+                        </button>
+                        <p className="text-xs text-muted-foreground">
+                          {form.abonoCapital === 2
+                            ? 'Se mantiene el plazo y el valor de la cuota sera menor.'
+                            : 'Se mantiene el valor de la cuota y se reduce el numero de cuotas.'}
+                        </p>
+                      </div>
+                    </SegmentCard>
+
                     <SegmentCard label="RECIBO CAJA" icon={Receipt}>
                       <div className="grid gap-1">
                         <Label htmlFor="pc-serie" className={labelCls} style={labelStyle}>Serie <RequiredMark /></Label>
@@ -992,32 +1018,6 @@ export function AbonoCapitalClient({
                           </div>
                         </>
                       )}
-                    </SegmentCard>
-
-                    <SegmentCard label="EFECTO ABONO">
-                      <div className="col-span-2 grid gap-2">
-                        <button
-                          type="button"
-                          id="pc-efecto-cuotas"
-                          className={selBtnCls(form.abonoCapital !== 2)}
-                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, abonoCapital: 1 })) }}
-                        >
-                          Reducir Numero Cuotas
-                        </button>
-                        <button
-                          type="button"
-                          id="pc-efecto-valor"
-                          className={selBtnCls(form.abonoCapital === 2)}
-                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, abonoCapital: 2 })) }}
-                        >
-                          Reducir Valor Cuota
-                        </button>
-                        <p className="text-xs text-muted-foreground">
-                          {form.abonoCapital === 2
-                            ? 'Se mantiene el plazo y el valor de la cuota sera menor.'
-                            : 'Se mantiene el valor de la cuota y se reduce el numero de cuotas.'}
-                        </p>
-                      </div>
                     </SegmentCard>
 
                     <SegmentCard label="OTROS">
