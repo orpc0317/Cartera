@@ -27,6 +27,7 @@ export const PERMISOS = {
   TDO_CAT:   'TDO.CAT',
   GFA_CAT:   'GFA.CAT',
   PAG_CUO:   'PAG.CUO',
+  ABO_CAP:   'ABO.CAP',
   PAG_MAN:   'PAG.MAN',
 } as const
 

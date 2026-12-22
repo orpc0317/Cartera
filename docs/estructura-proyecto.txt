@@ -93,6 +93,7 @@ src/
         operaciones/
           pagos/
           pago-cuotas/
+          abono-capital/
       generales/
         tipos-documento/
         gface/

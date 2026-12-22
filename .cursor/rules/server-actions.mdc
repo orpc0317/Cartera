@@ -403,6 +403,12 @@ La función que ya reparte el pago pasa a llamarse `fn_registrar_pago_cuotas_bas
 
 ---
 
+## Abono a capital — historial
+
+`registrarAbonoCapital` no ejecuta `.insert()` sobre `t_audit_log` ni relee `t_recibo_caja`. Llama `cartera.fn_registrar_abono_capital`. El script es `scripts/fn_registrar_abono_capital.sql`. Hay que correr antes `scripts/fn_armar_estado_cuenta.sql`. El recibo queda con `abono_capital = 1`. El historial del recibo queda en esa función. La acción no llama `writeAudit`.
+
+---
+
 ## Optimistic concurrency control (modifico_fecha)
 
 Every UPDATE guards against concurrent edits using `modifico_fecha` as a version token.

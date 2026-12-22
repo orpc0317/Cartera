@@ -28,6 +28,7 @@ const PANTALLAS: { ruta: string; titulo: string | RegExp }[] = [
   { ruta: '/dashboard/cuentas-cobrar/series-facturas', titulo: 'Serie Facturas' },
   { ruta: '/dashboard/cuentas-cobrar/tipos-ingresos', titulo: 'Tipos Ingresos' },
   { ruta: '/dashboard/cuentas-cobrar/operaciones/pago-cuotas', titulo: 'Pago Cuotas' },
+  { ruta: '/dashboard/cuentas-cobrar/operaciones/abono-capital', titulo: 'Abono Capital' },
   { ruta: '/dashboard/cuentas-cobrar/operaciones/pagos', titulo: 'Mantenimiento Pagos' },
   { ruta: '/dashboard/generales/tipos-documento', titulo: 'Tipos Documento' },
   { ruta: '/dashboard/generales/gface', titulo: 'GFACE' },

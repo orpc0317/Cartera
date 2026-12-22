@@ -108,7 +108,7 @@ type PlanPagoCsvMeta = {
 }
 
 function exportPlanPagoCsv(
-  enganche: Row[], financiamiento: Row[], otrosColumnas: PlanOtroColumna[],
+  enganche: Row[], financiamiento: Row[], abono: Row[], otrosColumnas: PlanOtroColumna[],
   meta: PlanPagoCsvMeta,
 ) {
   const identity = [
@@ -147,6 +147,7 @@ function exportPlanPagoCsv(
     headers.join(','),
     ...rowsToCsv('Enganche', enganche),
     ...rowsToCsv('Financiamiento', financiamiento),
+    ...rowsToCsv('Abono Capital', abono),
   ]
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
@@ -197,12 +198,17 @@ export function PlanPagoDialog({
     () => cuotas.filter((c) => c.tipo_cuota === 2).map((c) => buildRow(c, otros, otrosColumnas)),
     [cuotas, otros, otrosColumnas],
   )
+  const abonoRows = useMemo(
+    () => cuotas.filter((c) => c.tipo_cuota === 3).map((c) => buildRow(c, otros, otrosColumnas)),
+    [cuotas, otros, otrosColumnas],
+  )
 
   const totalEnganche       = useMemo(() => sumRows(engancheRows, otrosColumnas), [engancheRows, otrosColumnas])
   const totalFinanciamiento = useMemo(() => sumRows(financiamientoRows, otrosColumnas), [financiamientoRows, otrosColumnas])
+  const totalAbono          = useMemo(() => sumRows(abonoRows, otrosColumnas), [abonoRows, otrosColumnas])
   const totalGeneral        = useMemo(
-    () => sumRows([...engancheRows, ...financiamientoRows], otrosColumnas),
-    [engancheRows, financiamientoRows, otrosColumnas],
+    () => sumRows([...engancheRows, ...financiamientoRows, ...abonoRows], otrosColumnas),
+    [engancheRows, financiamientoRows, abonoRows, otrosColumnas],
   )
 
   const moraEsFijo = (promesa.fijo_mora ?? 0) > 0
@@ -233,6 +239,7 @@ export function PlanPagoDialog({
         otrosEtiquetas: otrosColumnas.map((c) => c.etiqueta),
         engancheRows,
         financiamientoRows,
+        abonoRows,
       })
     } catch {
       toast.error('No se pudo generar el PDF.')
@@ -397,6 +404,18 @@ export function PlanPagoDialog({
                     <TableRow><TableCell colSpan={colSpanTotal} className="text-center text-muted-foreground py-4">Sin cuotas de financiamiento</TableCell></TableRow>
                   ) : financiamientoRows.map(renderRow)}
                   {renderTotalRow('Total Financiamiento', totalFinanciamiento, 'bg-muted/20 hover:bg-muted/20')}
+
+                  {abonoRows.length > 0 && (
+                    <>
+                      <TableRow className="bg-fuchsia-50/50 dark:bg-fuchsia-950/20 hover:bg-fuchsia-50/50">
+                        <TableCell colSpan={colSpanTotal} className="font-semibold text-fuchsia-700 dark:text-fuchsia-400 text-xs uppercase tracking-wider">
+                          Abono Capital
+                        </TableCell>
+                      </TableRow>
+                      {abonoRows.map(renderRow)}
+                      {renderTotalRow('Total Abono Capital', totalAbono, 'bg-muted/20 hover:bg-muted/20')}
+                    </>
+                  )}
                 </TableBody>
                 <TableFooter>
                   {renderTotalRow('TOTALES', totalGeneral)}
@@ -412,7 +431,7 @@ export function PlanPagoDialog({
               variant="ghost" size="sm"
               className={CLASE_BOTON_MODAL}
               disabled={loading || cuotas.length === 0}
-              onClick={() => exportPlanPagoCsv(engancheRows, financiamientoRows, otrosColumnas, {
+              onClick={() => exportPlanPagoCsv(engancheRows, financiamientoRows, abonoRows, otrosColumnas, {
                 empresa: promesa.empresa,
                 empresaNombre: empresaNombre ?? '',
                 proyecto: promesa.proyecto,

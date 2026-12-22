@@ -35,6 +35,7 @@ alwaysApply: false
 | Transacciones Bancarias | `fuchsia-100 / fuchsia-600` |
 | Tipos Documento   | `slate-100 / slate-600`       |
 | Pago Cuotas       | `red-100 / red-600`          |
+| Abono Capital     | `cyan-100 / cyan-700`        |
 | Mantenimiento Pagos | `stone-100 / stone-600`     |
 | Promesas          | `zinc-100 / zinc-600`         |
 | Renegociaciones   | `sky-100 / sky-700`           |
@@ -91,6 +92,7 @@ When adding a new entity, pick a tone from the bucket of its parent module group
 | Transacciones Bancarias | `ScrollText` |
 | Tipos Documento   | `IdCard`         |
 | Pago Cuotas       | `HandCoins`      |
+| Abono Capital     | `Coins`          |
 | Mantenimiento Pagos | `ReceiptText`  |
 | GFACE             | `ShieldCheck`    |
 | Serie Facturas    | `FileSpreadsheet` |
