@@ -855,7 +855,7 @@ export function NotaAbonoClient({
                               ))}
                               <TableHead className="text-right">Mora</TableHead>
                               <TableHead className="text-right">Saldo</TableHead>
-                              <TableHead className="sticky right-0 bg-popover text-right">Pagar</TableHead>
+                              <TableHead className="sticky right-0 bg-popover text-right">Abonar</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -907,7 +907,7 @@ export function NotaAbonoClient({
                     </p>
                     <div className="flex flex-wrap justify-end gap-6 px-1">
                       <div className="text-right">
-                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Monto Pagar</span>
+                        <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Monto Abonar</span>
                         <span className="font-mono text-sm font-semibold">{form.moneda} {fmt(montoNum)}</span>
                       </div>
                       {form.moneda !== monedaBase && (
