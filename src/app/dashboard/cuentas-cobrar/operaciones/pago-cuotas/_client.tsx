@@ -1094,7 +1094,7 @@ export function PagoCuotasClient({
               onSave={() => void handleSave()}
               pending={saving}
               pendingLabel="Guardando..."
-              saveLabel="Guardar Recibo"
+              saveLabel="Guardar"
               className={CLASE_BOTON_MODAL}
               siguienteDeshabilitado={(activeTab === 'promesa' && !promesaMarcada()) || cargandoPlan}
               leading={
