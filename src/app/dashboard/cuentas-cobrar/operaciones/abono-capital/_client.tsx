@@ -1013,21 +1013,6 @@ export function AbonoCapitalClient({
                         <SaldoTabla saldos={saldos} moneda={monedaBase || elegida.moneda} />
                       )}
                     </SegmentCard>
-                    {saldos && (
-                      <div className="grid grid-cols-2 gap-2 px-1 lg:grid-cols-4">
-                        <ViewField label="Al Dia" value={alDia ? 'Si' : 'No'} />
-                        <ViewField label="Minimo Abono" value={fmt(minimoAbono)} />
-                        <ViewField label="Saldo Capital" value={fmt(saldoCapital)} />
-                        <ViewField label="Interes Pendiente" value={fmt(saldos.interes_pendiente)} />
-                        <ViewField label="Mora Pendiente" value={fmt(saldos.mora_pendiente)} />
-                        <ViewField label="Otros Pendiente" value={fmt(saldos.otros_pendiente)} />
-                      </div>
-                    )}
-                    <p className="px-1 text-xs text-muted-foreground">
-                      {alDia
-                        ? 'El abono se aplica al capital. El plan de pagos se recalcula a partir de esta fecha.'
-                        : 'La promesa debe estar al dia. Todas las cuotas con fecha menor o igual a la del abono tienen que estar pagadas.'}
-                    </p>
                     <div className="flex flex-wrap justify-end gap-6 px-1">
                       <div className="text-right">
                         <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">Monto Abono</span>
@@ -1044,6 +1029,15 @@ export function AbonoCapitalClient({
                         <span className="font-mono text-sm font-semibold text-cyan-700">{monedaBase} {fmt(saldoCapital)}</span>
                       </div>
                     </div>
+                    {saldos && (
+                      <div className="grid grid-cols-2 gap-2 px-1 lg:grid-cols-4">
+                        <ViewField label="Al Dia" value={alDia ? 'Si' : 'No'} />
+                        <ViewField label="Minimo Abono" value={fmt(minimoAbono)} />
+                        <ViewField label="Interes Pendiente" value={fmt(saldos.interes_pendiente)} />
+                        <ViewField label="Mora Pendiente" value={fmt(saldos.mora_pendiente)} />
+                        <ViewField label="Otros Pendiente" value={fmt(saldos.otros_pendiente)} />
+                      </div>
+                    )}
                   </div>
                   </div>
                 </div>
