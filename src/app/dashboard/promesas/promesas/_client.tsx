@@ -963,50 +963,66 @@ export function PromesasClient({
     if (!viewTarget) {
       // -- Validaciones de negocio (solo al crear) ---------------------------
       if (!form.cliente) {
-        rechazar('cliente', 'El cliente es obligatorio.')
+        rechazar('cliente', 'Se debe seleccionar un registro.')
+        return
+      }
+      if (!form.fase) {
+        rechazar('fase', 'Se debe seleccionar un registro.')
+        return
+      }
+      if (!form.manzana) {
+        rechazar('manzana', 'Se debe seleccionar un registro.')
+        return
+      }
+      if (!form.lote) {
+        rechazar('lote', 'Se debe seleccionar un registro.')
         return
       }
       if (form.subsidio < 0) {
-        rechazar('subsidio', 'El subsidio debe ser mayor o igual a cero.')
+        rechazar('subsidio', 'Valor debe ser mayor o igual a 0.00.')
         return
       }
       if (form.subsidio > (form.valor_lote || 0)) {
-        rechazar('subsidio', 'El subsidio no puede ser mayor al Valor Original del lote.')
+        rechazar('subsidio', 'Valor excede el maximo.')
         return
       }
       if (form.arras < 0) {
-        rechazar('arras', 'Las arras deben ser mayor o igual a cero.')
+        rechazar('arras', 'Valor debe ser mayor o igual a 0.00.')
         return
       }
       if (form.arras > (form.valor_lote || 0)) {
-        rechazar('arras', 'Las arras no pueden ser mayor al Valor Original del lote.')
+        rechazar('arras', 'Valor excede el maximo.')
         return
       }
 
       const disponibleEnganche = (form.valor_lote || 0) - (form.subsidio || 0)
 
       if (form.monto_enganche < 0) {
-        rechazar('monto_enganche', 'El monto de enganche debe ser mayor o igual a cero.')
+        rechazar('monto_enganche', 'Valor debe ser mayor o igual a 0.00.')
         return
       }
       if (form.monto_enganche > disponibleEnganche) {
-        rechazar('monto_enganche', 'El monto de enganche no puede ser mayor a Valor Original menos Subsidio.')
+        rechazar('monto_enganche', 'Valor excede el maximo.')
+        return
+      }
+      if ((form.monto_enganche || 0) + montoFinancCalc <= 0) {
+        rechazar('monto_enganche', 'Valor debe ser mayor a 0.00.')
         return
       }
       if (form.monto_enganche > 0 && form.plazo_enganche <= 0) {
-        rechazar('plazo_enganche', 'El plazo de enganche debe ser mayor a cero cuando el monto de enganche es mayor a cero.')
+        rechazar('plazo_enganche', 'Valor debe ser mayor a 0.')
         return
       }
       if (form.interes_anual < 0) {
-        rechazar('interes_anual', 'El interes anual debe ser mayor o igual a cero.')
+        rechazar('interes_anual', 'Valor debe ser mayor o igual a 0.00.')
         return
       }
       if (montoFinancCalc > 0 && !form.fecha_financiamiento) {
-        rechazar('fecha_financiamiento', 'La fecha de 1era cuota es obligatoria cuando el monto de financiamiento es mayor a cero.')
+        rechazar('fecha_financiamiento', 'Campo no puede ser blanco.')
         return
       }
       if (montoFinancCalc > 0 && form.plazo_financiamiento <= 0) {
-        rechazar('plazo_financiamiento', 'El plazo de financiamiento debe ser mayor a cero cuando el monto de financiamiento es mayor a cero.')
+        rechazar('plazo_financiamiento', 'Valor debe ser mayor a 0.')
         return
       }
     }
@@ -1479,9 +1495,9 @@ export function PromesasClient({
                   <SegmentCard label="LOTE">
                   <div className="col-span-2 grid grid-cols-4 gap-2">
                     <div className="col-span-2 grid gap-1">
-                      <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Fase</Label>
+                      <Label htmlFor="fase" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Fase <RequiredMark /></Label>
                       <Select value={String(form.fase)} onValueChange={(v) => f('fase', Number(v))}>
-                        <SelectTrigger variant="l-border" className="w-full">
+                        <SelectTrigger variant="l-border" id="fase" aria-invalid={campoInvalido?.id === 'fase' || undefined} className="w-full">
                           <SelectValue placeholder="Selecciona fase">
                             {(v: string) => v && v !== '0' ? (faseMap.get(`${form.empresa}-${form.proyecto}-${Number(v)}`) ?? v) : null}
                           </SelectValue>
@@ -1490,11 +1506,12 @@ export function PromesasClient({
                           {fasesFiltradas.map((fa) => <SelectItem key={fa.codigo} value={String(fa.codigo)}>{fa.nombre}</SelectItem>)}
                         </SelectContent>
                       </Select>
+                      <MensajeCampo id="fase" campo={campoInvalido} />
                     </div>
                     <div className="grid gap-1"> {/* Manzana â€” 1/4 */}
-                      <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Manzana</Label>
+                      <Label htmlFor="manzana" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Manzana <RequiredMark /></Label>
                       <Select value={form.manzana} onValueChange={(v) => f('manzana', v)}>
-                        <SelectTrigger variant="l-border" className="w-full">
+                        <SelectTrigger variant="l-border" id="manzana" aria-invalid={campoInvalido?.id === 'manzana' || undefined} className="w-full">
                           <SelectValue placeholder="Selecciona manzana">
                             {(v: string) => v || null}
                           </SelectValue>
@@ -1503,11 +1520,12 @@ export function PromesasClient({
                           {manzanasFiltradas.map((m) => <SelectItem key={m.codigo} value={m.codigo}>{m.codigo}</SelectItem>)}
                         </SelectContent>
                       </Select>
+                      <MensajeCampo id="manzana" campo={campoInvalido} />
                     </div>
                     <div className="grid gap-1">
-                      <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Lote</Label>
+                      <Label htmlFor="lote" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Lote <RequiredMark /></Label>
                       <Select value={form.lote} onValueChange={(v) => f('lote', v)}>
-                        <SelectTrigger variant="l-border" className="w-full">
+                        <SelectTrigger variant="l-border" id="lote" aria-invalid={campoInvalido?.id === 'lote' || undefined} className="w-full">
                           <SelectValue placeholder="Selecciona lote">
                             {(v: string) => v || null}
                           </SelectValue>
@@ -1516,6 +1534,7 @@ export function PromesasClient({
                           {lotesFiltrados.map((l) => <SelectItem key={l.codigo} value={l.codigo}>{l.codigo}</SelectItem>)}
                         </SelectContent>
                       </Select>
+                      <MensajeCampo id="lote" campo={campoInvalido} />
                     </div>
                   </div>
                   <LockedField label="Extension"       value={loteActivoForm ? `${loteActivoForm.extension} ${medidaForm}`.trim() : ''} />
@@ -1551,7 +1570,7 @@ export function PromesasClient({
                     <SegmentCard label="ENGANCHE">
                     <div className="col-span-2 grid grid-cols-2 gap-2">
                       <div className="grid gap-1">
-                        <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Monto</Label>
+                        <Label htmlFor="monto_enganche" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Monto</Label>
                         <Input variant="l-border"
                           id="monto_enganche"
                           aria-invalid={campoInvalido?.id === 'monto_enganche' || undefined}
@@ -1563,7 +1582,7 @@ export function PromesasClient({
                         <MensajeCampo id="monto_enganche" campo={campoInvalido} />
                       </div>
                       <div className="grid gap-1">
-                        <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Plazo</Label>
+                        <Label htmlFor="plazo_enganche" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Plazo {form.monto_enganche > 0 && <RequiredMark />}</Label>
                         <Input variant="l-border"
                           id="plazo_enganche"
                           aria-invalid={campoInvalido?.id === 'plazo_enganche' || undefined}
@@ -1642,7 +1661,7 @@ export function PromesasClient({
                     <div className="col-span-2 grid grid-cols-2 gap-2">
                       <LockedField label="Monto Financiamiento" value={montoFinancCalc ? `${form.moneda} ${fmtNum(montoFinancCalc)}` : ''} />
                       <div className="grid gap-1">
-                        <Label className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Plazo</Label>
+                        <Label htmlFor="plazo_financiamiento" className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Plazo {montoFinancCalc > 0 && <RequiredMark />}</Label>
                         <Input variant="l-border"
                           id="plazo_financiamiento"
                           aria-invalid={campoInvalido?.id === 'plazo_financiamiento' || undefined}
