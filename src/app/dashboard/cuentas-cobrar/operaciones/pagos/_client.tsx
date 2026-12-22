@@ -56,6 +56,7 @@ import type {
 } from '@/lib/types/proyectos'
 import { ViewField } from '@/components/ui/view-field'
 import { FONDO_MODAL, FRANJA_BLANCA, CLASE_PESTANA_MODAL, CLASE_BOTON_MODAL, CLASE_BOTON_PELIGRO, FOCO_LINEA } from '@/lib/modal-look'
+import { SERIE_NOTA_ABONO, esSerieNotaAbono } from '@/lib/serie-nota-abono'
 
 // ─── Catálogos hardcoded ────────────────────────────────────────────────────
 
@@ -107,11 +108,18 @@ function fmtDate(d: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`
 }
 
-function tipoTransaccion(r: ReciboCaja): 'Reserva' | 'Abono Capital' | 'Pago Cuotas' | 'Otros' {
+function tipoTransaccion(r: ReciboCaja): 'Reserva' | 'Abono Capital' | 'Pago Cuotas' | 'Nota Abono' | 'Nota Abono Capital' | 'Otros' {
   if (r.reserva > 0) return 'Reserva'
+  if (esSerieNotaAbono(r.serie) && (r.abono_capital === 1 || r.abono_capital === 2)) return 'Nota Abono Capital'
+  if (esSerieNotaAbono(r.serie)) return 'Nota Abono'
   if (r.abono_capital === 1 || r.abono_capital === 2) return 'Abono Capital'
   if (r.promesa > 0) return 'Pago Cuotas'
   return 'Otros'
+}
+
+function formaPagoLabel(r: ReciboCaja): string {
+  if (esSerieNotaAbono(r.serie)) return ''
+  return FORMAS_PAGO[r.forma_pago] ?? String(r.forma_pago)
 }
 
 function formatCsvCell(value: unknown): string {
@@ -408,10 +416,13 @@ export function PagosClient({
     () => cuentasBancarias.filter((c) => c.empresa === filtroEmpresa && c.proyecto === filtroProyectoCodigo),
     [cuentasBancarias, filtroEmpresa, filtroProyectoCodigo],
   )
-  const seriesRecibosDelFiltro = useMemo(
-    () => seriesRecibos.filter((s) => s.empresa === filtroEmpresa && s.proyecto === filtroProyectoCodigo),
-    [seriesRecibos, filtroEmpresa, filtroProyectoCodigo],
-  )
+  const seriesRecibosDelFiltro = useMemo(() => {
+    const delProyecto = seriesRecibos.filter((s) => s.empresa === filtroEmpresa && s.proyecto === filtroProyectoCodigo)
+    if (filtroEmpresa && filtroProyectoCodigo && !delProyecto.some((s) => esSerieNotaAbono(s.serie))) {
+      return [...delProyecto, { serie: SERIE_NOTA_ABONO } as SerieRecibo]
+    }
+    return delProyecto
+  }, [seriesRecibos, filtroEmpresa, filtroProyectoCodigo])
 
   function cuentaBancariaLabel(cb: CuentaBancaria): string {
     const banco = bancoMap.get(`${cb.empresa}-${cb.proyecto}-${cb.banco}`) ?? `#${cb.banco}`
@@ -602,7 +613,7 @@ export function PagosClient({
     if (col === '__proyecto')   return vals.has(proyectoNombre(r))
     if (col === '__cliente')    return vals.has(clienteNombre(r))
     if (col === '__tipo')       return vals.has(tipoTransaccion(r))
-    if (col === '__forma_pago') return vals.has(FORMAS_PAGO[r.forma_pago] ?? String(r.forma_pago))
+    if (col === '__forma_pago') return vals.has(formaPagoLabel(r))
     if (col === '__cobrador')   return vals.has(cobradorNombre(r))
     if (col === '__estado')     return vals.has(ESTADOS_RECIBO[r.estado]?.label ?? String(r.estado))
     return vals.has(String(r[col as keyof ReciboCaja] ?? ''))
@@ -619,7 +630,7 @@ export function PagosClient({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const uniqueClientes   = useMemo(() => [...new Set(data.map((r) => clienteNombre(r)))].sort(), [data, clienteMap])
   const uniqueTipos      = useMemo(() => [...new Set(data.map((r) => tipoTransaccion(r)))].sort(), [data])
-  const uniqueFormasPago = useMemo(() => [...new Set(data.map((r) => FORMAS_PAGO[r.forma_pago] ?? String(r.forma_pago)))].sort(), [data])
+  const uniqueFormasPago = useMemo(() => [...new Set(data.map((r) => formaPagoLabel(r)))].sort(), [data])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const uniqueCobradores = useMemo(() => [...new Set(data.map((r) => cobradorNombre(r)).filter(Boolean))].sort(), [data, cobradorMap])
   const uniqueEstados    = useMemo(() => [...new Set(data.map((r) => ESTADOS_RECIBO[r.estado]?.label ?? String(r.estado)))].sort(), [data])
@@ -740,7 +751,7 @@ export function PagosClient({
         case '__proyecto':    return proyectoNombre(r)
         case '__cliente':     return clienteNombre(r)
         case '__tipo':        return tipoTransaccion(r)
-        case '__forma_pago':  return FORMAS_PAGO[r.forma_pago] ?? r.forma_pago
+        case '__forma_pago':  return formaPagoLabel(r)
         case '__cobrador':    return cobradorNombre(r)
         case '__estado':      return ESTADOS_RECIBO[r.estado]?.label ?? r.estado
         default:              return r[key as keyof ReciboCaja]
@@ -1050,7 +1061,7 @@ export function PagosClient({
                       case '__tipo':
                         return <TableCell key={col.key}><Badge variant="secondary" className="font-normal">{tipoTransaccion(row)}</Badge></TableCell>
                       case '__forma_pago':
-                        return <TableCell key={col.key} className="text-muted-foreground">{FORMAS_PAGO[row.forma_pago] ?? row.forma_pago}</TableCell>
+                        return <TableCell key={col.key} className="text-muted-foreground">{formaPagoLabel(row)}</TableCell>
                       case 'moneda': {
                         const flag = CURRENCY_FLAG_MAP.get(row.moneda)
                         return (
@@ -1196,31 +1207,44 @@ export function PagosClient({
 
                     {/* Columna derecha: FORMA PAGO + DEPOSITO + FACTURA */}
                     <div className="flex-1 grid grid-cols-2 gap-3">
-                      <SectionDivider label="FORMA PAGO" />
-                      <ViewField label="Forma Pago" value={FORMAS_PAGO[viewTarget.forma_pago] ?? String(viewTarget.forma_pago)} />
-                      <ViewField label="Banco" value={bancoNombre(viewTarget)} />
-                      <ViewField label="Numero Cuenta" value={viewTarget.numero_cuenta} />
-                      <ViewField label="No. Documento" value={viewTarget.numero_documento} />
-                      <div className="col-span-2"><ViewField label="Cobrador" value={cobradorNombre(viewTarget)} /></div>
-
-                      <SectionDivider label="DEPOSITO" />
-                      {isPendingExtra ? (
-                        <div className="col-span-2 py-2 text-xs text-muted-foreground flex items-center gap-2">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando informacion del deposito...
-                        </div>
-                      ) : extra?.deposito ? (
+                      {esSerieNotaAbono(viewTarget.serie) ? (
                         <>
-                          <ViewField label="Cuenta Bancaria" value={cuentaDepositoDisplay(viewTarget)} />
-                          <ViewField label="Tipo" value={TIPOS_TRANSACCION_BANCARIA[extra.deposito.tipo_transaccion] ?? String(extra.deposito.tipo_transaccion)} />
-                          <ViewField label="Fecha" value={fmtDate(extra.deposito.fecha)} />
-                          <ViewField label="No. Documento" value={extra.deposito.numero_documento} />
-                          <ViewField label="Valor" value={fmt(extra.deposito.valor)} />
-                          <ViewField label="No. Transaccion" value={extra.deposito.numero_transaccion} />
+                          <SectionDivider label="NOTA ABONO" />
+                          <div className="col-span-2"><ViewField label="Cobrador" value={cobradorNombre(viewTarget)} /></div>
+                          <div className="col-span-2"><ViewField label="Comentario" value={viewTarget.observaciones} /></div>
+                          <div className="col-span-2 py-2 text-xs text-muted-foreground">
+                            La nota de abono no afecta bancos.
+                          </div>
                         </>
                       ) : (
-                        <div className="col-span-2 py-2 text-xs text-muted-foreground">
-                          Pendiente de deposito.
-                        </div>
+                        <>
+                          <SectionDivider label="FORMA PAGO" />
+                          <ViewField label="Forma Pago" value={FORMAS_PAGO[viewTarget.forma_pago] ?? String(viewTarget.forma_pago)} />
+                          <ViewField label="Banco" value={bancoNombre(viewTarget)} />
+                          <ViewField label="Numero Cuenta" value={viewTarget.numero_cuenta} />
+                          <ViewField label="No. Documento" value={viewTarget.numero_documento} />
+                          <div className="col-span-2"><ViewField label="Cobrador" value={cobradorNombre(viewTarget)} /></div>
+
+                          <SectionDivider label="DEPOSITO" />
+                          {isPendingExtra ? (
+                            <div className="col-span-2 py-2 text-xs text-muted-foreground flex items-center gap-2">
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando informacion del deposito...
+                            </div>
+                          ) : extra?.deposito ? (
+                            <>
+                              <ViewField label="Cuenta Bancaria" value={cuentaDepositoDisplay(viewTarget)} />
+                              <ViewField label="Tipo" value={TIPOS_TRANSACCION_BANCARIA[extra.deposito.tipo_transaccion] ?? String(extra.deposito.tipo_transaccion)} />
+                              <ViewField label="Fecha" value={fmtDate(extra.deposito.fecha)} />
+                              <ViewField label="No. Documento" value={extra.deposito.numero_documento} />
+                              <ViewField label="Valor" value={fmt(extra.deposito.valor)} />
+                              <ViewField label="No. Transaccion" value={extra.deposito.numero_transaccion} />
+                            </>
+                          ) : (
+                            <div className="col-span-2 py-2 text-xs text-muted-foreground">
+                              Pendiente de deposito.
+                            </div>
+                          )}
+                        </>
                       )}
 
                       <SectionDivider label="FACTURA" />

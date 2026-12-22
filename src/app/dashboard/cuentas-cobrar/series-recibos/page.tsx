@@ -3,6 +3,7 @@ import { getEmpresasUsuario } from '@/app/actions/empresas'
 import { getProyectosUsuario } from '@/app/actions/proyectos'
 import { getPermisosDetalle } from '@/app/actions/permisos'
 import { PERMISOS, PERMISOS_CERRADOS } from '@/lib/permisos'
+import { esSerieNotaAbono } from '@/lib/serie-nota-abono'
 import { createClient } from '@/lib/supabase/server'
 import { SeriesRecibosClient } from './_client'
 
@@ -20,7 +21,7 @@ export default async function SeriesRecibosPage() {
 
   return (
     <SeriesRecibosClient
-      initialData={data}
+      initialData={data.filter((s) => !esSerieNotaAbono(s.serie))}
       empresas={empresas}
       proyectos={proyectos}
       seriesFactura={seriesFactura}

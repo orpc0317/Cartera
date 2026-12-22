@@ -9,6 +9,7 @@ import type { NombresVer } from '@/lib/registro-ver'
 import { filaConNombres } from '@/lib/leer-nombres'
 import { requirePermiso, getCuentaActiva, leerAcceso, exigirProyecto } from '@/app/actions/permisos'
 import { PERMISOS } from '@/lib/permisos'
+import { esSerieNotaAbono } from '@/lib/serie-nota-abono'
 import { restringirProyecto } from '@/lib/acceso-proyecto'
 
 async function getAuditUser() {
@@ -98,6 +99,7 @@ export async function createSerieRecibo(form: SerieReciboForm): Promise<{ error?
   if (alcance) return alcance
   const auditUser = await getAuditUser()
   const serie = toDbString(form.serie)
+  if (esSerieNotaAbono(serie)) return { error: 'La serie NA es exclusiva de Notas Abono.' }
   const admin = createAdminClient()
   const { data, error } = await admin.schema('cartera').rpc('fn_agregar_serie_recibo', {
     p_cuenta: cuenta,
@@ -136,6 +138,7 @@ export async function updateSerieRecibo(
   if (!lastModified) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
+  if (esSerieNotaAbono(serie)) return { error: 'La serie NA es exclusiva de Notas Abono.' }
   const auditUser = await getAuditUser()
   const admin = createAdminClient()
   const { data, error } = await admin.schema('cartera').rpc('fn_actualizar_serie_recibo', {
@@ -174,6 +177,7 @@ export async function deleteSerieRecibo(
   const alcance = await exigirProyecto(empresa, proyecto)
   if (alcance) return alcance
 
+  if (esSerieNotaAbono(serie)) return { error: 'La serie NA es exclusiva de Notas Abono.' }
   const motivo = comentario.trim()
   if (!motivo) return { error: 'El comentario es obligatorio.' }
   if (motivo.length > 255) return { error: 'El comentario no puede tener mas de 255 caracteres.' }

@@ -94,6 +94,8 @@ src/
           pagos/
           pago-cuotas/
           abono-capital/
+          nota-abono/
+          nota-abono-capital/
       generales/
         tipos-documento/
         gface/

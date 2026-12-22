@@ -6,6 +6,7 @@ import { clienteDatos } from '@/lib/supabase/datos'
 import { requirePermiso, leerAcceso } from '@/app/actions/permisos'
 import { puedeProyecto } from '@/lib/acceso-proyecto'
 import { PERMISOS } from '@/lib/permisos'
+import { esSerieNotaAbono } from '@/lib/serie-nota-abono'
 import type { ReciboDetalleItem, DepositarPagosServerPayload } from '@/lib/types/depositar-pagos'
 
 // ─── Lectura ───────────────────────────────────────────────────────────────
@@ -39,6 +40,9 @@ export async function getReciboParaDeposito(
 
   if (error) return { error: error.message }
   if (!recibo) return { error: 'Recibo no encontrado.' }
+  if (esSerieNotaAbono(recibo.serie as string)) {
+    return { error: 'Las notas de abono no se depositan.' }
+  }
 
   if (recibo.forma_pago === 3 || recibo.forma_pago === 4)
     return { error: 'Este recibo no requiere deposito (forma de pago: Deposito/Transferencia).' }
@@ -171,6 +175,9 @@ export async function depositarPagos(
 
   if (payload.recibos.length === 0)
     return { error: 'Debe agregar al menos un recibo al deposito.' }
+  if (payload.recibos.some((recibo) => esSerieNotaAbono(recibo.serie))) {
+    return { error: 'Las notas de abono no se depositan.' }
+  }
   if (!payload.fecha)
     return { error: 'La fecha del deposito es requerida.' }
   if (!payload.numero_documento?.trim())

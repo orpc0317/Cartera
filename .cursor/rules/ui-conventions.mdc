@@ -36,6 +36,8 @@ alwaysApply: false
 | Tipos Documento   | `slate-100 / slate-600`       |
 | Pago Cuotas       | `red-100 / red-600`          |
 | Abono Capital     | `cyan-100 / cyan-700`        |
+| Nota Abono        | `violet-100 / violet-700`    |
+| Nota Abono Capital | `lime-100 / lime-700`       |
 | Mantenimiento Pagos | `stone-100 / stone-600`     |
 | Promesas          | `zinc-100 / zinc-600`         |
 | Renegociaciones   | `sky-100 / sky-700`           |
@@ -93,6 +95,8 @@ When adding a new entity, pick a tone from the bucket of its parent module group
 | Tipos Documento   | `IdCard`         |
 | Pago Cuotas       | `HandCoins`      |
 | Abono Capital     | `Coins`          |
+| Nota Abono        | `NotebookPen`    |
+| Nota Abono Capital | `Percent`       |
 | Mantenimiento Pagos | `ReceiptText`  |
 | GFACE             | `ShieldCheck`    |
 | Serie Facturas    | `FileSpreadsheet` |

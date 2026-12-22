@@ -79,6 +79,9 @@ begin
   if p_serie is null or btrim(p_serie) = '' then
     raise exception 'Selecciona la serie de recibo.';
   end if;
+  if upper(btrim(p_serie)) = 'NA' then
+    raise exception 'La serie NA es exclusiva de Notas Abono.';
+  end if;
   if p_fecha is null then
     raise exception 'La fecha es requerida.';
   end if;

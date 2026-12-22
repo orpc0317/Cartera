@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { clienteDatos } from '@/lib/supabase/datos'
 import { getCuentaActiva, requirePermiso, exigirProyecto } from '@/app/actions/permisos'
 import { PERMISOS } from '@/lib/permisos'
+import { esSerieNotaAbono } from '@/lib/serie-nota-abono'
 import { getPlanPago } from '@/app/actions/plan-pago'
 import type {
   PromesaBusqueda, PlanPagoPendiente, CuotaPendiente, RegistrarPagoCuotasPayload,
@@ -159,6 +160,7 @@ export async function registrarPagoCuotas(
   if (!payload.empresa || !payload.proyecto || !payload.promesa)
     return { error: 'Selecciona una promesa valida.' }
   if (!payload.serie) return { error: 'Selecciona la serie de recibo.' }
+  if (esSerieNotaAbono(payload.serie)) return { error: 'La serie NA es exclusiva de Notas Abono.' }
   if (!payload.fecha) return { error: 'La fecha es requerida.' }
   if (!payload.cobrador) return { error: 'Selecciona el cobrador.' }
   if (!payload.forma_pago) return { error: 'Selecciona la forma de pago.' }

@@ -29,6 +29,7 @@ import { useCampoInvalido } from '@/lib/campo-invalido'
 import { FormWizard, useWizardNav, WizardAltaActions, type WizardStep } from '@/components/ui/form-wizard'
 import { LIST_BLOCK, LIST_SHELL } from '@/lib/list-table'
 import { CLASE_BOTON_MODAL, FONDO_MODAL, FRANJA_BLANCA } from '@/lib/modal-look'
+import { esSerieNotaAbono } from '@/lib/serie-nota-abono'
 import type {
   Empresa, Proyecto, Fase, Banco, CuentaBancaria, Cobrador, SerieRecibo, ProyectoMoneda,
 } from '@/lib/types/proyectos'
@@ -288,7 +289,7 @@ export function AbonoCapitalClient({
   const proyectosFiltrados = useMemo(() => proyectos.filter((p) => p.empresa === form.empresa), [proyectos, form.empresa])
 
   const seriesDisponibles = useMemo(
-    () => elegida ? seriesRecibo.filter((s) => s.activo === 1 && s.empresa === elegida.empresa && s.proyecto === elegida.proyecto) : [],
+    () => elegida ? seriesRecibo.filter((s) => s.activo === 1 && s.empresa === elegida.empresa && s.proyecto === elegida.proyecto && !esSerieNotaAbono(s.serie)) : [],
     [seriesRecibo, elegida],
   )
   const serieSeleccionada = useMemo(() => seriesDisponibles.find((s) => s.serie === form.serie) ?? null, [seriesDisponibles, form.serie])
@@ -372,7 +373,7 @@ export function AbonoCapitalClient({
   }
 
   function prefillPago(promesa: PromesaBusqueda) {
-    const seriesDisp = seriesRecibo.filter((s) => s.activo === 1 && s.empresa === promesa.empresa && s.proyecto === promesa.proyecto)
+    const seriesDisp = seriesRecibo.filter((s) => s.activo === 1 && s.empresa === promesa.empresa && s.proyecto === promesa.proyecto && !esSerieNotaAbono(s.serie))
     const defSerie = seriesDisp.find((s) => s.predeterminado === 1) ?? seriesDisp[0]
     const monBase = proyectoMonedas.find((m) => m.activo === 1 && m.empresa === promesa.empresa && m.proyecto === promesa.proyecto && m.predeterminado === 1)?.moneda ?? promesa.moneda
     const cobradorPrimero = cobradores.find((c) => c.activo === 1 && c.empresa === promesa.empresa && c.proyecto === promesa.proyecto)?.codigo ?? 0
