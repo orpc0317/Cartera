@@ -1269,6 +1269,7 @@ export function ReservasClient({
   function pasoReserva() {
     const lote = loteSeleccionado
     const medida = medidaLote(form.fase)
+    const flagPrecio = lote ? CURRENCY_FLAG_MAP.get(lote.moneda) : undefined
     return (
       <div className="flex items-start gap-6">
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
@@ -1284,7 +1285,17 @@ export function ReservasClient({
               <ViewField label="Manzana" value={form.manzana} />
               <ViewField label="Lote" value={form.lote} />
             </div>
-            <ViewField label="Precio Venta" value={lote ? `${lote.moneda} ${fmt(lote.valor)}` : ''} />
+            <div className="grid gap-1">
+              <span className="font-semibold tracking-wider leading-none text-muted-foreground" style={{ fontSize: 'var(--ui-viewfield-label)' }}>Precio Venta</span>
+              <div className="flex items-center rounded-none bg-transparent border-0 border-b border-primary/50 px-2 gap-1.5" style={{ height: 'var(--ui-field-height)' }}>
+                {lote ? (
+                  <>
+                    {flagPrecio && <img src={`https://flagcdn.com/w20/${flagPrecio}.png`} width={20} height={14} alt={lote.moneda} className="rounded-[2px] shrink-0" />}
+                    <span className="font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{`${lote.moneda} ${fmt(lote.valor)}`}</span>
+                  </>
+                ) : null}
+              </div>
+            </div>
             <ViewField label="Extension" value={lote ? `${fmt(lote.extension)}${medida ? ` ${medida}` : ''}` : ''} />
             <div className="col-span-2 grid grid-cols-3 gap-2">
               <ViewField label="Finca" value={lote?.finca ?? ''} />
