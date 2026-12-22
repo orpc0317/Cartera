@@ -1295,7 +1295,7 @@ begin
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 2, v_no_cuota,
       v_cap_pagado, v_cap_pagado, v_int_pagado, v_int_pagado, 0, 0,
-      0, 2, 0, now()
+      0, 3, 0, now()
     );
   end if;
 
@@ -1442,6 +1442,30 @@ begin
       end if;
     end if;
   end loop;
+
+  update cartera.t_plan_pago p
+  set estado = 2,
+      modifico_fecha = now()
+  where p.cuenta = p_cuenta
+    and p.empresa = p_empresa
+    and p.proyecto = p_proyecto
+    and p.promesa = p_promesa
+    and p.tipo_cuota = 2
+    and p.estado <> 2
+    and round(p.capital_pagado, 2) >= round(p.capital, 2)
+    and round(p.interes_pagado, 2) >= round(p.interes, 2)
+    and round(p.mora_pagado, 2) >= round(p.mora, 2)
+    and not exists (
+      select 1
+      from cartera.t_plan_otros o
+      where o.cuenta = p.cuenta
+        and o.empresa = p.empresa
+        and o.proyecto = p.proyecto
+        and o.promesa = p.promesa
+        and o.tipo_cuota = p.tipo_cuota
+        and o.cuota = p.cuota
+        and round(o.monto_pagado, 2) < round(o.monto, 2)
+    );
 end;
 $function$;
 
