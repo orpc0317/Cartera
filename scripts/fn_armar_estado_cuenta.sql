@@ -1025,8 +1025,9 @@ end;
 $function$;
 
 -- Reconstruye el financiamiento después de un abono a capital.
--- Conserva las cuotas ya pagadas, incluida la tipo 3, y rearma el saldo
--- con la misma cuota nivelada vigente en la fecha del abono.
+-- Conserva el enganche y las cuotas de financiamiento con capital, interés
+-- y mora cubiertos, incluida la tipo 3, y rearma el saldo con la misma
+-- cuota nivelada vigente en la fecha del abono.
 DROP FUNCTION IF EXISTS cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint);
 
 CREATE OR REPLACE FUNCTION cartera.fn_plan_pago_reconstruir_abono(
@@ -1050,7 +1051,6 @@ declare
   v_fecha date;
   v_fecha_promesa date;
   v_dia integer;
-  v_parcial boolean := false;
   v_pagado numeric := 0;
   v_no_cuota integer := 0;
   v_f_cuota date;
@@ -1064,6 +1064,8 @@ declare
   v_vueltas integer := 0;
   v_forma smallint;
   v_capital_nuevo numeric;
+  v_interes_calc numeric;
+  v_capital_cuota numeric;
   v_mora_pagado numeric := 0;
   v_otros_pagados jsonb := '[]'::jsonb;
   v_item jsonb;
@@ -1072,6 +1074,7 @@ declare
   v_toma numeric;
   v_tipo_abierto smallint;
   v_cuota_abierta integer;
+  v_fecha_destino date;
 begin
   select valor_lote, subsidio, fecha, monto_enganche,
          interes_anual, monto_financiamiento, plazo_financiamiento, fecha_financiamiento,
@@ -1133,14 +1136,13 @@ begin
   end if;
   v_dia := extract(day from v_fecha)::integer;
 
-  v_parcial := false;
   v_pagado := 0;
   v_no_cuota := 0;
   v_cap_pagado := 0;
   v_int_pagado := 0;
 
   for v_row in
-    select fecha, tipo_cuota, cuota, capital, capital_pagado, interes, interes_pagado, mora_pagado, estado
+    select fecha, tipo_cuota, cuota, capital, capital_pagado, interes, interes_pagado, mora, mora_pagado
     from cartera.t_plan_pago
     where cuenta = p_cuenta
       and empresa = p_empresa
@@ -1149,18 +1151,18 @@ begin
     order by fecha, tipo_cuota, cuota
   loop
     v_pagado := round(v_pagado + coalesce(v_row.capital_pagado, 0), 2);
-    if v_row.estado <> 2 then
+    if v_row.tipo_cuota = 2
+       and (
+         round(coalesce(v_row.capital_pagado, 0), 2) < round(coalesce(v_row.capital, 0), 2)
+         or round(coalesce(v_row.interes_pagado, 0), 2) < round(coalesce(v_row.interes, 0), 2)
+         or round(coalesce(v_row.mora_pagado, 0), 2) < round(coalesce(v_row.mora, 0), 2)
+       ) then
       v_mora_pagado := round(v_mora_pagado + coalesce(v_row.mora_pagado, 0), 2);
       if v_no_cuota = 0 then
         v_no_cuota := v_row.cuota;
         v_f_cuota := v_row.fecha;
         v_cap_pagado := round(coalesce(v_row.capital_pagado, 0), 2);
         v_int_pagado := round(coalesce(v_row.interes_pagado, 0), 2);
-        if round(coalesce(v_row.capital, 0), 2) <> v_cap_pagado
-           or round(coalesce(v_row.interes, 0), 2) <> v_int_pagado
-           or round(coalesce(v_row.mora_pagado, 0), 2) > 0 then
-          v_parcial := true;
-        end if;
       end if;
     end if;
   end loop;
@@ -1184,23 +1186,22 @@ begin
       and o.empresa = p_empresa
       and o.proyecto = p_proyecto
       and o.promesa = p_promesa
-      and p.estado <> 2
+      and p.tipo_cuota = 2
+      and (
+        round(coalesce(p.capital_pagado, 0), 2) < round(coalesce(p.capital, 0), 2)
+        or round(coalesce(p.interes_pagado, 0), 2) < round(coalesce(p.interes, 0), 2)
+        or round(coalesce(p.mora_pagado, 0), 2) < round(coalesce(p.mora, 0), 2)
+      )
       and o.monto_pagado > 0
     group by o.secuencia
   ) s;
-
-  if exists (
-    select 1
-    from jsonb_array_elements(v_otros_pagados)
-  ) then
-    v_parcial := true;
-  end if;
 
   delete from cartera.t_plan_otros
   where cuenta = p_cuenta
     and empresa = p_empresa
     and proyecto = p_proyecto
     and promesa = p_promesa
+    and tipo_cuota = 2
     and exists (
       select 1
       from cartera.t_plan_pago p
@@ -1210,7 +1211,11 @@ begin
         and p.promesa = t_plan_otros.promesa
         and p.tipo_cuota = t_plan_otros.tipo_cuota
         and p.cuota = t_plan_otros.cuota
-        and p.estado <> 2
+        and (
+          round(coalesce(p.capital_pagado, 0), 2) < round(coalesce(p.capital, 0), 2)
+          or round(coalesce(p.interes_pagado, 0), 2) < round(coalesce(p.interes, 0), 2)
+          or round(coalesce(p.mora_pagado, 0), 2) < round(coalesce(p.mora, 0), 2)
+        )
     );
 
   delete from cartera.t_plan_pago
@@ -1218,18 +1223,29 @@ begin
     and empresa = p_empresa
     and proyecto = p_proyecto
     and promesa = p_promesa
-    and estado <> 2;
+    and tipo_cuota = 2
+    and (
+      round(coalesce(capital_pagado, 0), 2) < round(coalesce(capital, 0), 2)
+      or round(coalesce(interes_pagado, 0), 2) < round(coalesce(interes, 0), 2)
+      or round(coalesce(mora_pagado, 0), 2) < round(coalesce(mora, 0), 2)
+    );
 
   v_saldo := round(v_capital_base - v_pagado, 2);
   if v_no_cuota > 0 then
-    if not v_parcial then
-      v_no_cuota := v_no_cuota + 1;
-      v_fecha := cartera.fn_plan_pago_sumar_mes(v_f_cuota, v_dia);
-    else
-      v_fecha := v_f_cuota;
-    end if;
+    v_fecha := v_f_cuota;
   else
-    v_no_cuota := 1;
+    select coalesce(max(cuota), 0) + 1, max(fecha)
+      into v_no_cuota, v_f_cuota
+    from cartera.t_plan_pago
+    where cuenta = p_cuenta
+      and empresa = p_empresa
+      and proyecto = p_proyecto
+      and promesa = p_promesa
+      and tipo_cuota = 2;
+
+    if v_f_cuota is not null then
+      v_fecha := cartera.fn_plan_pago_sumar_mes(v_f_cuota, v_dia);
+    end if;
   end if;
 
   if v_saldo > 0 then
@@ -1238,21 +1254,16 @@ begin
       if v_vueltas > 600 then
         raise exception 'No se pudo reconstruir el plan despues del abono a capital.';
       end if;
-      v_interes := case when v_tasa > 0 then round(v_saldo * v_tasa / 1200, 2) else 0 end;
-      if v_int_pagado > 0 and v_interes < v_int_pagado then
+      v_interes_calc := case when v_tasa > 0 then round(v_saldo * v_tasa / 1200, 2) else 0 end;
+      v_interes := v_interes_calc;
+      if v_int_pagado > v_interes then
         v_interes := v_int_pagado;
       end if;
-      if round(v_cuota - v_interes, 2) <= v_saldo then
-        v_capital := round(v_cuota - v_interes, 2);
+      v_capital_cuota := round(v_cuota - v_interes_calc, 2);
+      if v_capital_cuota <= 0 or v_capital_cuota > v_saldo then
+        v_capital_nuevo := v_saldo;
       else
-        v_capital := v_saldo;
-      end if;
-      v_capital_nuevo := v_capital;
-      if v_capital_nuevo < 0 then
-        v_capital_nuevo := 0;
-      end if;
-      if v_capital_nuevo <= 0 then
-        raise exception 'No se pudo reconstruir el plan despues del abono a capital.';
+        v_capital_nuevo := v_capital_cuota;
       end if;
       v_capital := round(v_capital_nuevo + v_cap_pagado, 2);
       v_saldo := round(v_saldo - v_capital_nuevo, 2);
@@ -1272,7 +1283,11 @@ begin
       v_no_cuota := v_no_cuota + 1;
       v_fecha := cartera.fn_plan_pago_sumar_mes(v_fecha, v_dia);
     end loop;
-  elsif round(v_cap_pagado + v_int_pagado, 2) > 0 then
+  elsif round(v_cap_pagado + v_int_pagado + v_mora_pagado, 2) > 0
+     or exists (
+       select 1
+       from jsonb_array_elements(v_otros_pagados)
+     ) then
     insert into cartera.t_plan_pago (
       cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
       capital, capital_pagado, interes, interes_pagado, mora, mora_pagado,
@@ -1296,9 +1311,23 @@ begin
       and empresa = p_empresa
       and proyecto = p_proyecto
       and promesa = p_promesa
+      and tipo_cuota = 2
       and estado <> 2
-    order by fecha, tipo_cuota, cuota
+    order by fecha, cuota
     limit 1;
+
+    if not found then
+      select tipo_cuota, cuota
+        into v_tipo_abierto, v_cuota_abierta
+      from cartera.t_plan_pago
+      where cuenta = p_cuenta
+        and empresa = p_empresa
+        and proyecto = p_proyecto
+        and promesa = p_promesa
+        and tipo_cuota = 2
+      order by fecha desc, cuota desc
+      limit 1;
+    end if;
 
     if found then
       update cartera.t_plan_pago
@@ -1336,6 +1365,7 @@ begin
         and o.proyecto = p_proyecto
         and o.promesa = p_promesa
         and o.secuencia = v_secuencia
+        and p.tipo_cuota = 2
         and p.estado <> 2
       order by p.fecha, p.cuota
     loop
@@ -1362,6 +1392,55 @@ begin
         v_resta := round(v_resta - v_toma, 2);
       end if;
     end loop;
+
+    if v_resta > 0 then
+      select cuota, fecha
+        into v_cuota_abierta, v_fecha_destino
+      from cartera.t_plan_pago
+      where cuenta = p_cuenta
+        and empresa = p_empresa
+        and proyecto = p_proyecto
+        and promesa = p_promesa
+        and tipo_cuota = 2
+        and estado <> 2
+      order by fecha desc, cuota desc
+      limit 1;
+
+      if not found then
+        select cuota, fecha
+          into v_cuota_abierta, v_fecha_destino
+        from cartera.t_plan_pago
+        where cuenta = p_cuenta
+          and empresa = p_empresa
+          and proyecto = p_proyecto
+          and promesa = p_promesa
+          and tipo_cuota = 2
+        order by fecha desc, cuota desc
+        limit 1;
+      end if;
+
+      if found then
+        update cartera.t_plan_otros
+        set monto = round(greatest(monto, monto_pagado + v_resta), 2),
+            monto_pagado = round(monto_pagado + v_resta, 2)
+        where cuenta = p_cuenta
+          and empresa = p_empresa
+          and proyecto = p_proyecto
+          and promesa = p_promesa
+          and tipo_cuota = 2
+          and cuota = v_cuota_abierta
+          and secuencia = v_secuencia;
+
+        if not found then
+          insert into cartera.t_plan_otros (
+            cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota, secuencia, monto, monto_pagado
+          ) values (
+            p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha_destino, 2, v_cuota_abierta,
+            v_secuencia, v_resta, v_resta
+          );
+        end if;
+      end if;
+    end if;
   end loop;
 end;
 $function$;
