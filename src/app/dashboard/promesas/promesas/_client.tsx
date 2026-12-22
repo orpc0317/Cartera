@@ -963,66 +963,66 @@ export function PromesasClient({
     if (!viewTarget) {
       // -- Validaciones de negocio (solo al crear) ---------------------------
       if (!form.cliente) {
-        rechazar('cliente', 'El cliente es obligatorio.')
+        rechazar('cliente', 'Se debe seleccionar un registro.')
         return
       }
       if (!form.fase) {
-        rechazar('fase', 'La fase es requerida.')
+        rechazar('fase', 'Se debe seleccionar un registro.')
         return
       }
       if (!form.manzana) {
-        rechazar('manzana', 'La manzana es requerida.')
+        rechazar('manzana', 'Se debe seleccionar un registro.')
         return
       }
       if (!form.lote) {
-        rechazar('lote', 'El lote es requerido.')
+        rechazar('lote', 'Se debe seleccionar un registro.')
         return
       }
       if (form.subsidio < 0) {
-        rechazar('subsidio', 'El subsidio debe ser mayor o igual a cero.')
+        rechazar('subsidio', 'Valor debe ser mayor o igual a 0.00.')
         return
       }
       if (form.subsidio > (form.valor_lote || 0)) {
-        rechazar('subsidio', 'El subsidio no puede ser mayor al Valor Original del lote.')
+        rechazar('subsidio', 'Valor excede el maximo.')
         return
       }
       if (form.arras < 0) {
-        rechazar('arras', 'Las arras deben ser mayor o igual a cero.')
+        rechazar('arras', 'Valor debe ser mayor o igual a 0.00.')
         return
       }
       if (form.arras > (form.valor_lote || 0)) {
-        rechazar('arras', 'Las arras no pueden ser mayor al Valor Original del lote.')
+        rechazar('arras', 'Valor excede el maximo.')
         return
       }
 
       const disponibleEnganche = (form.valor_lote || 0) - (form.subsidio || 0)
 
       if (form.monto_enganche < 0) {
-        rechazar('monto_enganche', 'El monto de enganche debe ser mayor o igual a cero.')
+        rechazar('monto_enganche', 'Valor debe ser mayor o igual a 0.00.')
         return
       }
       if (form.monto_enganche > disponibleEnganche) {
-        rechazar('monto_enganche', 'El monto de enganche no puede ser mayor a Valor Original menos Subsidio.')
+        rechazar('monto_enganche', 'Valor excede el maximo.')
         return
       }
       if ((form.monto_enganche || 0) + montoFinancCalc <= 0) {
-        rechazar('monto_enganche', 'El monto de enganche o el monto de financiamiento debe ser mayor a cero.')
+        rechazar('monto_enganche', 'Valor debe ser mayor a 0.00.')
         return
       }
       if (form.monto_enganche > 0 && form.plazo_enganche <= 0) {
-        rechazar('plazo_enganche', 'El plazo de enganche debe ser mayor a cero cuando el monto de enganche es mayor a cero.')
+        rechazar('plazo_enganche', 'Valor debe ser mayor a 0.')
         return
       }
       if (form.interes_anual < 0) {
-        rechazar('interes_anual', 'El interes anual debe ser mayor o igual a cero.')
+        rechazar('interes_anual', 'Valor debe ser mayor o igual a 0.00.')
         return
       }
       if (montoFinancCalc > 0 && !form.fecha_financiamiento) {
-        rechazar('fecha_financiamiento', 'La fecha de 1era cuota es obligatoria cuando el monto de financiamiento es mayor a cero.')
+        rechazar('fecha_financiamiento', 'Campo no puede ser blanco.')
         return
       }
       if (montoFinancCalc > 0 && form.plazo_financiamiento <= 0) {
-        rechazar('plazo_financiamiento', 'El plazo de financiamiento debe ser mayor a cero cuando el monto de financiamiento es mayor a cero.')
+        rechazar('plazo_financiamiento', 'Valor debe ser mayor a 0.')
         return
       }
     }
