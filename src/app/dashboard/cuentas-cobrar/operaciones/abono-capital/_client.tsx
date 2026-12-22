@@ -48,6 +48,11 @@ const FORMAS_PAGO: Record<number, string> = {
   4: 'Transferencia',
 }
 
+const EFECTOS_ABONO: Record<number, string> = {
+  1: 'Reducir Numero Cuotas',
+  2: 'Reducir Valor Cuota',
+}
+
 const CURRENCY_FLAG_MAP = new Map<string, string>([
   ['ARS', 'ar'], ['BOB', 'bo'], ['BRL', 'br'], ['CAD', 'ca'],
   ['CLP', 'cl'], ['COP', 'co'], ['CRC', 'cr'], ['CUP', 'cu'],
@@ -179,6 +184,7 @@ type FormState = {
   numDocumento: string
   moneda: string
   monto: string
+  abonoCapital: number
 }
 
 const EMPTY_FORM: FormState = {
@@ -195,6 +201,7 @@ const EMPTY_FORM: FormState = {
   numDocumento: '',
   moneda: '',
   monto: '',
+  abonoCapital: 1,
 }
 
 type Props = {
@@ -384,6 +391,7 @@ export function AbonoCapitalClient({
       numDocumento: '',
       moneda: monBase,
       monto: '',
+      abonoCapital: 1,
     }))
   }
 
@@ -554,6 +562,7 @@ export function AbonoCapitalClient({
     if (saldos.capital.pendiente <= 0) { rechazar('pc-monto', 'La promesa no tiene saldo de capital.', 'abono'); return }
     if (minimoAbono > 0 && montoBase < minimoAbono) { rechazar('pc-monto', 'El monto es menor al minimo de abono a capital.', 'abono'); return }
     if (montoBase > saldos.capital.pendiente) { rechazar('pc-monto', 'El monto no puede ser mayor al saldo total de capital.', 'abono'); return }
+    if (form.abonoCapital !== 1 && form.abonoCapital !== 2) { rechazar('pc-efecto', 'Selecciona si el abono reduce el numero de cuotas o el valor de la cuota.', 'abono'); return }
 
     savingRef.current = true
     setSaving(true)
@@ -576,6 +585,7 @@ export function AbonoCapitalClient({
         monto: montoNum,
         cliente_nombre: elegida.cliente_nombre,
         modifico_fecha: elegida.modifico_fecha,
+        abono_capital: form.abonoCapital === 2 ? 2 : 1,
       })
       if (result.error) {
         toast.error(result.error)
@@ -872,8 +882,8 @@ export function AbonoCapitalClient({
                                 if (!v) return null
                                 const flag = CURRENCY_FLAG_MAP.get(v)
                                 return (
-                                  <span className="flex items-center gap-1.5">
-                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={v} className="rounded-[2px] shrink-0" />}
+                                  <span className="flex items-center gap-1.5 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={v} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                     {v}
                                   </span>
                                 )
@@ -885,8 +895,8 @@ export function AbonoCapitalClient({
                               const flag = CURRENCY_FLAG_MAP.get(m.moneda)
                               return (
                                 <SelectItem key={m.moneda} value={m.moneda}>
-                                  <span className="flex items-center gap-1.5">
-                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={m.moneda} className="rounded-[2px]" />}
+                                  <span className="flex items-center gap-1.5 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={m.moneda} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                     {m.moneda}
                                   </span>
                                 </SelectItem>
@@ -911,6 +921,30 @@ export function AbonoCapitalClient({
                           className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         />
                         <MensajeCampo id="pc-monto" campo={campoInvalido} />
+                      </div>
+                      <div className="col-span-2 grid gap-1">
+                        <Label htmlFor="pc-efecto" className={labelCls} style={labelStyle}>Efecto Abono <RequiredMark /></Label>
+                        <Select
+                          value={String(form.abonoCapital)}
+                          onValueChange={(v) => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, abonoCapital: Number(v) === 2 ? 2 : 1 })) }}
+                        >
+                          <SelectTrigger variant="l-border" id="pc-efecto" aria-invalid={campoInvalido?.id === 'pc-efecto' || undefined} className="w-full">
+                            <SelectValue placeholder="Selecciona efecto abono">
+                              {(v: string) => v ? (EFECTOS_ABONO[Number(v)] ?? v) : null}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(EFECTOS_ABONO).map(([k, label]) => (
+                              <SelectItem key={k} value={k}>{label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          {form.abonoCapital === 2
+                            ? 'Se mantiene el plazo y el valor de la cuota sera menor.'
+                            : 'Se mantiene el valor de la cuota y se reduce el numero de cuotas.'}
+                        </p>
+                        <MensajeCampo id="pc-efecto" campo={campoInvalido} />
                       </div>
                       {form.moneda && form.moneda !== monedaBase && (
                         <div className="col-span-2">

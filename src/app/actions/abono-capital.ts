@@ -190,6 +190,9 @@ export async function registrarAbonoCapital(
   if (!payload.moneda) return { error: 'Selecciona la moneda.' }
   if (!payload.tasa_cambio || payload.tasa_cambio <= 0) return { error: 'No hay tasa de cambio valida para la moneda seleccionada.' }
   if (!payload.monto || payload.monto <= 0) return { error: 'El monto a abonar debe ser mayor a cero.' }
+  if (payload.abono_capital !== 1 && payload.abono_capital !== 2) {
+    return { error: 'Selecciona si el abono reduce el numero de cuotas o el valor de la cuota.' }
+  }
   if (!payload.modifico_fecha) {
     return { error: 'Este registro fue modificado por otro usuario. Cierra el formulario, recarga los datos y vuelve a intentarlo.' }
   }
@@ -222,6 +225,7 @@ export async function registrarAbonoCapital(
       p_cliente_nombre:    payload.cliente_nombre,
       p_usuario:           user.id,
       p_modifico_fecha:    payload.modifico_fecha,
+      p_abono_capital:     payload.abono_capital,
     })
 
   if (error) return { error: error.message }
