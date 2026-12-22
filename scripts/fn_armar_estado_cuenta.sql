@@ -12,7 +12,9 @@
 --   3. Los recibos activos se aplican por fecha. El pago de cuotas cubre
 --      mora, otros, interés y capital. El abono a capital cancela primero
 --      el capital de enganche pendiente, deja el resto en una cuota tipo 3
---      ya pagada y reconstruye el financiamiento con la misma cuota.
+--      ya pagada y reconstruye el financiamiento. efecto_abono = 1 (default)
+--      conserva el valor de la cuota y reduce el número de cuotas.
+--      efecto_abono = 2 conserva el plazo restante y reduce el valor de la cuota.
 --      El monto y la fecha del recibo no cambian.
 --   4. La mora se calcula antes de cada recibo y otra vez al cierre.
 --   5. Las cuotas vencidas quedan atrasadas y la del mes queda corriente.
@@ -29,6 +31,9 @@
 
 ALTER TABLE cartera.t_plan_pago
   ADD COLUMN IF NOT EXISTS renegociada smallint NOT NULL DEFAULT 0;
+
+ALTER TABLE cartera.t_recibo_caja
+  ADD COLUMN IF NOT EXISTS efecto_abono smallint NOT NULL DEFAULT 1;
 
 CREATE OR REPLACE FUNCTION cartera.fn_plan_pago_sumar_mes(p_fecha date, p_dia integer)
 RETURNS date
@@ -1026,16 +1031,19 @@ $function$;
 
 -- Reconstruye el financiamiento después de un abono a capital.
 -- Conserva el enganche y las cuotas de financiamiento con capital, interés
--- y mora cubiertos, incluida la tipo 3, y rearma el saldo con la misma
--- cuota nivelada vigente en la fecha del abono.
+-- y mora cubiertos, incluida la tipo 3.
+-- p_efecto = 1: conserva la cuota vigente y reduce el número de cuotas.
+-- p_efecto = 2: conserva el plazo restante y recalcula el valor de la cuota.
 DROP FUNCTION IF EXISTS cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint);
+DROP FUNCTION IF EXISTS cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint, date);
 
 CREATE OR REPLACE FUNCTION cartera.fn_plan_pago_reconstruir_abono(
   p_cuenta character varying,
   p_empresa integer,
   p_proyecto integer,
   p_promesa bigint,
-  p_fecha date
+  p_fecha date,
+  p_efecto smallint DEFAULT 1
 ) RETURNS void
 LANGUAGE plpgsql
 SET search_path = 'pg_catalog', 'cartera'
@@ -1075,7 +1083,14 @@ declare
   v_tipo_abierto smallint;
   v_cuota_abierta integer;
   v_fecha_destino date;
+  v_efecto smallint;
+  v_plazo_restante integer := 0;
+  v_cuota_plan numeric := 0;
 begin
+  v_efecto := coalesce(p_efecto, 1);
+  if v_efecto not in (1, 2) then
+    v_efecto := 1;
+  end if;
   select valor_lote, subsidio, fecha, monto_enganche,
          interes_anual, monto_financiamiento, plazo_financiamiento, fecha_financiamiento,
          forma_financiamiento
@@ -1157,15 +1172,21 @@ begin
          or round(coalesce(v_row.interes_pagado, 0), 2) < round(coalesce(v_row.interes, 0), 2)
          or round(coalesce(v_row.mora_pagado, 0), 2) < round(coalesce(v_row.mora, 0), 2)
        ) then
+      v_plazo_restante := v_plazo_restante + 1;
       v_mora_pagado := round(v_mora_pagado + coalesce(v_row.mora_pagado, 0), 2);
       if v_no_cuota = 0 then
         v_no_cuota := v_row.cuota;
         v_f_cuota := v_row.fecha;
         v_cap_pagado := round(coalesce(v_row.capital_pagado, 0), 2);
         v_int_pagado := round(coalesce(v_row.interes_pagado, 0), 2);
+        v_cuota_plan := round(coalesce(v_row.capital, 0) + coalesce(v_row.interes, 0), 2);
       end if;
     end if;
   end loop;
+
+  if v_cuota_plan > 0 then
+    v_cuota := v_cuota_plan;
+  end if;
 
   select coalesce(jsonb_agg(jsonb_build_object(
            'secuencia', s.secuencia,
@@ -1231,6 +1252,17 @@ begin
     );
 
   v_saldo := round(v_capital_base - v_pagado, 2);
+  if v_efecto = 2 and v_saldo > 0 then
+    if v_plazo_restante < 1 then
+      v_plazo_restante := 1;
+    end if;
+    if v_tasa > 0 then
+      v_cuota := round((v_saldo * v_tasa / 1200)
+        / (1 - (1 / power(1 + v_tasa / 1200, v_plazo_restante))), 2);
+    else
+      v_cuota := round(v_saldo / v_plazo_restante, 2);
+    end if;
+  end if;
   if v_no_cuota > 0 then
     v_fecha := v_f_cuota;
   else
@@ -1264,6 +1296,9 @@ begin
         v_capital_nuevo := v_saldo;
       else
         v_capital_nuevo := v_capital_cuota;
+      end if;
+      if v_efecto = 2 and v_plazo_restante > 0 and v_vueltas >= v_plazo_restante then
+        v_capital_nuevo := v_saldo;
       end if;
       v_capital := round(v_capital_nuevo + v_cap_pagado, 2);
       v_saldo := round(v_saldo - v_capital_nuevo, 2);
@@ -1473,6 +1508,9 @@ $function$;
 -- Primero cubre el capital de enganche pendiente. El resto queda en una
 -- cuota tipo 3, con capital y capital_pagado iguales al abono, y reconstruye
 -- el financiamiento desde esa fecha.
+-- p_efecto = 1 reduce el número de cuotas. p_efecto = 2 reduce el valor de la cuota.
+DROP FUNCTION IF EXISTS cartera.fn_plan_pago_aplicar_abono(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric);
+
 CREATE OR REPLACE FUNCTION cartera.fn_plan_pago_aplicar_abono(
   p_cuenta character varying,
   p_empresa integer,
@@ -1482,7 +1520,8 @@ CREATE OR REPLACE FUNCTION cartera.fn_plan_pago_aplicar_abono(
   p_recibo bigint,
   p_fecha date,
   p_monto numeric,
-  p_tasa numeric
+  p_tasa numeric,
+  p_efecto smallint DEFAULT 1
 ) RETURNS void
 LANGUAGE plpgsql
 SET search_path = 'pg_catalog', 'cartera'
@@ -1617,7 +1656,7 @@ begin
     );
 
     perform cartera.fn_plan_pago_reconstruir_abono(
-      p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha
+      p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha, p_efecto
     );
   end if;
 end;
@@ -1791,7 +1830,7 @@ begin
   );
 
   for v_recibo in
-    select serie, numero, fecha, monto, mora, tasa_cambio, secuencia, abono_capital
+    select serie, numero, fecha, monto, mora, tasa_cambio, secuencia, abono_capital, efecto_abono
     from cartera.t_recibo_caja
     where cuenta = p_cuenta
       and empresa = p_empresa
@@ -1824,7 +1863,7 @@ begin
       perform cartera.fn_plan_pago_aplicar_abono(
         p_cuenta, p_empresa, p_proyecto, p_promesa,
         v_recibo.serie, v_recibo.numero, v_recibo.fecha,
-        v_recibo.monto, v_recibo.tasa_cambio
+        v_recibo.monto, v_recibo.tasa_cambio, v_recibo.efecto_abono
       );
     else
       perform cartera.fn_plan_pago_aplicar_recibo(
@@ -1956,11 +1995,11 @@ GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_renegociacion(character v
 REVOKE EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_recibo(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric, numeric) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_recibo(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric, numeric) TO service_role;
 
-REVOKE EXECUTE ON FUNCTION cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint, date) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint, date) TO service_role;
+REVOKE EXECUTE ON FUNCTION cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint, date, smallint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint, date, smallint) TO service_role;
 
-REVOKE EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_abono(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_abono(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric) TO service_role;
+REVOKE EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_abono(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric, smallint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_abono(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric, smallint) TO service_role;
 
 REVOKE EXECUTE ON FUNCTION cartera.fn_armar_estado_cuenta(character varying, integer, integer, bigint, date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cartera.fn_armar_estado_cuenta(character varying, integer, integer, bigint, date) TO service_role;

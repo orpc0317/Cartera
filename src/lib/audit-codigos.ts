@@ -64,6 +64,11 @@ const ESTADO_RECIBO: Record<number, string> = {
   99: 'Anulado',
 }
 
+const EFECTO_ABONO: Record<number, string> = {
+  1: 'Reducir Numero Cuotas',
+  2: 'Reducir Valor Cuota',
+}
+
 const ESTADO_TRANSACCION: Record<number, string> = {
   1: 'Operada',
   2: 'Anulada',
@@ -91,6 +96,7 @@ const CATALOGO_CAMPO: Record<string, MapaCodigo> = {
   promesa_vencida: SI_NO,
   promesa_correlativo: SI_NO,
   abono_capital: SI_NO,
+  efecto_abono: EFECTO_ABONO,
   incluye_capital: SI_NO,
   incluye_interes: SI_NO,
   incluye_mora: SI_NO,
@@ -242,6 +248,7 @@ const ETIQUETAS: Record<string, string> = {
   calcular_mora_antes: 'Calcular Mora Antes',
   minimo_mora: 'Mora Minima',
   minimo_abono_capital: 'Minimo Abono Capital',
+  efecto_abono: 'Efecto Abono',
   inicio_abono_capital_estricto: 'Inicio abono cap. estricto',
   promesa_vencida: 'Promesa Vencida',
   promesa_correlativo: 'Promesa Correlativo',

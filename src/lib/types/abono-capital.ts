@@ -1,6 +1,7 @@
 // Tipos para la pantalla Abono Capital.
 // El recibo queda con abono_capital = 1 y el plan se reconstruye
-// a partir de esa fecha.
+// a partir de esa fecha. efecto_abono 1 reduce el numero de cuotas;
+// 2 reduce el valor de la cuota.
 
 export type { PromesaBusqueda } from '@/lib/types/pago-cuotas'
 
@@ -40,4 +41,5 @@ export type RegistrarAbonoCapitalPayload = {
   monto: number
   cliente_nombre: string
   modifico_fecha: string
+  efecto_abono: number
 }

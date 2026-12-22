@@ -179,6 +179,7 @@ type FormState = {
   numDocumento: string
   moneda: string
   monto: string
+  efectoAbono: number
 }
 
 const EMPTY_FORM: FormState = {
@@ -195,6 +196,7 @@ const EMPTY_FORM: FormState = {
   numDocumento: '',
   moneda: '',
   monto: '',
+  efectoAbono: 1,
 }
 
 type Props = {
@@ -332,6 +334,12 @@ export function AbonoCapitalClient({
 
   const labelCls = etiquetaCampo()
   const labelStyle = { fontSize: 'var(--ui-form-label)' }
+  const selBtnCls = (active: boolean) =>
+    `inline-flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors ${
+      active
+        ? 'border-cyan-400 bg-cyan-100 text-cyan-700'
+        : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted/70'
+    }`
 
   function f(key: keyof FormState, value: string | number) {
     limpiarCampoInvalido()
@@ -384,6 +392,7 @@ export function AbonoCapitalClient({
       numDocumento: '',
       moneda: monBase,
       monto: '',
+      efectoAbono: 1,
     }))
   }
 
@@ -554,6 +563,7 @@ export function AbonoCapitalClient({
     if (saldos.capital.pendiente <= 0) { rechazar('pc-monto', 'La promesa no tiene saldo de capital.', 'abono'); return }
     if (minimoAbono > 0 && montoBase < minimoAbono) { rechazar('pc-monto', 'El monto es menor al minimo de abono a capital.', 'abono'); return }
     if (montoBase > saldos.capital.pendiente) { rechazar('pc-monto', 'El monto no puede ser mayor al saldo total de capital.', 'abono'); return }
+    if (form.efectoAbono !== 1 && form.efectoAbono !== 2) { rechazar('pc-efecto-cuotas', 'Selecciona si el abono reduce el numero de cuotas o el valor de la cuota.', 'abono'); return }
 
     savingRef.current = true
     setSaving(true)
@@ -576,6 +586,7 @@ export function AbonoCapitalClient({
         monto: montoNum,
         cliente_nombre: elegida.cliente_nombre,
         modifico_fecha: elegida.modifico_fecha,
+        efecto_abono: form.efectoAbono === 2 ? 2 : 1,
       })
       if (result.error) {
         toast.error(result.error)
@@ -981,6 +992,32 @@ export function AbonoCapitalClient({
                           </div>
                         </>
                       )}
+                    </SegmentCard>
+
+                    <SegmentCard label="EFECTO ABONO">
+                      <div className="col-span-2 grid gap-2">
+                        <button
+                          type="button"
+                          id="pc-efecto-cuotas"
+                          className={selBtnCls(form.efectoAbono !== 2)}
+                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, efectoAbono: 1 })) }}
+                        >
+                          Reducir Numero Cuotas
+                        </button>
+                        <button
+                          type="button"
+                          id="pc-efecto-valor"
+                          className={selBtnCls(form.efectoAbono === 2)}
+                          onClick={() => { limpiarCampoInvalido(); setForm((prev) => ({ ...prev, efectoAbono: 2 })) }}
+                        >
+                          Reducir Valor Cuota
+                        </button>
+                        <p className="text-xs text-muted-foreground">
+                          {form.efectoAbono === 2
+                            ? 'Se mantiene el plazo y el valor de la cuota sera menor.'
+                            : 'Se mantiene el valor de la cuota y se reduce el numero de cuotas.'}
+                        </p>
+                      </div>
                     </SegmentCard>
 
                     <SegmentCard label="OTROS">
