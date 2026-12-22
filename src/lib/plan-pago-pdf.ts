@@ -60,6 +60,7 @@ export type PlanPagoPdfInput = {
   otrosEtiquetas: string[]
   engancheRows: PlanPagoPdfRow[]
   financiamientoRows: PlanPagoPdfRow[]
+  abonoRows: PlanPagoPdfRow[]
 }
 
 type Totales = {
@@ -337,7 +338,8 @@ export async function downloadPlanPagoPdf(input: PlanPagoPdfInput) {
 
   const totalEnganche = sumRows(input.engancheRows, otrosCount)
   const totalFinanciamiento = sumRows(input.financiamientoRows, otrosCount)
-  const totalGeneral = sumRows([...input.engancheRows, ...input.financiamientoRows], otrosCount)
+  const totalAbono = sumRows(input.abonoRows, otrosCount)
+  const totalGeneral = sumRows([...input.engancheRows, ...input.financiamientoRows, ...input.abonoRows], otrosCount)
 
   const body: RowInput[] = [
     sectionRow('Enganche'),
@@ -346,6 +348,11 @@ export async function downloadPlanPagoPdf(input: PlanPagoPdfInput) {
     sectionRow('Financiamiento'),
     ...(input.financiamientoRows.length === 0 ? [emptyRow('Sin cuotas de financiamiento')] : input.financiamientoRows.map(detailCells)),
     paint(totalCells('Total Financiamiento', totalFinanciamiento), FILL_TOTAL),
+    ...(input.abonoRows.length === 0 ? [] : [
+      sectionRow('Abono Capital'),
+      ...input.abonoRows.map(detailCells),
+      paint(totalCells('Total Abono Capital', totalAbono), FILL_TOTAL),
+    ]),
   ]
 
   autoTable(doc, {

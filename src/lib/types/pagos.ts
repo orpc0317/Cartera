@@ -44,7 +44,7 @@ export type DetalleReciboCaja = {
   serie_recibo:  string
   recibo:        number
   fecha_cuota:   string
-  tipo_cuota:    number   // 1=Enganche 2=Financiamiento
+  tipo_cuota:    number   // 1=Enganche 2=Financiamiento 3=Abono Capital
   cuota:         number
   capital:       number
   intereses:     number

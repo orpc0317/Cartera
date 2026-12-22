@@ -63,6 +63,7 @@ const FORMAS_PAGO: Record<number, string> = {
 const TIPOS_CUOTA: Record<number, string> = {
   1: 'Enganche',
   2: 'Financiamiento',
+  3: 'Abono Capital',
 }
 
 const TIPOS_TRANSACCION_BANCARIA: Record<number, string> = {
@@ -100,8 +101,9 @@ function fmtDate(d: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`
 }
 
-function tipoTransaccion(r: ReciboCaja): 'Reserva' | 'Pago Cuotas' | 'Otros' {
+function tipoTransaccion(r: ReciboCaja): 'Reserva' | 'Abono Capital' | 'Pago Cuotas' | 'Otros' {
   if (r.reserva > 0) return 'Reserva'
+  if (r.abono_capital === 1) return 'Abono Capital'
   if (r.promesa > 0) return 'Pago Cuotas'
   return 'Otros'
 }

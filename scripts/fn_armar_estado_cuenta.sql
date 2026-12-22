@@ -9,13 +9,15 @@
 --      El saldo abierto se vuelve a calcular con los indicadores guardados
 --      (incluye enganche, capital, interés, mora y el monto de otros).
 --      El plazo, la tasa, la primera cuota y el enganche negociado salen de esa versión.
---   3. Los recibos activos, que no son abono a capital, se aplican por fecha:
---      mora, otros, interés, capital. El monto y la fecha del recibo no cambian.
+--   3. Los recibos activos se aplican por fecha. El pago de cuotas cubre
+--      mora, otros, interés y capital. El abono a capital cancela primero
+--      el capital de enganche pendiente, deja el resto en una cuota tipo 3
+--      ya pagada y reconstruye el financiamiento con la misma cuota.
+--      El monto y la fecha del recibo no cambian.
 --   4. La mora se calcula antes de cada recibo y otra vez al cierre.
 --   5. Las cuotas vencidas quedan atrasadas y la del mes queda corriente.
 --
--- El abono a capital no entra. Si la promesa tiene uno, la función se detiene.
--- La forma de cálculo distinta de cuota nivelada tampoco entra.
+-- La forma de cálculo distinta de cuota nivelada no entra.
 --
 -- Fechas. El día ancla es el de la primera cuota. Febrero queda en 28.
 -- El día 31 en abril, junio, septiembre y noviembre queda en 30.
@@ -1022,6 +1024,341 @@ begin
 end;
 $function$;
 
+-- Reconstruye el financiamiento después de un abono a capital.
+-- Conserva las cuotas ya pagadas, incluida la tipo 3, y rearma el saldo
+-- con la misma cuota nivelada de la promesa.
+CREATE OR REPLACE FUNCTION cartera.fn_plan_pago_reconstruir_abono(
+  p_cuenta character varying,
+  p_empresa integer,
+  p_proyecto integer,
+  p_promesa bigint
+) RETURNS void
+LANGUAGE plpgsql
+SET search_path = 'pg_catalog', 'cartera'
+AS $function$
+declare
+  v_tasa numeric;
+  v_cuota numeric;
+  v_fin_monto numeric;
+  v_fin_plazo integer;
+  v_valor numeric;
+  v_subsidio numeric;
+  v_capital_base numeric;
+  v_fecha date;
+  v_fecha_promesa date;
+  v_dia integer;
+  v_parcial boolean := false;
+  v_pagado numeric := 0;
+  v_no_cuota integer := 0;
+  v_f_cuota date;
+  v_cap_pagado numeric := 0;
+  v_int_pagado numeric := 0;
+  v_saldo numeric;
+  v_interes numeric;
+  v_capital numeric;
+  v_row record;
+  v_enganche numeric;
+  v_vueltas integer := 0;
+begin
+  select interes_anual, monto_financiamiento, plazo_financiamiento,
+         valor_lote, subsidio, fecha_financiamiento, fecha, monto_enganche
+    into v_tasa, v_fin_monto, v_fin_plazo, v_valor, v_subsidio, v_fecha, v_fecha_promesa, v_enganche
+  from cartera.t_promesa
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and proyecto = p_proyecto
+    and numero = p_promesa;
+
+  if not found then
+    raise exception 'Promesa no encontrada.';
+  end if;
+
+  v_tasa := coalesce(v_tasa, 0);
+  v_fin_monto := round(coalesce(v_fin_monto, 0), 2);
+  v_fin_plazo := coalesce(v_fin_plazo, 0);
+  if v_tasa > 0 and v_fin_plazo > 0 then
+    v_cuota := round((v_fin_monto * v_tasa / 1200)
+      / (1 - (1 / power(1 + v_tasa / 1200, v_fin_plazo))), 2);
+  elsif v_fin_plazo > 0 then
+    v_cuota := round(v_fin_monto / v_fin_plazo, 2);
+  else
+    v_cuota := round(coalesce(v_valor, 0) - coalesce(v_subsidio, 0), 2);
+  end if;
+
+  v_capital_base := round(coalesce(v_valor, 0) - coalesce(v_subsidio, 0), 2);
+  if v_fecha is null or v_fecha = date '1900-01-01' then
+    v_fecha := v_fecha_promesa;
+  end if;
+  v_dia := extract(day from v_fecha)::integer;
+
+  v_parcial := false;
+  v_pagado := 0;
+  v_no_cuota := 0;
+  v_cap_pagado := 0;
+  v_int_pagado := 0;
+
+  for v_row in
+    select fecha, tipo_cuota, cuota, capital, capital_pagado, interes, interes_pagado, estado
+    from cartera.t_plan_pago
+    where cuenta = p_cuenta
+      and empresa = p_empresa
+      and proyecto = p_proyecto
+      and promesa = p_promesa
+    order by fecha, tipo_cuota, cuota
+  loop
+    v_pagado := round(v_pagado + coalesce(v_row.capital_pagado, 0), 2);
+    if v_row.estado <> 2 and v_no_cuota = 0 then
+      v_no_cuota := v_row.cuota;
+      v_f_cuota := v_row.fecha;
+      v_cap_pagado := round(coalesce(v_row.capital_pagado, 0), 2);
+      v_int_pagado := round(coalesce(v_row.interes_pagado, 0), 2);
+      if round(coalesce(v_row.capital, 0), 2) <> v_cap_pagado
+         or round(coalesce(v_row.interes, 0), 2) <> v_int_pagado then
+        v_parcial := true;
+      end if;
+    end if;
+  end loop;
+
+  delete from cartera.t_plan_otros
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and proyecto = p_proyecto
+    and promesa = p_promesa
+    and exists (
+      select 1
+      from cartera.t_plan_pago p
+      where p.cuenta = t_plan_otros.cuenta
+        and p.empresa = t_plan_otros.empresa
+        and p.proyecto = t_plan_otros.proyecto
+        and p.promesa = t_plan_otros.promesa
+        and p.tipo_cuota = t_plan_otros.tipo_cuota
+        and p.cuota = t_plan_otros.cuota
+        and p.estado <> 2
+    );
+
+  delete from cartera.t_plan_pago
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and proyecto = p_proyecto
+    and promesa = p_promesa
+    and estado <> 2;
+
+  v_saldo := round(v_capital_base - v_pagado, 2);
+  if v_no_cuota > 0 then
+    if not v_parcial then
+      v_no_cuota := v_no_cuota + 1;
+      v_fecha := cartera.fn_plan_pago_sumar_mes(v_f_cuota, v_dia);
+    else
+      v_fecha := v_f_cuota;
+    end if;
+  else
+    v_no_cuota := 1;
+  end if;
+
+  if v_saldo > 0 then
+    while v_saldo > 0 loop
+      v_vueltas := v_vueltas + 1;
+      if v_vueltas > 600 then
+        raise exception 'No se pudo reconstruir el plan despues del abono a capital.';
+      end if;
+      v_interes := case when v_tasa > 0 then round(v_saldo * v_tasa / 1200, 2) else 0 end;
+      if v_int_pagado > 0 and v_interes < v_int_pagado then
+        v_interes := v_int_pagado;
+      end if;
+      if round(v_cuota - v_interes, 2) <= v_saldo then
+        v_capital := round(v_cuota - v_interes, 2);
+      else
+        v_capital := v_saldo;
+      end if;
+      if v_capital <= 0 and v_cap_pagado <= 0 then
+        raise exception 'No se pudo reconstruir el plan despues del abono a capital.';
+      end if;
+      v_saldo := round(v_saldo - v_capital + v_cap_pagado, 2);
+
+      insert into cartera.t_plan_pago (
+        cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
+        capital, capital_pagado, interes, interes_pagado, mora, mora_pagado,
+        otros, estado, renegociada, modifico_fecha
+      ) values (
+        p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 2, v_no_cuota,
+        v_capital, v_cap_pagado, v_interes, v_int_pagado, 0, 0,
+        0, 3, 0, now()
+      );
+
+      v_cap_pagado := 0;
+      v_int_pagado := 0;
+      v_no_cuota := v_no_cuota + 1;
+      v_fecha := cartera.fn_plan_pago_sumar_mes(v_fecha, v_dia);
+    end loop;
+  elsif round(v_cap_pagado + v_int_pagado, 2) > 0 then
+    insert into cartera.t_plan_pago (
+      cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
+      capital, capital_pagado, interes, interes_pagado, mora, mora_pagado,
+      otros, estado, renegociada, modifico_fecha
+    ) values (
+      p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 2, v_no_cuota,
+      v_cap_pagado, v_cap_pagado, v_int_pagado, v_int_pagado, 0, 0,
+      0, 2, 0, now()
+    );
+  end if;
+
+  select p.enganche_monto
+    into v_fin_monto
+  from cartera.t_promesa_parametros p
+  where p.cuenta = p_cuenta
+    and p.empresa = p_empresa
+    and p.proyecto = p_proyecto
+    and p.promesa = p_promesa
+  order by p.apartir_de desc
+  limit 1;
+  if found then
+    v_enganche := coalesce(v_fin_monto, v_enganche, 0);
+  end if;
+
+  perform cartera.fn_plan_pago_generar_otros(
+    p_cuenta, p_empresa, p_proyecto, p_promesa, coalesce(v_enganche, 0)
+  );
+end;
+$function$;
+
+-- Aplica un recibo marcado como abono a capital.
+-- Primero cubre el capital de enganche pendiente. El resto queda en una
+-- cuota tipo 3, con capital y capital_pagado iguales al abono, y reconstruye
+-- el financiamiento desde esa fecha.
+CREATE OR REPLACE FUNCTION cartera.fn_plan_pago_aplicar_abono(
+  p_cuenta character varying,
+  p_empresa integer,
+  p_proyecto integer,
+  p_promesa bigint,
+  p_serie character varying,
+  p_recibo bigint,
+  p_fecha date,
+  p_monto numeric,
+  p_tasa numeric
+) RETURNS void
+LANGUAGE plpgsql
+SET search_path = 'pg_catalog', 'cartera'
+AS $function$
+declare
+  v_auto smallint;
+  v_inicio date;
+  v_monto numeric;
+  v_cuota record;
+  v_capital numeric;
+  v_estado smallint;
+  v_secuencia integer;
+begin
+  select mora_automatica, inicio_calculo_mora
+    into v_auto, v_inicio
+  from cartera.t_proyecto
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and codigo = p_proyecto;
+
+  if coalesce(v_auto, 0) = 1 and p_fecha >= coalesce(v_inicio, date '1900-01-01') then
+    perform cartera.fn_plan_pago_calcular_mora(p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha);
+  end if;
+
+  v_monto := round(coalesce(p_monto, 0) * coalesce(p_tasa, 1), 2);
+
+  delete from cartera.t_detalle_recibo_caja
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and proyecto = p_proyecto
+    and serie_recibo = p_serie
+    and recibo = p_recibo;
+
+  delete from cartera.t_detalle_recibo_otros
+  where cuenta = p_cuenta
+    and empresa = p_empresa
+    and proyecto = p_proyecto
+    and serie_recibo = p_serie
+    and recibo = p_recibo;
+
+  for v_cuota in
+    select fecha, tipo_cuota, cuota, capital, capital_pagado
+    from cartera.t_plan_pago
+    where cuenta = p_cuenta
+      and empresa = p_empresa
+      and proyecto = p_proyecto
+      and promesa = p_promesa
+      and tipo_cuota = 1
+      and estado <> 2
+    order by fecha, cuota
+  loop
+    if v_monto <= 0 then
+      exit;
+    end if;
+
+    v_capital := round(v_cuota.capital - v_cuota.capital_pagado, 2);
+    if v_capital < 0 then
+      v_capital := 0;
+    end if;
+    if v_capital <= v_monto then
+      v_estado := 2;
+    else
+      v_capital := v_monto;
+      v_estado := 1;
+    end if;
+    v_monto := round(v_monto - v_capital, 2);
+
+    update cartera.t_plan_pago
+    set capital_pagado = round(capital_pagado + v_capital, 2),
+        estado = v_estado,
+        modifico_fecha = now()
+    where cuenta = p_cuenta
+      and empresa = p_empresa
+      and proyecto = p_proyecto
+      and promesa = p_promesa
+      and fecha = v_cuota.fecha
+      and tipo_cuota = v_cuota.tipo_cuota
+      and cuota = v_cuota.cuota;
+
+    insert into cartera.t_detalle_recibo_caja (
+      cuenta, empresa, proyecto, serie_recibo, recibo, fecha_cuota, tipo_cuota, cuota,
+      capital, intereses, mora, otros
+    ) values (
+      p_cuenta, p_empresa, p_proyecto, p_serie, p_recibo, v_cuota.fecha, v_cuota.tipo_cuota, v_cuota.cuota,
+      v_capital, 0, 0, 0
+    );
+  end loop;
+
+  if v_monto > 0 then
+    select coalesce(max(cuota), 0) + 1
+      into v_secuencia
+    from cartera.t_plan_pago
+    where cuenta = p_cuenta
+      and empresa = p_empresa
+      and proyecto = p_proyecto
+      and promesa = p_promesa
+      and tipo_cuota = 3
+      and fecha = p_fecha;
+
+    insert into cartera.t_detalle_recibo_caja (
+      cuenta, empresa, proyecto, serie_recibo, recibo, fecha_cuota, tipo_cuota, cuota,
+      capital, intereses, mora, otros
+    ) values (
+      p_cuenta, p_empresa, p_proyecto, p_serie, p_recibo, p_fecha, 3, v_secuencia,
+      v_monto, 0, 0, 0
+    );
+
+    insert into cartera.t_plan_pago (
+      cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
+      capital, capital_pagado, interes, interes_pagado, mora, mora_pagado,
+      otros, estado, renegociada, modifico_fecha
+    ) values (
+      p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha, 3, v_secuencia,
+      v_monto, v_monto, 0, 0, 0, 0,
+      0, 2, 0, now()
+    );
+
+    perform cartera.fn_plan_pago_reconstruir_abono(
+      p_cuenta, p_empresa, p_proyecto, p_promesa
+    );
+  end if;
+end;
+$function$;
+
 CREATE OR REPLACE FUNCTION cartera.fn_armar_estado_cuenta(
   p_cuenta character varying,
   p_empresa integer,
@@ -1066,27 +1403,6 @@ begin
     raise exception 'Promesa no encontrada.';
   end if;
 
-  if exists (
-    select 1
-    from cartera.t_recibo_caja
-    where cuenta = p_cuenta
-      and empresa = p_empresa
-      and proyecto = p_proyecto
-      and promesa = p_promesa
-      and estado <> 99
-      and coalesce(abono_capital, 0) = 1
-  ) or exists (
-    select 1
-    from cartera.t_plan_pago
-    where cuenta = p_cuenta
-      and empresa = p_empresa
-      and proyecto = p_proyecto
-      and promesa = p_promesa
-      and tipo_cuota = 3
-  ) then
-    raise exception 'El abono a capital todavia no entra en la reconstruccion del plan.';
-  end if;
-
   select enganche_monto, enganche_primer, enganche_plazo,
          financiamiento_forma, financiamiento_monto, financiamiento_plazo,
          financiamiento_tasa_interes, financiamiento_fecha_primera_cuota
@@ -1102,7 +1418,16 @@ begin
   limit 1;
 
   if not found then
-    raise exception 'La promesa no tiene las condiciones iniciales.';
+    select monto_enganche, primer_enganche, plazo_enganche,
+           forma_financiamiento, monto_financiamiento, plazo_financiamiento,
+           interes_anual, fecha_financiamiento
+      into v_eng_monto, v_eng_primer, v_eng_plazo,
+           v_forma, v_fin_monto, v_fin_plazo, v_fin_tasa, v_fin_fecha
+    from cartera.t_promesa
+    where cuenta = p_cuenta
+      and empresa = p_empresa
+      and proyecto = p_proyecto
+      and numero = p_promesa;
   end if;
   if coalesce(v_forma, 1) <> 1 then
     raise exception 'La forma de calculo no esta disponible.';
@@ -1119,7 +1444,6 @@ begin
         and proyecto = p_proyecto
         and promesa = p_promesa
         and estado <> 99
-        and coalesce(abono_capital, 0) = 0
         and coalesce(tipo_ingreso, 0) = 0
     ), current_date),
     coalesce((
@@ -1153,7 +1477,6 @@ begin
     and r.proyecto = p_proyecto
     and r.promesa = p_promesa
     and r.estado <> 99
-    and coalesce(r.abono_capital, 0) = 0
     and coalesce(r.tipo_ingreso, 0) = 0;
 
   delete from cartera.t_detalle_recibo_caja d
@@ -1168,7 +1491,6 @@ begin
     and r.proyecto = p_proyecto
     and r.promesa = p_promesa
     and r.estado <> 99
-    and coalesce(r.abono_capital, 0) = 0
     and coalesce(r.tipo_ingreso, 0) = 0;
 
   delete from cartera.t_plan_otros
@@ -1205,14 +1527,13 @@ begin
   );
 
   for v_recibo in
-    select serie, numero, fecha, monto, mora, tasa_cambio, secuencia
+    select serie, numero, fecha, monto, mora, tasa_cambio, secuencia, abono_capital
     from cartera.t_recibo_caja
     where cuenta = p_cuenta
       and empresa = p_empresa
       and proyecto = p_proyecto
       and promesa = p_promesa
       and estado <> 99
-      and coalesce(abono_capital, 0) = 0
       and coalesce(tipo_ingreso, 0) = 0
       and fecha <= v_hasta
     order by fecha, secuencia, serie, numero
@@ -1235,11 +1556,19 @@ begin
       v_aplicadas := v_aplicadas || v_reno.apartir_de;
     end loop;
 
-    perform cartera.fn_plan_pago_aplicar_recibo(
-      p_cuenta, p_empresa, p_proyecto, p_promesa,
-      v_recibo.serie, v_recibo.numero, v_recibo.fecha,
-      v_recibo.monto, v_recibo.mora, v_recibo.tasa_cambio
-    );
+    if coalesce(v_recibo.abono_capital, 0) = 1 then
+      perform cartera.fn_plan_pago_aplicar_abono(
+        p_cuenta, p_empresa, p_proyecto, p_promesa,
+        v_recibo.serie, v_recibo.numero, v_recibo.fecha,
+        v_recibo.monto, v_recibo.tasa_cambio
+      );
+    else
+      perform cartera.fn_plan_pago_aplicar_recibo(
+        p_cuenta, p_empresa, p_proyecto, p_promesa,
+        v_recibo.serie, v_recibo.numero, v_recibo.fecha,
+        v_recibo.monto, v_recibo.mora, v_recibo.tasa_cambio
+      );
+    end if;
   end loop;
 
   for v_reno in
@@ -1317,7 +1646,6 @@ begin
       and proyecto = p_proyecto
       and promesa = p_promesa
       and estado <> 99
-      and coalesce(abono_capital, 0) = 0
       and coalesce(tipo_ingreso, 0) = 0;
 
     update cartera.t_promesa
@@ -1363,6 +1691,12 @@ GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_renegociacion(character v
 
 REVOKE EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_recibo(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric, numeric) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_recibo(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric, numeric) TO service_role;
+
+REVOKE EXECUTE ON FUNCTION cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_reconstruir_abono(character varying, integer, integer, bigint) TO service_role;
+
+REVOKE EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_abono(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cartera.fn_plan_pago_aplicar_abono(character varying, integer, integer, bigint, character varying, bigint, date, numeric, numeric) TO service_role;
 
 REVOKE EXECUTE ON FUNCTION cartera.fn_armar_estado_cuenta(character varying, integer, integer, bigint, date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cartera.fn_armar_estado_cuenta(character varying, integer, integer, bigint, date) TO service_role;

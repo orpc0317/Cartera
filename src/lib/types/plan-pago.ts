@@ -3,7 +3,7 @@
 // cartera.t_plan_otros (otros ingresos por cuota, pivotados por tipo_ingreso.etiqueta)
 
 export type PlanPagoCuota = {
-  tipo_cuota: number // 1 = Enganche, 2 = Financiamiento
+  tipo_cuota: number // 1 = Enganche, 2 = Financiamiento, 3 = Abono Capital
   cuota: number
   fecha: string
   capital: number
