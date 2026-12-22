@@ -1269,6 +1269,7 @@ export function ReservasClient({
   function pasoReserva() {
     const lote = loteSeleccionado
     const medida = medidaLote(form.fase)
+    const flagPrecio = lote ? CURRENCY_FLAG_MAP.get(lote.moneda) : undefined
     return (
       <div className="flex items-start gap-6">
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
@@ -1279,15 +1280,28 @@ export function ReservasClient({
             <div className="col-span-2">
               <ViewField label="Proyecto" value={proyectoMap.get(`${form.empresa}-${form.proyecto}`) ?? ''} />
             </div>
-            <ViewField label="Fase" value={faseMap.get(`${form.empresa}-${form.proyecto}-${form.fase}`) ?? ''} />
-            <ViewField label="Manzana" value={form.manzana} />
-            <ViewField label="Lote" value={form.lote} />
+            <div className="col-span-2 grid grid-cols-3 gap-2">
+              <ViewField label="Fase" value={faseMap.get(`${form.empresa}-${form.proyecto}-${form.fase}`) ?? ''} />
+              <ViewField label="Manzana" value={form.manzana} />
+              <ViewField label="Lote" value={form.lote} />
+            </div>
+            <div className="grid gap-1">
+              <span className="font-semibold tracking-wider leading-none text-muted-foreground" style={{ fontSize: 'var(--ui-viewfield-label)' }}>Precio Venta</span>
+              <div className="flex items-center rounded-none bg-transparent border-0 border-b border-primary/50 px-2 gap-1.5" style={{ height: 'var(--ui-field-height)' }}>
+                {lote ? (
+                  <>
+                    {flagPrecio && <img src={`https://flagcdn.com/w20/${flagPrecio}.png`} width={20} height={14} alt={lote.moneda} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
+                    <span className="font-medium leading-none text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{`${lote.moneda} ${fmt(lote.valor)}`}</span>
+                  </>
+                ) : null}
+              </div>
+            </div>
             <ViewField label="Extension" value={lote ? `${fmt(lote.extension)}${medida ? ` ${medida}` : ''}` : ''} />
-            <ViewField label="Precio Venta" value={lote ? `${lote.moneda} ${fmt(lote.valor)}` : ''} />
-            <ViewField label="Moneda" value={lote?.moneda ?? ''} />
-            <ViewField label="Finca" value={lote?.finca ?? ''} />
-            <ViewField label="Folio" value={lote?.folio ?? ''} />
-            <ViewField label="Libro" value={lote?.libro ?? ''} />
+            <div className="col-span-2 grid grid-cols-3 gap-2">
+              <ViewField label="Finca" value={lote?.finca ?? ''} />
+              <ViewField label="Folio" value={lote?.folio ?? ''} />
+              <ViewField label="Libro" value={lote?.libro ?? ''} />
+            </div>
           </SegmentCard>
           <SegmentCard label="COLINDANCIAS">
             <ViewField label="Norte" value={lote?.norte ?? ''} />
@@ -1333,8 +1347,8 @@ export function ReservasClient({
                               if (!v) return null
                               const flag = CURRENCY_FLAG_MAP.get(v)
                               return (
-                                <span className="flex items-center gap-1.5">
-                                  {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={v} className="rounded-[2px] shrink-0" />}
+                                <span className="flex items-center gap-1.5 leading-none">
+                                  {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={v} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                   {v}
                                 </span>
                               )
@@ -1346,8 +1360,8 @@ export function ReservasClient({
                             const flag = CURRENCY_FLAG_MAP.get(m.moneda)
                             return (
                               <SelectItem key={m.moneda} value={m.moneda}>
-                                <span className="flex items-center gap-1.5">
-                                  {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={m.moneda} className="rounded-[2px]" />}
+                                <span className="flex items-center gap-1.5 leading-none">
+                                  {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={m.moneda} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                   {m.moneda}
                                 </span>
                               </SelectItem>
