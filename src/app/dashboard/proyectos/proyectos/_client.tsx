@@ -1342,9 +1342,9 @@ export function ProyectosClient({
                             <SelectTrigger variant="l-border" id="moneda" aria-invalid={campoInvalido?.id === 'moneda' || undefined} className="w-full">
                               <SelectValue placeholder="Selecciona moneda">
                                 {(v: string) => v ? (
-                                  <span className="flex items-center gap-1.5">
+                                  <span className="flex items-center gap-1.5 leading-none">
                                     {CURRENCY_FLAG_MAP.get(v) && (
-                                      <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(v)}.png`} alt={v} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+                                      <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(v)}.png`} alt={v} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
                                     )}
                                     <span>{v}</span>
                                   </span>
@@ -1354,9 +1354,9 @@ export function ProyectosClient({
                             <SelectContent>
                               {monedas.map((m) => (
                                 <SelectItem key={m.codigo} value={m.codigo}>
-                                  <span className="flex items-center gap-2">
+                                  <span className="flex items-center gap-2 leading-none">
                                     {CURRENCY_FLAG_MAP.get(m.codigo) && (
-                                      <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(m.codigo)}.png`} alt={m.codigo} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+                                      <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(m.codigo)}.png`} alt={m.codigo} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
                                     )}
                                     {m.codigo}
                                   </span>
@@ -1649,9 +1649,9 @@ export function ProyectosClient({
                               return (
                                 <tr key={pm.moneda} className="border-b border-border/50 last:border-0 hover:bg-muted/20 transition-colors">
                                   <td className="px-3 py-2.5">
-                                    <span className="flex items-center gap-2 font-medium">
+                                    <span className="flex items-center gap-2 font-medium leading-none">
                                       {flag && (
-                                        <img src={`https://flagcdn.com/w20/${flag}.png`} alt={pm.moneda} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+                                        <img src={`https://flagcdn.com/w20/${flag}.png`} alt={pm.moneda} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
                                       )}
                                       {pm.moneda}
                                     </span>
@@ -1710,8 +1710,8 @@ export function ProyectosClient({
                                 if (!v) return null
                                 const flag = CURRENCY_FLAG_MAP.get(v)
                                 return (
-                                  <span className="flex items-center gap-2">
-                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={v} width={20} height={14} className="object-cover rounded-sm shrink-0" />}
+                                  <span className="flex items-center gap-2 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={v} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                     {v}
                                   </span>
                                 )
@@ -1723,8 +1723,8 @@ export function ProyectosClient({
                               const flag = CURRENCY_FLAG_MAP.get(m.codigo)
                               return (
                                 <SelectItem key={m.codigo} value={m.codigo}>
-                                  <span className="flex items-center gap-2">
-                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={m.codigo} width={20} height={14} className="object-cover rounded-sm shrink-0" />}
+                                  <span className="flex items-center gap-2 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={m.codigo} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                     {m.codigo}
                                   </span>
                                 </SelectItem>
