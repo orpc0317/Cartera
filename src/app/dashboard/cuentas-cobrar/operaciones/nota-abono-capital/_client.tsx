@@ -4,14 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
-  Banknote, ChevronDown, List, Loader2, Percent, Plus, Receipt, Search, X,
+  Banknote, ChevronDown, Eraser, List, Loader2, Percent, Receipt, Search, X,
 } from 'lucide-react'
 import { buscarPromesas, getSaldosAbonoCapital, registrarNotaAbonoCapital } from '@/app/actions/nota-abono-capital'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MensajeCampo } from '@/components/ui/mensaje-campo'
@@ -238,8 +235,11 @@ export function NotaAbonoCapitalClient({
 }: Props) {
   const router = useRouter()
   const { activeTab, setActiveTab, campoInvalido, rechazar, limpiarCampoInvalido } = useCampoInvalido('promesa')
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [form, setForm] = useState<FormState>(() => {
+    const empresa = empresas[0]?.codigo ?? 0
+    const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
+    return { ...EMPTY_FORM, empresa, proyecto, fecha: hoy() }
+  })
   const [filtroPromesa, setFiltroPromesa] = useState('')
   const [filtroReferencia, setFiltroReferencia] = useState('')
   const [filtroCliente, setFiltroCliente] = useState('')
@@ -250,11 +250,10 @@ export function NotaAbonoCapitalClient({
   const [saldos, setSaldos] = useState<SaldosAbonoCapital | null>(null)
   const [cargandoPlan, setCargandoPlan] = useState(false)
   const [saving, setSaving] = useState(false)
-  const wizard = useWizardNav(PASOS_ABONO, activeTab, setActiveTab, dialogOpen)
+  const wizard = useWizardNav(PASOS_ABONO, activeTab, setActiveTab, true)
   const busquedaRef = useRef(0)
   const planRef = useRef(0)
   const elegidaRef = useRef<PromesaBusqueda | null>(null)
-  const savingRef = useRef(false)
 
   const empresaMap = useMemo(() => new Map(empresas.map((e) => [e.codigo, e.nombre])), [empresas])
   const proyectoMap = useMemo(() => new Map(proyectos.map((p) => [`${p.empresa}-${p.codigo}`, p.nombre])), [proyectos])
@@ -365,7 +364,7 @@ export function NotaAbonoCapitalClient({
     }
   }
 
-  function openCreate() {
+  function handleLimpiar() {
     const empresa = empresas[0]?.codigo ?? 0
     const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
     limpiarCampoInvalido()
@@ -381,11 +380,9 @@ export function NotaAbonoCapitalClient({
     setElegida(null)
     setSaldos(null)
     setCargandoPlan(false)
-    savingRef.current = false
     setSaving(false)
     setForm({ ...EMPTY_FORM, empresa, proyecto, fecha: hoy() })
     wizard.reiniciar()
-    setDialogOpen(true)
   }
 
   async function buscarVigentes() {
@@ -484,6 +481,7 @@ export function NotaAbonoCapitalClient({
   }
 
   async function handleSave() {
+    if (!puedeAgregar) return
     if (!elegida || !saldos) { rechazar('filtro_promesa', 'Selecciona una promesa de la lista.', 'promesa'); return }
     if (!form.fecha) { rechazar('pc-fecha', 'La fecha es requerida.', 'abono'); return }
     if (!form.moneda) { rechazar('pc-moneda', 'Selecciona la moneda.', 'abono'); return }
@@ -497,7 +495,6 @@ export function NotaAbonoCapitalClient({
     if (montoBase > saldos.capital.pendiente) { rechazar('pc-monto', 'El monto no puede ser mayor al saldo total de capital.', 'abono'); return }
     if (form.abonoCapital !== 1 && form.abonoCapital !== 2) { rechazar('pc-efecto', 'Selecciona si el abono reduce el numero de cuotas o el valor de la cuota.', 'abono'); return }
 
-    savingRef.current = true
     setSaving(true)
     try {
       const result = await registrarNotaAbonoCapital({
@@ -521,65 +518,35 @@ export function NotaAbonoCapitalClient({
         `Nota ${SERIE_NOTA_ABONO}-${result.numero_recibo} registrada.` +
         (result.promesa_pagada ? ' La promesa quedo totalmente pagada.' : ''),
       )
-      setDialogOpen(false)
+      handleLimpiar()
       router.refresh()
     } catch {
       toast.error('No se pudo registrar la nota de abono a capital.')
     } finally {
-      savingRef.current = false
       setSaving(false)
     }
   }
 
   return (
     <div className={LIST_SHELL}>
-      <div className={`${LIST_BLOCK} flex items-center justify-between`}>
+      <div className={`${LIST_BLOCK} flex items-center`}>
         <div className="flex items-center gap-3">
           <div className="rounded-xl bg-lime-100 p-2.5">
             <Percent className="h-5 w-5 text-lime-700" />
           </div>
           <h1 className="text-xl font-bold tracking-tight text-foreground">Nota Abono Capital</h1>
         </div>
-        {puedeAgregar && (
-          <Button onClick={openCreate} className="gap-2 bg-lime-700 text-white hover:bg-lime-800">
-            <Plus className="h-4 w-4" />
-            Nueva Nota
-          </Button>
-        )}
       </div>
 
-      <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-border/60 bg-card">
-        <p className="px-6 text-center text-sm text-muted-foreground">
-          {puedeAgregar
-            ? 'Haz clic en "Nueva Nota" para registrar una nota de abono a capital.'
-            : 'No tienes permiso para registrar notas de abono a capital.'}
-        </p>
-      </div>
-
-      <Dialog modal={false} open={dialogOpen} onOpenChange={(open) => {
-        if (!open && savingRef.current) return
-        setDialogOpen(open)
-      }}>
-        <DialogContent showCloseButton={!saving} className={`flex max-h-[90vh] w-[92vw] flex-col overflow-hidden sm:max-w-7xl ${FONDO_MODAL}`}>
-          <DialogHeader className="-mx-4 -mt-4 shrink-0 border-b border-border/50 bg-gradient-to-br from-lime-50/70 to-transparent px-5 pb-2 pt-4">
-            <div className="flex items-center gap-3 pr-8">
-              <div className="shrink-0 rounded-xl bg-lime-100 p-2 text-lime-700"><Percent className="h-5 w-5" /></div>
-              <div className="min-w-0 flex-1">
-                <DialogTitle className="truncate text-base font-semibold leading-tight">
-                  Nota Abono Capital
-                </DialogTitle>
-              </div>
-            </div>
-          </DialogHeader>
-
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-2">
+      <div className={`flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60 ${FONDO_MODAL}`}>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-2">
             <FormWizard
               steps={PASOS_ABONO}
               value={activeTab}
               onValueChange={irAPaso}
               maxIndice={activeTab === 'promesa' && !promesaMarcada() ? 0 : wizard.maxIndice}
               className="min-h-0 flex-1"
-              navClassName={`-mx-4 border-b px-4 py-2 ${FRANJA_BLANCA}`}
+              navClassName={`border-b px-4 py-2 ${FRANJA_BLANCA}`}
               contenidoClassName={activeTab === 'promesa' ? 'overflow-y-hidden pt-3' : 'flex min-h-0 flex-col overflow-hidden pt-3'}
             >
               {activeTab === 'promesa' && (
@@ -934,7 +901,7 @@ export function NotaAbonoCapitalClient({
             </FormWizard>
           </div>
 
-          <DialogFooter className={`${FRANJA_BLANCA} -mx-4 -mb-4 border-t border-border/60 px-4 py-3`}>
+          <div className={`${FRANJA_BLANCA} flex shrink-0 border-t border-border/60 px-4 py-3`}>
             <WizardAltaActions
               nav={{ esPrimero: wizard.esPrimero, esUltimo: wizard.esUltimo, anterior: wizard.anterior, siguiente: irSiguiente }}
               onSave={() => void handleSave()}
@@ -943,15 +910,15 @@ export function NotaAbonoCapitalClient({
               saveLabel="Guardar"
               className={CLASE_BOTON_MODAL}
               siguienteDeshabilitado={(activeTab === 'promesa' && !promesaMarcada()) || cargandoPlan}
+              guardarVisible={puedeAgregar}
               leading={
-                <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={() => setDialogOpen(false)} disabled={saving}>
-                  <X className="h-4 w-4" /> Cancelar
+                <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={handleLimpiar} disabled={saving}>
+                  <Eraser className="mr-1.5 h-3.5 w-3.5" /> Limpiar
                 </Button>
               }
             />
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+      </div>
     </div>
   )
 }
