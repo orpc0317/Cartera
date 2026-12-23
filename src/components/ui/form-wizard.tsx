@@ -138,6 +138,7 @@ export function WizardAltaActions({
   saveLabel = 'Guardar',
   className,
   siguienteDeshabilitado = false,
+  guardarVisible = true,
   leading,
 }: {
   nav: { esPrimero: boolean; esUltimo: boolean; anterior: () => void; siguiente: () => void }
@@ -147,6 +148,7 @@ export function WizardAltaActions({
   saveLabel?: string
   className?: string
   siguienteDeshabilitado?: boolean
+  guardarVisible?: boolean
   leading?: ReactNode
 }) {
   return (
@@ -158,9 +160,11 @@ export function WizardAltaActions({
         </Button>
       )}
       {nav.esUltimo ? (
-        <Button type="button" variant="ghost" size="sm" className={className} onClick={onSave} disabled={pending}>
-          <Check className="mr-1.5 h-3.5 w-3.5" /> {pending ? pendingLabel : saveLabel}
-        </Button>
+        guardarVisible ? (
+          <Button type="button" variant="ghost" size="sm" className={className} onClick={onSave} disabled={pending}>
+            <Check className="mr-1.5 h-3.5 w-3.5" /> {pending ? pendingLabel : saveLabel}
+          </Button>
+        ) : null
       ) : (
         <Button type="button" variant="ghost" size="sm" className={className} onClick={nav.siguiente} disabled={pending || siguienteDeshabilitado}>
           Siguiente <ChevronRight className="ml-1.5 h-3.5 w-3.5" />

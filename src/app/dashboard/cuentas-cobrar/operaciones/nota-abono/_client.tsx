@@ -910,6 +910,7 @@ export function NotaAbonoClient({
               saveLabel="Guardar"
               className={CLASE_BOTON_MODAL}
               siguienteDeshabilitado={(activeTab === 'promesa' && !promesaMarcada()) || cargandoPlan}
+              guardarVisible={puedeAgregar}
               leading={
                 <Button type="button" variant="ghost" size="sm" className={CLASE_BOTON_MODAL} onClick={handleLimpiar} disabled={saving}>
                   <Eraser className="mr-1.5 h-3.5 w-3.5" /> Limpiar
