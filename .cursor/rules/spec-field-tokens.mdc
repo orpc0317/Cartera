@@ -59,7 +59,7 @@ Token principal [§X]; modificador1; modificador2
 | Token canónico | Blueprint | Cuándo usarlo |
 |----------------|-----------|---------------|
 | `ViewField` | § N | Campo de solo lectura estándar. **Es el default para modo vista.** Si no se indica nada especial, usar este. |
-| `Moneda display [§W]` | § W | Campo de moneda: muestra bandera del país + código ISO. |
+| `Moneda display [§W]` | § W | Campo de moneda: muestra bandera del país + código ISO. La bandera usa el recuadro fijo y queda centrada con el texto. |
 | `SelectionButton [§AE]; disabled` | § AE | Botón de selección visual en solo lectura (no interactivo). |
 | `Badge activo [§Y]` | § Y | Campo activo/inactivo: badge emerald (activo) o muted (inactivo). |
 | `Checkbox [§I]; disabled` | § I | Campo booleano en modo vista: checkbox deshabilitado (no interactivo). Para campos booleanos distintos de `activo`. |
@@ -130,7 +130,7 @@ El token va en la columna **render** de la tabla `COLUMNAS_TABLA`.
 | `valor directo` | — | Mostrar el valor del campo tal cual (string o número sin formato especial). |
 | `fmt(campo)` | — | Número formateado: 2 decimales, locale `es-GT`. |
 | `fmt(campo)+sufijo` | § AD | Número formateado + unidad de medida (ej. `fmt(extension) + ' ' + medida`). Indicar la fuente de la unidad en **Notas** de esa fila. |
-| `Moneda display [§W]` | § W | Bandera del país + código ISO del campo de moneda (usa `CURRENCY_FLAG_MAP`). |
+| `Moneda display [§W]` | § W | Bandera del país + código ISO del campo de moneda (usa `CURRENCY_FLAG_MAP`). Recuadro fijo y centrada con el texto. |
 | `Badge activo [§Y]` | § Y | Badge emerald si `activo=1`, muted si `activo=0`. |
 | `nombre FK` | — | Resolver FK numérica a nombre legible desde un prop. Indicar el prop en la columna **Notas** (ej. `nombre de la empresa (prop 'empresas')`). |
 | `Flag+nombre` | — | Bandera del país + nombre legible. Ver **Country flag rules** en `.cursor/rules/ui-conventions.mdc`. |
@@ -333,7 +333,7 @@ Each spec's `TABS_MODAL` section uses **one table per section** to declare field
 |---------------------|---------|
 | `ViewField`         | Read-only field: label outside (`grid gap-1` + `text-[11px] font-semibold tracking-wider text-muted-foreground`), value inside card (`rounded-lg bg-muted/50`) |
 | `Checkbox card`     | `<Checkbox disabled />` inside a ViewField-style card (label above, checkbox below) |
-| `Moneda display`    | Apply **Moneda display rules** from `.cursor/rules/ui-conventions.mdc` |
+| `Moneda display`    | Apply **Moneda display rules** and **Bandera de moneda** from `.cursor/rules/ui-conventions.mdc` |
 | `Input`             | `<Input>` text field |
 | `Input; req`        | Required `<Input>` |
 | `Input number ≥ 0`  | `type="number"` with `Math.max(0, …)` clamp |

@@ -192,6 +192,17 @@ El color del valor dice si el campo se puede editar. El subrayado no cambia. No 
 
 Pais, departamento, municipio y moneda se muestran con nombre o código ISO y bandera, nunca con el código pelado ni con el nombre de la divisa. El snippet y la preselección están en `.cursor/rules/advanced-components.mdc`. País, Departamento y Municipio van cada uno en su línea.
 
+### Bandera de moneda
+
+La bandera de moneda tiene siempre el mismo tamaño y queda centrada con el texto del código o del valor. Aplica en lista, modal, ViewField, select, Precio Venta y cualquier monto que muestre la moneda al lado.
+
+- Imagen: `https://flagcdn.com/w20/{iso}.png`, `width={20}` `height={14}`, clase `block h-3.5 w-5 shrink-0 rounded-[2px] object-cover`.
+- El contenedor de bandera + texto usa `flex items-center` o `inline-flex items-center`, más `leading-none`.
+- El `span` del valor junto a la bandera también lleva `leading-none`.
+- No dejes la bandera solo con `rounded-sm` o `rounded-[2px] shrink-0`: sin el recuadro fijo el tamaño cambia entre pantallas y el icono queda un poco arriba o abajo del texto.
+
+La bandera de país no entra en esta regla.
+
 ## Placeholder text rules
 
 > **Scope:** This rule applies **only** to `placeholder=` props in UI components. It has zero effect on data rendered from the database — all DB-sourced text is always stored and displayed UPPERCASE with accents removed (see *Text input normalization* below).

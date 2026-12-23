@@ -550,8 +550,8 @@ export default function TasasCambioClient({
                         {(v: string) => {
                           const flag = CURRENCY_FLAG_MAP.get(v)
                           return flag ? (
-                            <span className="flex items-center gap-1.5">
-                              <img src={`https://flagcdn.com/w20/${flag}.png`} alt={v} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+                            <span className="flex items-center gap-1.5 leading-none">
+                              <img src={`https://flagcdn.com/w20/${flag}.png`} alt={v} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
                               {v}
                             </span>
                           ) : v || null
@@ -563,8 +563,8 @@ export default function TasasCambioClient({
                         const flag = CURRENCY_FLAG_MAP.get(m.moneda)
                         return (
                           <SelectItem key={m.moneda} value={m.moneda}>
-                            <span className="flex items-center gap-2">
-                              {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={m.moneda} width={20} height={14} className="object-cover rounded-sm shrink-0" />}
+                            <span className="flex items-center gap-2 leading-none">
+                              {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={m.moneda} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                               {m.moneda}
                             </span>
                           </SelectItem>
@@ -715,8 +715,8 @@ export default function TasasCambioClient({
                     {/* Sticky left — Moneda */}
                     <TableCell className={`sticky left-0 z-10 w-32 font-medium ${isActive ? 'bg-teal-50 dark:bg-teal-950/30 border-l-[3px] border-l-teal-600 text-teal-700 dark:text-teal-400 font-semibold' : 'bg-card text-foreground group-hover:bg-muted/40'}`}>
                       {CURRENCY_FLAG_MAP.get(row.moneda) ? (
-                        <span className="flex items-center gap-1.5">
-                          <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(row.moneda)}.png`} alt={row.moneda} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+                        <span className="flex items-center gap-1.5 leading-none">
+                          <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(row.moneda)}.png`} alt={row.moneda} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
                           {row.moneda}
                         </span>
                       ) : row.moneda || '—'}
@@ -792,17 +792,17 @@ export default function TasasCambioClient({
                   </div>
                   <div className="col-span-2 grid gap-1">
                     <span className="font-semibold tracking-wider leading-none text-muted-foreground" style={{ fontSize: 'var(--ui-viewfield-label)' }}>Moneda</span>
-                    <div className="flex items-center gap-1.5 border-0 border-b border-primary/50 bg-transparent px-2" style={{ height: 'var(--ui-field-height)' }}>
+                    <div className="flex items-center gap-1.5 border-0 border-b border-primary/50 bg-transparent px-2 leading-none" style={{ height: 'var(--ui-field-height)' }}>
                       {CURRENCY_FLAG_MAP.get(viewTarget.moneda) && (
                         <img
                           src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(viewTarget.moneda)}.png`}
                           alt={viewTarget.moneda}
                           width={20}
                           height={14}
-                          className="shrink-0 rounded-sm object-cover"
+                          className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover"
                         />
                       )}
-                      <span className="font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{viewTarget.moneda}</span>
+                      <span className="font-medium text-foreground leading-none" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{viewTarget.moneda}</span>
                     </div>
                   </div>
                 </SegmentCard>

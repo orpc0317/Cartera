@@ -39,8 +39,8 @@ case 'moneda': {
   return (
     <TableCell key="moneda" className="text-muted-foreground">
       {flag ? (
-        <span className="flex items-center gap-1.5">
-          <img src={`https://flagcdn.com/w20/${flag}.png`} alt={flag} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+        <span className="flex items-center gap-1.5 leading-none">
+          <img src={`https://flagcdn.com/w20/${flag}.png`} alt={flag} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
           {row.moneda}
         </span>
       ) : row.moneda || '—'}
@@ -57,8 +57,8 @@ case 'moneda': {
       {(v: string) => {
         const flag = CURRENCY_FLAG_MAP.get(v)
         return flag ? (
-          <span className="flex items-center gap-1.5">
-            <img src={`https://flagcdn.com/w20/${flag}.png`} alt={v} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+          <span className="flex items-center gap-1.5 leading-none">
+            <img src={`https://flagcdn.com/w20/${flag}.png`} alt={v} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
             {v}
           </span>
         ) : v || null
@@ -70,8 +70,8 @@ case 'moneda': {
       const flag = CURRENCY_FLAG_MAP.get(m.codigo)
       return (
         <SelectItem key={m.codigo} value={m.codigo}>
-          <span className="flex items-center gap-2">
-            {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={m.codigo} width={20} height={14} className="object-cover rounded-sm shrink-0" />}
+          <span className="flex items-center gap-2 leading-none">
+            {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={m.codigo} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
             {m.codigo}
           </span>
         </SelectItem>
@@ -90,8 +90,8 @@ case 'moneda': {
       <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Moneda</span>
       <div className="rounded-none bg-muted/50 border border-border/40 px-3 py-2.5">
         {flag ? (
-          <span className="flex items-center gap-1.5 text-[13px] font-medium">
-            <img src={`https://flagcdn.com/w20/${flag}.png`} alt={viewTarget.moneda ?? ''} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+          <span className="flex items-center gap-1.5 text-[13px] font-medium leading-none">
+            <img src={`https://flagcdn.com/w20/${flag}.png`} alt={viewTarget.moneda ?? ''} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
             {viewTarget.moneda}
           </span>
         ) : <span className="text-[13px] font-medium">{viewTarget.moneda || '—'}</span>}
@@ -121,6 +121,7 @@ if (col === 'moneda') return vals.has(r.moneda)
 - `pais` guarda ISO-2 (`GT`). `departamento` y `municipio` guardan el código. En tabla, ViewField y edición se muestra el nombre, nunca el código pelado.
 - La bandera del país va a la izquierda: `https://flagcdn.com/w20/{iso}.png`, `width={20}` `height={14}`.
 - Moneda visible (tabla, ViewField, trigger y opciones): bandera + código ISO (`🇬🇹 GTQ`). Sin nombre de la divisa.
+- La bandera de moneda usa siempre el recuadro fijo `block h-3.5 w-5 shrink-0 rounded-[2px] object-cover` y el contenedor `items-center` con `leading-none`, para que el icono quede del mismo tamaño y centrado con el texto. El detalle está en `.cursor/rules/ui-conventions.mdc` § Bandera de moneda.
 - La preselección de moneda usa `COUNTRY_CURRENCY_MAP` de `src/lib/constants.ts`. No redefinas el mapa en el componente.
 - El snippet de moneda es § W. El de geo es § X y § AA. El de teléfono es PhoneField, más abajo.
 
