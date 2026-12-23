@@ -96,11 +96,11 @@ function BanderaMonto({ codigo, monto }: { codigo?: string | null; monto?: numbe
   if (monto == null) return null
   const flagIso = codigo ? CURRENCY_FLAG_MAP.get(codigo) : undefined
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-center gap-1.5 leading-none">
       {flagIso && (
-        <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={codigo ?? ''} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+        <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={codigo ?? ''} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
       )}
-      <span className="whitespace-nowrap">{codigo ? `${codigo} ` : ''}{fmt(monto)}</span>
+      <span className="whitespace-nowrap leading-none">{codigo ? `${codigo} ` : ''}{fmt(monto)}</span>
     </span>
   )
 }

@@ -858,8 +858,8 @@ export function PagoCuotasClient({
                                 if (!v) return null
                                 const flag = CURRENCY_FLAG_MAP.get(v)
                                 return (
-                                  <span className="flex items-center gap-1.5">
-                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={v} className="rounded-[2px] shrink-0" />}
+                                  <span className="flex items-center gap-1.5 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={v} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                     {v}
                                   </span>
                                 )
@@ -871,8 +871,8 @@ export function PagoCuotasClient({
                               const flag = CURRENCY_FLAG_MAP.get(m.moneda)
                               return (
                                 <SelectItem key={m.moneda} value={m.moneda}>
-                                  <span className="flex items-center gap-1.5">
-                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={m.moneda} className="rounded-[2px]" />}
+                                  <span className="flex items-center gap-1.5 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={m.moneda} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                     {m.moneda}
                                   </span>
                                 </SelectItem>

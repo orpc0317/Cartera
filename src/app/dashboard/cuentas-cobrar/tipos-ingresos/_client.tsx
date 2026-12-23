@@ -685,9 +685,9 @@ export function TiposIngresosClient({
                           <div className="grid gap-1">
                             <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Moneda</span>
                             <div className="flex items-center rounded-none bg-transparent border-0 border-b border-primary/50 px-2" style={{ height: 'var(--ui-field-height)' }}>
-                              <span className="flex items-center gap-1.5 font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>
+                              <span className="flex items-center gap-1.5 font-medium text-foreground leading-none" style={{ fontSize: 'var(--ui-viewfield-value)' }}>
                                 {CURRENCY_FLAG_MAP.get(viewTarget.moneda) && (
-                                  <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(viewTarget.moneda)}.png`} width={20} height={14} alt="" className="rounded-sm shrink-0" />
+                                  <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(viewTarget.moneda)}.png`} width={20} height={14} alt="" className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
                                 )}
                                 {viewTarget.moneda}
                               </span>
@@ -710,9 +710,9 @@ export function TiposIngresosClient({
                             <div className="grid gap-1">
                               <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Moneda</span>
                               <div className="flex items-center rounded-none bg-transparent border-0 border-b border-primary/50 px-2" style={{ height: 'var(--ui-field-height)' }}>
-                                <span className="flex items-center gap-1.5 font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>
+                                <span className="flex items-center gap-1.5 font-medium text-foreground leading-none" style={{ fontSize: 'var(--ui-viewfield-value)' }}>
                                   {CURRENCY_FLAG_MAP.get(viewTarget.moneda) && (
-                                    <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(viewTarget.moneda)}.png`} width={20} height={14} alt="" className="rounded-sm shrink-0" />
+                                    <img src={`https://flagcdn.com/w20/${CURRENCY_FLAG_MAP.get(viewTarget.moneda)}.png`} width={20} height={14} alt="" className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
                                   )}
                                   {viewTarget.moneda}
                                 </span>
@@ -859,8 +859,8 @@ export function TiposIngresosClient({
                               {(v: string) => {
                                 const flag = CURRENCY_FLAG_MAP.get(v)
                                 return v ? (
-                                  <span className="flex items-center gap-1.5">
-                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="rounded-sm" />}
+                                  <span className="flex items-center gap-1.5 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                     {v}
                                   </span>
                                 ) : null
@@ -872,8 +872,8 @@ export function TiposIngresosClient({
                               const flag = CURRENCY_FLAG_MAP.get(m.codigo)
                               return (
                                 <SelectItem key={m.codigo} value={m.codigo}>
-                                  <span className="flex items-center gap-1.5">
-                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="rounded-sm" />}
+                                  <span className="flex items-center gap-1.5 leading-none">
+                                    {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                     {m.codigo}
                                   </span>
                                 </SelectItem>
@@ -917,8 +917,8 @@ export function TiposIngresosClient({
                                 {(v: string) => {
                                   const flag = CURRENCY_FLAG_MAP.get(v)
                                   return v ? (
-                                    <span className="flex items-center gap-1.5">
-                                      {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="rounded-sm" />}
+                                    <span className="flex items-center gap-1.5 leading-none">
+                                      {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                       {v}
                                     </span>
                                   ) : null
@@ -930,8 +930,8 @@ export function TiposIngresosClient({
                                 const flag = CURRENCY_FLAG_MAP.get(m.codigo)
                                 return (
                                   <SelectItem key={m.codigo} value={m.codigo}>
-                                    <span className="flex items-center gap-1.5">
-                                      {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="rounded-sm" />}
+                                    <span className="flex items-center gap-1.5 leading-none">
+                                      {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                       {m.codigo}
                                     </span>
                                   </SelectItem>
@@ -1143,8 +1143,8 @@ export function TiposIngresosClient({
                           const flag = CURRENCY_FLAG_MAP.get(row.moneda)
                           return (
                             <TableCell key={col.key}>
-                              <span className="flex items-center gap-1.5 text-sm">
-                                {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="rounded-sm" />}
+                              <span className="flex items-center gap-1.5 text-sm leading-none">
+                                {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt="" className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                 {row.moneda}
                               </span>
                             </TableCell>

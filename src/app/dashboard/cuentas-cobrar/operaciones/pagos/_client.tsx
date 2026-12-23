@@ -1066,8 +1066,8 @@ export function PagosClient({
                         const flag = CURRENCY_FLAG_MAP.get(row.moneda)
                         return (
                           <TableCell key={col.key} className="text-muted-foreground">
-                            <span className="flex items-center gap-1.5">
-                              {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={row.moneda} width={20} height={14} className="object-cover rounded-sm shrink-0" />}
+                            <span className="flex items-center gap-1.5 leading-none">
+                              {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} alt={row.moneda} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                               {row.moneda}
                             </span>
                           </TableCell>
@@ -1184,13 +1184,13 @@ export function PagosClient({
                       <ViewField label="Tipo Transaccion" value={tipoTransaccion(viewTarget)} />
                       <div className="grid gap-1">
                         <span className="font-semibold tracking-wider text-muted-foreground" style={{ fontSize: 'var(--ui-form-label)' }}>Moneda</span>
-                        <div className="flex items-center rounded-none bg-transparent border-0 border-b border-primary/50 px-2 gap-1.5" style={{ height: 'var(--ui-field-height)' }}>
+                        <div className="flex items-center rounded-none bg-transparent border-0 border-b border-primary/50 px-2 gap-1.5 leading-none" style={{ height: 'var(--ui-field-height)' }}>
                           {(() => {
                             const flag = CURRENCY_FLAG_MAP.get(viewTarget.moneda)
                             return (
                               <>
-                                {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={viewTarget.moneda} className="rounded-[2px] shrink-0" />}
-                                <span className="font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{viewTarget.moneda}</span>
+                                {flag && <img src={`https://flagcdn.com/w20/${flag}.png`} width={20} height={14} alt={viewTarget.moneda} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
+                                <span className="font-medium text-foreground leading-none" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{viewTarget.moneda}</span>
                               </>
                             )
                           })()}

@@ -528,11 +528,11 @@ export function CuentasBancariasClient({
                         {(() => {
                           const flagIso = CURRENCY_FLAG_MAP.get(viewTarget.moneda)
                           return flagIso ? (
-                            <span className="flex items-center gap-1.5 font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>
-                              <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={flagIso} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+                            <span className="flex items-center gap-1.5 font-medium text-foreground leading-none" style={{ fontSize: 'var(--ui-viewfield-value)' }}>
+                              <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={flagIso} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
                               {viewTarget.moneda}
                             </span>
-                          ) : <span className="block font-medium text-foreground" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{viewTarget.moneda || '—'}</span>
+                          ) : <span className="block font-medium text-foreground leading-none" style={{ fontSize: 'var(--ui-viewfield-value)' }}>{viewTarget.moneda || '—'}</span>
                         })()}
                       </div>
                     </div>
@@ -607,8 +607,8 @@ export function CuentasBancariasClient({
                             {(v: string) => {
                               const flagIso = CURRENCY_FLAG_MAP.get(v)
                               return v ? (
-                                <span className="flex items-center gap-1.5">
-                                  {flagIso && <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={flagIso} width={20} height={14} className="object-cover rounded-sm shrink-0" />}
+                                <span className="flex items-center gap-1.5 leading-none">
+                                  {flagIso && <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={flagIso} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                   {v}
                                 </span>
                               ) : null
@@ -620,8 +620,8 @@ export function CuentasBancariasClient({
                             const flagIso = CURRENCY_FLAG_MAP.get(m.codigo)
                             return (
                               <SelectItem key={m.codigo} value={m.codigo}>
-                                <span className="flex items-center gap-2">
-                                  {flagIso && <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={flagIso} width={20} height={14} className="object-cover rounded-sm shrink-0" />}
+                                <span className="flex items-center gap-2 leading-none">
+                                  {flagIso && <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={flagIso} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />}
                                   {m.codigo}
                                 </span>
                               </SelectItem>
@@ -771,8 +771,8 @@ export function CuentasBancariasClient({
                           return (
                             <TableCell key="moneda" className="text-muted-foreground">
                               {flagIso ? (
-                                <span className="flex items-center gap-1.5">
-                                  <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={flagIso} width={20} height={14} className="object-cover rounded-sm shrink-0" />
+                                <span className="flex items-center gap-1.5 leading-none">
+                                  <img src={`https://flagcdn.com/w20/${flagIso}.png`} alt={flagIso} width={20} height={14} className="block h-3.5 w-5 shrink-0 rounded-[2px] object-cover" />
                                   {cb.moneda}
                                 </span>
                               ) : cb.moneda || '—'}
