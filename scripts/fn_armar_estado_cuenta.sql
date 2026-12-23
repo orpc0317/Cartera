@@ -127,11 +127,11 @@ begin
     insert into cartera.t_plan_pago (
       cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
       capital, capital_pagado, interes, interes_pagado, mora, mora_pagado,
-      otros, estado, renegociada, modifico_fecha
+      estado, renegociada, modifico_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 1, v_base + v_i,
       v_capital, 0, 0, 0, 0, 0,
-      0, case when v_i = 1 then p_estado_primera else 3 end, 0, now()
+      case when v_i = 1 then p_estado_primera else 3 end, 0, now()
     );
   end loop;
 end;
@@ -211,11 +211,11 @@ begin
     insert into cartera.t_plan_pago (
       cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
       capital, capital_pagado, interes, interes_pagado, mora, mora_pagado,
-      otros, estado, renegociada, modifico_fecha
+      estado, renegociada, modifico_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 2, v_base + v_i,
       v_capital, 0, v_interes, 0, 0, 0,
-      0, case when v_i = 1 then p_estado_primera else 3 end, 0, now()
+      case when v_i = 1 then p_estado_primera else 3 end, 0, now()
     );
   end loop;
 end;
@@ -918,10 +918,10 @@ begin
 
     insert into cartera.t_detalle_recibo_caja (
       cuenta, empresa, proyecto, serie_recibo, recibo, fecha_cuota, tipo_cuota, cuota,
-      capital, intereses, mora, otros
+      capital, intereses, mora
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_serie, p_recibo, v_cuota.fecha, v_cuota.tipo_cuota, v_cuota.cuota,
-      v_capital, v_interes, v_mora, 0
+      v_capital, v_interes, v_mora
     );
 
     if v_otros > 0 then
@@ -1661,11 +1661,11 @@ begin
       insert into cartera.t_plan_pago (
         cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
         capital, capital_pagado, interes, interes_pagado, mora, mora_pagado,
-        otros, estado, renegociada, modifico_fecha
+        estado, renegociada, modifico_fecha
       ) values (
         p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 2, v_no_cuota,
         v_capital, v_cap_pagado, v_interes, v_int_pagado, 0, 0,
-        0, 3, 0, now()
+        3, 0, now()
       );
 
       v_cap_pagado := 0;
@@ -1681,11 +1681,11 @@ begin
     insert into cartera.t_plan_pago (
       cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
       capital, capital_pagado, interes, interes_pagado, mora, mora_pagado,
-      otros, estado, renegociada, modifico_fecha
+      estado, renegociada, modifico_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_promesa, v_fecha, 2, v_no_cuota,
       v_cap_pagado, v_cap_pagado, v_int_pagado, v_int_pagado, 0, 0,
-      0, 3, 0, now()
+      3, 0, now()
     );
   end if;
 
@@ -1974,10 +1974,10 @@ begin
 
     insert into cartera.t_detalle_recibo_caja (
       cuenta, empresa, proyecto, serie_recibo, recibo, fecha_cuota, tipo_cuota, cuota,
-      capital, intereses, mora, otros
+      capital, intereses, mora
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_serie, p_recibo, v_cuota.fecha, v_cuota.tipo_cuota, v_cuota.cuota,
-      v_capital, 0, 0, 0
+      v_capital, 0, 0
     );
   end loop;
 
@@ -1994,20 +1994,20 @@ begin
 
     insert into cartera.t_detalle_recibo_caja (
       cuenta, empresa, proyecto, serie_recibo, recibo, fecha_cuota, tipo_cuota, cuota,
-      capital, intereses, mora, otros
+      capital, intereses, mora
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_serie, p_recibo, p_fecha, 3, v_secuencia,
-      v_monto, 0, 0, 0
+      v_monto, 0, 0
     );
 
     insert into cartera.t_plan_pago (
       cuenta, empresa, proyecto, promesa, fecha, tipo_cuota, cuota,
       capital, capital_pagado, interes, interes_pagado, mora, mora_pagado,
-      otros, estado, renegociada, modifico_fecha
+      estado, renegociada, modifico_fecha
     ) values (
       p_cuenta, p_empresa, p_proyecto, p_promesa, p_fecha, 3, v_secuencia,
       v_monto, v_monto, 0, 0, 0, 0,
-      0, 2, 0, now()
+      2, 0, now()
     );
 
     perform cartera.fn_plan_pago_reconstruir_abono(
