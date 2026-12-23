@@ -260,8 +260,13 @@ export function AbonoCapitalClient({
 }: Props) {
   const router = useRouter()
   const { activeTab, setActiveTab, campoInvalido, rechazar, limpiarCampoInvalido } = useCampoInvalido('promesa')
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [form, setForm] = useState<FormState>(EMPTY_FORM)
+  const [dialogOpen, setDialogOpen] = useState(puedeAgregar)
+  const [form, setForm] = useState<FormState>(() => {
+    if (!puedeAgregar) return EMPTY_FORM
+    const empresa = empresas[0]?.codigo ?? 0
+    const proyecto = proyectos.find((p) => p.empresa === empresa)?.codigo ?? 0
+    return { ...EMPTY_FORM, empresa, proyecto, fecha: hoy() }
+  })
   const [filtroPromesa, setFiltroPromesa] = useState('')
   const [filtroReferencia, setFiltroReferencia] = useState('')
   const [filtroCliente, setFiltroCliente] = useState('')
